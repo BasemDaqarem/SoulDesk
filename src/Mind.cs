@@ -29,7 +29,7 @@ static class Act {
         switch (clip) {
             case Work: from = 55; to = 170; break;
             case Sleep: from = 93; to = 145; break;
-            case Drag: from = 30; to = 196; break;
+            case Drag: from = 40; to = 152; break;
             default: return false;
         }
         to = Math.Min(to, count - 1);

@@ -74,10 +74,10 @@ sealed class Mind {
     static readonly double[] calm = { 1, 1.15, .8, 1, 1.05, 1.35, .65 };  // how slowly she gets bored
     // What she does on her own between two standing loops.
     static readonly int[][] repertoire = {
-        new[] { Act.Think, Act.Bored, Act.Coffee, Act.Butterfly, Act.Sit, Act.Curious, Act.Shy, Act.Joke, Act.WalkRight, Act.WalkLeft, Act.Mirror },
+        new[] { Act.Butterfly, Act.Think, Act.Bored, Act.Coffee, Act.Sit, Act.Curious, Act.Shy, Act.Joke, Act.WalkRight, Act.WalkLeft, Act.Mirror },
         new[] { Act.Shy, Act.Curious, Act.Sit, Act.Butterfly, Act.Mirror },
-        new[] { Act.Joke, Act.Butterfly, Act.Dance, Act.WalkRight, Act.WalkLeft, Act.Greet, Act.Mirror },
-        new[] { Act.Heart, Act.Greet, Act.Shy, Act.Butterfly, Act.Mirror },
+        new[] { Act.Joke, Act.Butterfly, Act.Dance, Act.WalkRight, Act.WalkLeft, Act.Glad, Act.Mirror },       // not the wave: by herself it would look like "a helper needs you"
+        new[] { Act.Heart, Act.Glad, Act.Shy, Act.Butterfly, Act.Mirror },
         new[] { Act.Scold, Act.Bored, Act.Joke, Act.Think },
         new[] { Act.Think, Act.Work, Act.Coffee },
         new[] { Act.Bored, Act.Sit, Act.Coffee } };
@@ -156,7 +156,7 @@ sealed class Mind {
     public int Tap(int taps, Zone zone, long now) {
         if (TooMuch(taps)) { Change(0, -9, 20, 0, -1); return Pick(now, Act.Scold, Act.Error); }
         if (taps == 2) { Change(0, 4, -2, 0, .4); return recent[0] == Act.Heart ? Act.Dance : Act.Heart; }
-        if (taps >= 3) return Pick(now, Act.Joke, Act.Joke, Act.Butterfly);
+        if (taps >= 3) return Pick(now, Act.Joke, Act.Laugh, Act.Butterfly);
         Change(0, 3, 0, 0, .15);
         if (personality == Moody && Get(Annoyance) > 42) return Pick(now, Act.Scold, Act.Error);
         if (zone == Zone.Head) return Pick(now, Act.Pat, Act.Pat, personality == Caring ? Act.Heart : Act.Shy);      // a pat on the head
@@ -234,13 +234,14 @@ static class Lines {
         { "noon", new[] { "Hi there!", "Hello! I missed you.", "Hey! What's new?" } },
         { "evening", new[] { "Good evening!", "Hi! How was your day?" } },
         { "night", new[] { "Still up this late?", "It's getting late..." } },
-        { "late", new[] { "*yawn* It's really late...", "Maybe time for bed?", "We can finish this tomorrow." } },
+        { "late", new[] { "It's really late...", "Maybe time for bed?", "We can finish this tomorrow." } },
         { "back", new[] { "Welcome back!", "I missed you!", "There you are!" } },
         { "missed", new[] { "All done while you were away!", "It finished while you were gone!" } },
         { "start", new[] { "Let's get to work!", "Let me think...", "Here we go!" } },
         { "done", new[] { "Task done!", "Great work!", "All finished!" } },
         { "done5", new[] { "Five tasks in a row! Time to dance \u266A" } },
-        { "fail", new[] { "Uh-oh... something went wrong.", "No worries, let's try again." } },
+        { "fail", new[] { "Uh-oh... something went wrong.", "No worries, let's try again.", "Oh no... that one broke." } },
+        { "fail_cross", new[] { "Hmph! That didn't work.", "Again?! Come on...", "Not again! Fix it, fix it!" } },
         { "waiting", new[] { "Waiting for you!", "It needs your answer!", "Psst... it's asking you something." } },
         { "stroke", new[] { "Hehe \u2661", "I like that!", "A little more..." } },
         { "heart", new[] { "\u2661", "That's sweet of you \u2661" } },
@@ -250,7 +251,7 @@ static class Lines {
         { "sleep", new[] { "So sleepy... good night.", "Just a little nap..." } },
         { "wake", new[] { "Yawn... I'm up.", "Was I asleep?" } },
         { "bored", new[] { "I'm bored...", "Nothing to do?" } },
-        { "break", new[] { "An hour of work straight. Break time!", "Some water and a stretch would help." } },
+        { "break", new[] { "Almost an hour of work straight. Break time!", "Some water and a stretch would help." } },
         { "game", new[] { "Go go go! You've got this!", "Good luck! I'm cheering for you!", "Win this one for me!" } },
         { "held", new[] { "H-hey...", "You're making me blush...", "Eep!" } },
         { "copy", new[] { "Noted!", "Copied. I wrote it down!", "Let me write that down.", "Got it, word for word!" } },
@@ -272,9 +273,9 @@ static class Lines {
         { "lost", new[] { "Aww... the next game is ours.", "GG... we'll get them next time." } },
         { "watch", new[] { "Movie time! \u2661", "Popcorn's ready!", "What are we watching?" } },
         { "music", new[] { "I love this song! \u266A", "Let's dance! \u266A" } },
-        { "battery", new[] { "Battery is almost empty!" } },
+        { "battery", new[] { "Battery's almost empty! Plug me in!", "Charger, please! We're almost out.", "Hey! The battery! Go get the charger!" } },
         { "plugged", new[] { "Power's back \u2661", "Charging. Thank you!" } },
-        { "unplugged", new[] { "We're on battery now.", "Unplugged... I'll go easy." } },
+        { "unplugged", new[] { "Aww... we're on battery now.", "Unplugged... I'll go easy.", "The charger's gone... okay." } },
         { "charged", new[] { "Fully charged!", "Battery is full!" } },
         { "typing", new[] { "You're on a roll! I'll work too.", "So much typing... let me help." } },
         { "curious", new[] { "What's up?", "Hmm?" } },

@@ -19,7 +19,7 @@ sealed partial class Azusa {
     IEnumerator<int> trial;
     long trialDue, trialLog;
     int trialIdle = -1, trialThing, trialPower, trialChecks, trialFails;
-    bool trialScreen, trialTyping;
+    bool trialScreen, trialTyping, trialLow;
     uint trialSeq, trialClipIdle; int trialKind;    // the pretended clipboard: its change counter, what it holds, how long nobody touched anything
 
     /// <summary>One of the watched keys goes down and up, through the same door the keyboard hook uses.</summary>
@@ -172,7 +172,7 @@ sealed partial class Azusa {
         foreach (int w in Wait("two taps: a heart (or a dance after a heart)", () => In(Act.Heart, Act.Dance), 1500)) yield return w;
         yield return 500; Play(Act.Idle, null);
         TapOn(Zone.Body, 3);
-        foreach (int w in Wait("three taps: a joke or the butterfly", () => In(Act.Joke, Act.Butterfly), 1500)) yield return w;
+        foreach (int w in Wait("three taps: a joke, a laugh or the butterfly", () => In(Act.Joke, Act.Laugh, Act.Butterfly), 1500)) yield return w;
         yield return 500; Play(Act.Idle, null); said = null;
         TapOn(Zone.Body, 9);
         foreach (int w in Wait("nine taps: she protests", () => In(Act.Scold, Act.Error) && said == "annoyed", 1500)) yield return w;
@@ -292,7 +292,7 @@ sealed partial class Azusa {
         Entry(UserEntry);
         foreach (int w in Wait("a second task starts", () => agents.Busy && clip == Act.Think, 4000)) yield return w;
         Entry(ErrorEntry);
-        foreach (int w in Wait("the task fails: she is sorry or cross", () => In(Act.Error, Act.Scold) && said == "fail" && !agents.Busy, 4000)) yield return w;
+        foreach (int w in Wait("the task fails: she is sorry or cross", () => ((clip == Act.Error && said == "fail") || (clip == Act.Scold && said == "fail_cross")) && !agents.Busy, 4000)) yield return w;
         yield return 800;
         Entry(UserEntry);
         foreach (int w in Wait("a third task starts", () => agents.Busy, 4000)) yield return w;
@@ -380,11 +380,11 @@ sealed partial class Azusa {
         // ------------------------------------------------------------ device events
         Section("events on the computer");
         int[] things = { Happenings.Offline, Happenings.Online, Happenings.Drive, Happenings.Downloaded, Happenings.Headphones, Happenings.Speakers,
-            Happenings.Pdf, Happenings.GameStart, Happenings.Died, Happenings.Killed, Happenings.Won, Happenings.Lost };
-        int[] answers = { Act.Error, Act.Celebrate, Act.Curious, Act.Heart, Act.Curious, Act.Curious,
-            Act.Read, Act.Cheer, Act.Laugh, Act.Celebrate, Act.Dance, Act.Error };
+            Happenings.Pdf, Happenings.GameStart, Happenings.Died, Happenings.Killed, Happenings.Streak, Happenings.Won, Happenings.Lost };
+        int[] answers = { Act.Error, Act.Glad, Act.Curious, Act.Heart, Act.Curious, Act.Curious,
+            Act.Read, Act.Cheer, Act.Laugh, Act.Celebrate, Act.Cheer, Act.Dance, Act.Error };
         string[] words = { "offline", "online", "drive", "download", "headphones", "speakers",
-            "read", "game", "died", "kill", "won", "lost" };
+            "read", "game", "died", "kill", "streak", "won", "lost" };
         for (int i = 0; i < things.Length; i++) {
             int k = i;
             said = null; trialThing = things[k];
@@ -392,7 +392,7 @@ sealed partial class Azusa {
             yield return 500;
         }
         int[] powers = { Ambient.Plugged, Ambient.Unplugged, Ambient.Charged };
-        int[] powerAnswers = { Act.Heart, Act.Think, Act.Celebrate };
+        int[] powerAnswers = { Act.Heart, Act.Error, Act.Glad };
         string[] powerWords = { "plugged", "unplugged", "charged" };
         for (int i = 0; i < powers.Length; i++) {
             int k = i;
@@ -400,6 +400,12 @@ sealed partial class Azusa {
             foreach (int w in Wait("event \"" + powerWords[k] + "\" gets its reaction", () => clip == powerAnswers[k] && said == powerWords[k], 2000)) yield return w;
             yield return 500;
         }
+        Play(Act.Idle, null); yield return 300; said = null;
+        trialIdle = 60000; nextBattery = 0; trialLow = true;
+        foreach (int w in Stay("battery almost empty with nobody there: she keeps it for later", () => clip != Act.Scold, 1500)) yield return w;
+        trialIdle = 0;
+        foreach (int w in Wait("and asks for the charger once someone is there", () => clip == Act.Scold && said == "battery", 2000)) yield return w;
+        trialLow = false; nextBattery = long.MaxValue; yield return 500; Play(Act.Idle, null);
         trialThing = Happenings.Offline;
         foreach (int w in Wait("an event starts its reaction", () => clip == Act.Error, 2000)) yield return w;
         yield return 500;
@@ -409,9 +415,9 @@ sealed partial class Azusa {
         Grab(Zone.Body); said = null;
         trialThing = Happenings.Online;
         yield return 1300;
-        Expect("an event while she is held waits", clip != Act.Celebrate);
+        Expect("an event while she is held waits", clip != Act.Glad);
         Pull(0, -20); Release();
-        foreach (int w in Wait("and is shown when she is let go", () => clip == Act.Celebrate && said == "online", 2500)) yield return w;
+        foreach (int w in Wait("and is shown when she is let go", () => clip == Act.Glad && said == "online", 2500)) yield return w;
         yield return 500; Play(Act.Idle, null);
 
         // ------------------------------------------------------------ typing
@@ -466,7 +472,7 @@ sealed partial class Azusa {
         foreach (int w in Wait("alone, she falls asleep", () => clip == Act.Sleep && asleep, 4000)) yield return w;
         yield return 1200;
         trialIdle = 0;
-        foreach (int w in Wait("the user returns: she tells what was finished meanwhile", () => clip == Act.Greet && said == "missed", 16000)) yield return w;
+        foreach (int w in Wait("the user returns: she tells what was finished meanwhile", () => clip == Act.Celebrate && said == "missed", 16000)) yield return w;
         Expect("and says it only once", missed == 0);
         auto = false; yield return 600; Play(Act.Idle, null);
 

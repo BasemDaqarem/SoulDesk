@@ -6,7 +6,7 @@ using System.Windows.Forms;
 sealed partial class Azusa {
     const int PollMs = 450;
     const uint PresentMs = 22000;           // input within this time means the user is at the computer
-    const long DanceGapMs = 4 * 60000, BatteryGapMs = 20 * 60000, AwayGreetMs = 5 * 60000;
+    const long BatteryGapMs = 20 * 60000, AwayGreetMs = 5 * 60000;
     const int BreakMinutes = 50;
     const long TypingLineGapMs = 3 * 60000, LateGapMs = 45 * 60000, DanceAgainMs = 60000;
 
@@ -26,7 +26,8 @@ sealed partial class Azusa {
     bool Telling { get { return clip == Act.Celebrate || clip == Act.Error || clip == Act.Scold || clip == Act.Greet || clip == Act.Glad || clip == Act.Cheer || clip == Act.Laugh || clip == Act.Wake; } }
     /// <summary>The hello for someone who was away: a wave or a happy little sway.</summary>
     int Welcome() { return trialDir == null && random.Next(2) == 0 ? Act.Glad : Act.Greet; }
-    bool Hello { get { return clip == Act.Greet || clip == Act.Glad; } }
+    bool Hello { get { return helloShown && (clip == Act.Greet || clip == Act.Glad); } }
+    bool helloShown;                        // the wave or sway on screen is a hello, not "a helper is waiting" or "the internet is back"
     /// <summary>A video is running: she sits down with popcorn for as long as it does.</summary>
     bool Watching { get { return music && ambient.Video; } }
     int milestone;                          // a round number of days together, celebrated after the greeting
@@ -125,7 +126,7 @@ sealed partial class Azusa {
             int answer = mind.TaskEvent(evt, finished, now);
             // A task that was already running when she appeared does not cut her hello short.
             if (evt == Agents.Started && now < greetingUntil) return;
-            Play(answer, evt == Agents.Started ? "start" : evt == Agents.Failed ? "fail" : finished % 5 == 0 ? "done5" : "done");
+            Play(answer, evt == Agents.Started ? "start" : evt == Agents.Failed ? (answer == Act.Scold ? "fail_cross" : "fail") : finished % 5 == 0 ? "done5" : "done");
             return;
         }
         uint was = lastIdle;
@@ -179,13 +180,13 @@ sealed partial class Azusa {
         if (clipAct != 0) { act = clipAct; line = clipLine; }
         else if (events && session == 2) {                            // the computer was unlocked
             greetAfterWake = false;
-            act = Welcome(); line = BackLine();
+            act = missed > 0 ? Act.Celebrate : Welcome(); line = BackLine();      // good news first: what finished meanwhile
         }
-        else if (events && power == Ambient.Charged) { act = Act.Celebrate; line = "charged"; }
+        else if (events && power == Ambient.Charged) { act = Act.Glad; line = "charged"; }
         else if (events && power == Ambient.Plugged) { act = Act.Heart; line = "plugged"; }
-        else if (events && power == Ambient.Unplugged) { act = Act.Think; line = "unplugged"; }
+        else if (events && power == Ambient.Unplugged) { act = Act.Error; line = "unplugged"; }
         else if (events && thing == Happenings.Offline) { act = Act.Error; line = "offline"; }
-        else if (events && thing == Happenings.Online) { act = Act.Celebrate; line = "online"; }
+        else if (events && thing == Happenings.Online) { act = Act.Glad; line = "online"; }
         else if (events && thing == Happenings.Drive) { act = Act.Curious; line = "drive"; }
         else if (events && thing == Happenings.Downloaded) { act = Act.Heart; line = "download"; }
         else if (events && thing == Happenings.Headphones) { act = Act.Curious; line = "headphones"; }
@@ -197,7 +198,8 @@ sealed partial class Azusa {
         else if (events && thing == Happenings.Won) { act = Act.Dance; line = "won"; }
         else if (events && thing == Happenings.Lost) { act = Act.Error; line = "lost"; }
         else if (events && thing == Happenings.Pdf && !Telling) { act = Act.Read; line = "read"; }
-        else if (ambient.BatteryLow && now >= nextBattery) { nextBattery = now + BatteryGapMs; act = Act.Error; line = "battery"; }
+        // Almost empty: she asks for the charger, but only of someone who is there, and without cutting what she was just telling.
+        else if ((trialDir == null ? ambient.BatteryLow : trialLow) && now >= nextBattery && idle < PresentMs && !Telling) { nextBattery = now + BatteryGapMs; act = Act.Scold; line = "battery"; }
         else if (typingBegan && !helping) {                       // ten seconds of typing: she works alongside, for as long as it lasts
             string words = now >= nextTypingLine ? "typing" : null;
             if (words != null) nextTypingLine = now + TypingLineGapMs;
@@ -231,7 +233,7 @@ sealed partial class Azusa {
             milestone = 0;
             return Act.Heart;
         }
-        if (clip == Act.Wake && greetAfterWake) { greetAfterWake = false; line = BackLine(); return Act.Greet; }
+        if (clip == Act.Wake && greetAfterWake) { greetAfterWake = false; line = BackLine(); return line == "missed" ? Act.Celebrate : Act.Greet; }
         if (Working) return Act.Work;
         if (Watching) return Act.Watch;         // back to the film after whatever interrupted it
         if (!auto || clip != Act.Idle || menu.Visible || Idle() > PresentMs || now < nextSelf) return Act.Idle;

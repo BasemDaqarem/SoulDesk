@@ -191,6 +191,7 @@ sealed partial class Azusa : Form {
             fadeFrom = now;
         }
         clip = next; begin = now; painted = -1; swingDir = 0;
+        helloShown = (next == Act.Greet || next == Act.Glad) && (line == null || line == "back" || line == "missed");
         if (next != Act.Copy) pasteNext = false;     // whatever cut the writing short, the note is not stuck afterwards
         asleep = next == Act.Sleep; walkBlocked = false; walkOrigin = Left;
         if (next == Act.Dance) danceUntil = now + 3L * clips[next].Count * 1000 / Clip.Fps - 300;

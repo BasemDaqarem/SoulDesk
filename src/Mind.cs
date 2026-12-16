@@ -16,6 +16,27 @@ static class Act {
         if (IsWalk(clip)) { first = 41; end = Math.Min(205, count); } else { first = 0; end = count; }
     }
 
+    /// <summary>One full stride of the walking clips, in frames: after this many the pose is the same again.</summary>
+    public const int StrideFrames = 109;
+
+    /// <summary>
+    /// Clips whose end does not match their beginning are not restarted when they repeat: they are played
+    /// forward and then backward between two frames, so there is never a jump. Standing always repeats
+    /// this way; the others while they are held.
+    /// </summary>
+    public static bool Swing(int clip, int count, out int from, out int to) {
+        from = 0; to = 0;
+        switch (clip) {
+            case Idle: from = 0; to = 230; break;
+            case Work: from = 55; to = 170; break;
+            case Sleep: from = 93; to = 145; break;
+            case Drag: from = 30; to = 196; break;
+            default: return false;
+        }
+        to = Math.Min(to, count - 1);
+        return to > from;
+    }
+
     /// <summary>The part that repeats while the clip is held (working, sleeping, being carried, dancing).</summary>
     public static bool Loop(int clip, int count, out int from, out int to) {
         from = 0; to = count;

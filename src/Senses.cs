@@ -270,7 +270,7 @@ sealed class Ambient {
         uint tick = Native.LastInputTick();
         System.Drawing.Point at = Cursor.Position;
         // A click with a still pointer is input too, but it is not typing.
-        if ((GetAsyncKeyState(1) | GetAsyncKeyState(2) | GetAsyncKeyState(4)) != 0) clickUntil = now + 300;
+        if (GetAsyncKeyState(1) != 0 || GetAsyncKeyState(2) != 0 || GetAsyncKeyState(4) != 0) clickUntil = now + 300;
         if (tick != inputTick && at == pointer && now >= clickUntil) Beat(now);
         inputTick = tick; pointer = at; keysNow = now;
     }

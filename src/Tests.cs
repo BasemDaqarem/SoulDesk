@@ -34,6 +34,7 @@ static class Tests {
                     Say(error ?? "hook " + args[1] + ", installed: " + ClaudeHook.Installed());
                     break;
                 }
+                case "loop": Loops(int.Parse(args[1])); break;      // AzusaTest.exe loop clip : where the clip can repeat without a jump
                 case "render": Render(int.Parse(args[1]), new[] { int.Parse(args[2]) }, int.Parse(args[3]), args[4]); break;
                 case "sheet": {
                     using (Clip c = Open(int.Parse(args[1]))) {
@@ -55,6 +56,15 @@ static class Tests {
 
     /// <summary>Every clip opens, has a pose for every frame, and decodes to a clean cut-out.</summary>
     static void Clips() {
+        // The smallest sizes halve the picture twice; an odd half-size once read past its buffer there.
+        using (var small = new Scratch())
+            for (int k = 1; k <= Act.Count; k++)
+                using (Clip clip = Open(k))
+                    foreach (int width in new[] { 133, 150, 188, 190 })
+                        for (int f = 0; f < clip.Count; f += Math.Max(1, clip.Count / 12)) {
+                            Frame frame = clip.Read(f, width, width * 3 / 2, small);
+                            Check(frame.W > 10 && frame.H > 30 && frame.X >= 0 && frame.X + frame.W <= width, "clip " + k + " frame " + f + " at width " + width);
+                        }
         int total = 0; double ms = 0; int decoded = 0;
         using (var scratch = new Scratch())
             for (int k = 1; k <= Act.Count; k++)
@@ -280,6 +290,43 @@ static class Tests {
             Check(ClaudeHook.Apply("{}", false, exe).Trim() == "{}" && ClaudeHook.Apply(ClaudeHook.Apply("{}", true, exe), false, exe).Trim() == "{}", "an empty file stays empty");
             Say("events ok (sound output read: " + sound + (sound ? ", headphones: " + headphones : "") + ")");
         } finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+    }
+
+    /// <summary>Compares the frames of a clip with each other and lists the pairs that look most alike.</summary>
+    static void Loops(int k) {
+        const int w = 188, h = 282;
+        using (var scratch = new Scratch())
+        using (Clip clip = Open(k)) {
+            int n = clip.Count;
+            var frames = new byte[n][];
+            for (int i = 0; i < n; i++) {
+                Frame f = clip.Read(i, w, h, scratch);
+                frames[i] = new byte[w * h * 4];
+                for (int y = 0; y < f.H; y++) Buffer.BlockCopy(f.Pixels, y * f.W * 4, frames[i], ((f.Y + y) * w + f.X) * 4, f.W * 4);
+            }
+            Func<int, int, double> diff = (a, b) => { long sum = 0; byte[] p = frames[a], q = frames[b]; for (int i = 0; i < p.Length; i++) sum += Math.Abs(p[i] - q[i]); return sum / (double)(w * h); };
+            var steps = new double[n - 1];
+            for (int i = 0; i + 1 < n; i++) steps[i] = diff(i, i + 1);
+            Array.Sort(steps);
+            Say("clip " + k + ": " + n + " frames; one frame to the next differs by " + steps[n / 2].ToString("0.00") + " (median), " + steps[n - 2].ToString("0.00") + " (max); last to first: " + diff(n - 1, 0).ToString("0.00"));
+            var best = new System.Collections.Generic.List<Tuple<double, int, int>>();
+            for (int a = 0; a < n / 2; a++)
+                for (int b = Math.Max(a + 96, n / 2); b < n - 1; b++)
+                    best.Add(Tuple.Create(diff(a, b) + diff(a + 1, b + 1), a, b));
+            // The seam of the part that repeats now, and the calmest frames near each end (good places to turn round).
+            int from, to, first, end;
+            Act.Range(k, n, out first, out end);
+            if (!Act.Loop(k, n, out from, out to)) { from = first; to = end; }
+            Say("  repeats " + from + " -> " + to + ": seam " + diff(to - 1, from).ToString("0.00"));
+            Func<int, double> motion = i => { double m = 0; int c = 0; for (int j = Math.Max(0, i - 3); j < Math.Min(n - 1, i + 3); j++) { m += diff(j, j + 1); c++; } return m / c; };
+            int span = Math.Min(60, (to - from) / 3), calmA = from, calmB = to - 1;
+            for (int i = from; i < from + span; i++) if (motion(i) < motion(calmA)) calmA = i;
+            for (int i = to - span; i < to; i++) if (motion(i) < motion(calmB)) calmB = i;
+            Say("  calmest near the start: " + calmA + " (" + motion(calmA).ToString("0.00") + "), near the end: " + calmB + " (" + motion(calmB).ToString("0.00") + ")");
+            best.Sort((x, y) => x.Item1.CompareTo(y.Item1));
+            for (int i = 0; i < Math.Min(3, best.Count); i++)
+                Say("  loop " + best[i].Item2 + " -> " + best[i].Item3 + " (" + (best[i].Item3 - best[i].Item2) + " frames): " + (best[i].Item1 / 2).ToString("0.00"));
+        }
     }
 
     static void SettingsFile() {

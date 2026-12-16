@@ -67,7 +67,7 @@ sealed partial class Azusa {
     }
 
     bool In(params int[] set) { return Array.IndexOf(set, clip) >= 0; }
-    bool Shown(int k) { return painted >= 0 && painted >> 16 == k; }
+    bool Drawn(int k) { return painted >= 0 && painted >> 16 == k; }
     bool Inside() { Rectangle a = Screen.FromRectangle(Bounds).WorkingArea; return Left >= a.Left && Top >= a.Top && Right <= a.Right && Bottom <= a.Bottom; }
     void Section(string name) { trialReport.AppendLine().AppendLine("== " + name); }
 
@@ -100,7 +100,7 @@ sealed partial class Azusa {
 
         // ------------------------------------------------------------ start
         Section("start");
-        foreach (int w in Wait("she greets when she appears", () => clip == Act.Greet && Shown(Act.Greet), 4000)) yield return w;
+        foreach (int w in Wait("she greets when she appears", () => clip == Act.Greet && Drawn(Act.Greet), 4000)) yield return w;
         foreach (int w in Wait("the greeting ends in standing", () => clip == Act.Idle, 14000)) yield return w;
         Expect("no helper is seen as busy in an empty test folder", !agents.Busy);
         SetHeight(DefaultHeight); Centre();
@@ -110,11 +110,37 @@ sealed partial class Azusa {
         for (int i = 1; i <= Act.Count; i++) {
             int k = i;
             Play(k, null);
-            foreach (int w in Wait("clip " + k + " (" + Act.Names[k] + ") is on screen", () => Shown(k), 3000)) yield return w;
+            foreach (int w in Wait("clip " + k + " (" + Act.Names[k] + ") is on screen", () => Drawn(k), 3000)) yield return w;
             yield return 250;
         }
         asleep = false; Play(Act.Idle, null); Centre();
         yield return 400;
+
+        // ------------------------------------------------------------ repeats without a jump
+        Section("repeating clips swing instead of restarting");
+        foreach (int k in new[] { Act.Idle, Act.Sleep, Act.Drag }) {
+            Play(k, null);
+            if (k == Act.Drag) dragging = true;             // held in the air, as while she is carried
+            int low, high, count = clips[k].Count, jump = 0, least = int.MaxValue, most = 0, turns = 0, last = -1, way = 0;
+            Act.Swing(k, count, out low, out high);
+            int watch = (high + 2 * (high - low)) * 1000 / Clip.Fps + 1500;
+            for (long until = clock.ElapsedMilliseconds + watch; clock.ElapsedMilliseconds < until;) {
+                yield return 15;
+                if (clip != k) break;
+                if (last >= 0 && shown != last) {
+                    jump = Math.Max(jump, Math.Abs(shown - last));
+                    int now = Math.Sign(shown - last);
+                    if (way != 0 && now != way) turns++;
+                    way = now;
+                }
+                last = shown; if (swingDir != 0) { least = Math.Min(least, shown); most = Math.Max(most, shown); }
+            }
+            dragging = false;
+            Expect(Act.Names[k] + ": still playing after " + watch / 1000 + " s, never restarted", clip == k);
+            Expect(Act.Names[k] + ": no jump between frames (largest step " + jump + ")", jump <= 4);
+            Expect(Act.Names[k] + ": swings between frames " + low + " and " + high + " (seen " + least + ".." + most + ", " + turns + " turns)", turns >= 2 && least >= low && most <= high && most - least >= (high - low) * 3 / 4);
+        }
+        asleep = false; Play(Act.Idle, null); Centre(); yield return 300;
 
         // ------------------------------------------------------------ taps
         Section("taps");
@@ -156,7 +182,7 @@ sealed partial class Azusa {
         Expect("a level pull to the right: she walks right", carry == Carry.Walk && clip == Act.WalkRight);
         Expect("she follows the hand and stays on her line", Left - x0 >= 150 && Left - x0 <= 200 && Top == y0);
         Expect("her stride matches the distance (no sliding)", Math.Abs(walkPhase * Height / 68.0 - (Left - x0)) < 14);
-        foreach (int w in Wait("the walking clip is what is drawn", () => Shown(Act.WalkRight), 1500)) yield return w;
+        foreach (int w in Wait("the walking clip is what is drawn", () => Drawn(Act.WalkRight), 1500)) yield return w;
         for (int i = 0; i < 20; i++) { Pull(-5, 0); yield return 16; }
         Expect("pulling back: she turns and walks left", carry == Carry.Walk && clip == Act.WalkLeft);
         yield return 750;
@@ -215,7 +241,16 @@ sealed partial class Azusa {
         Entry(UserEntry);
         foreach (int w in Wait("a task starts: she thinks", () => clip == Act.Think && said == "start" && agents.Busy, 4000)) yield return w;
         foreach (int w in Wait("then she works at her laptop", () => clip == Act.Work, 20000)) yield return w;
-        foreach (int w in Stay("and keeps working while the task runs", () => clip == Act.Work, 11000)) yield return w;
+        {
+            int low, high, jump = 0, last = shown, most = 0;
+            Act.Swing(Act.Work, clips[Act.Work].Count, out low, out high);
+            for (long until = clock.ElapsedMilliseconds + 16000; clock.ElapsedMilliseconds < until && clip == Act.Work;) {
+                yield return 15;
+                jump = Math.Max(jump, Math.Abs(shown - last)); last = shown; most = Math.Max(most, shown);
+            }
+            Expect("and keeps working while the task runs", clip == Act.Work);
+            Expect("working repeats without a jump (largest step " + jump + ", never past frame " + high + ": " + most + ")", jump <= 4 && most <= high);
+        }
         TapOn(Zone.Body, 1);
         foreach (int w in Wait("a tap during work is answered", () => clip != Act.Work, 1500)) yield return w;
         foreach (int w in Wait("and she goes back to work", () => clip == Act.Work, 20000)) yield return w;

@@ -97,7 +97,8 @@ sealed partial class Azusa : Form {
         if (ended) {
             string line;
             int next = Next(now, out line);
-            Play(next, line);
+            // Standing that goes on standing is not started again: it simply keeps swinging.
+            if (!(next == Act.Idle && clip == Act.Idle && line == null && swingDir != 0)) Play(next, line);
             frame = Playhead(now, out ended);
         }
         if (Act.IsWalk(clip) && !down) Walk(frame);
@@ -107,7 +108,7 @@ sealed partial class Azusa : Form {
 
         Snapshot(now, frame);
 
-        long due = FrameTime(frame + 1);
+        long due = swingDir != 0 ? swingAt + ((long)(Math.Abs(frame - swingFrame) + 1) * 1000 + Clip.Fps - 1) / Clip.Fps : FrameTime(frame + 1);
         if (fadeFrom >= 0 || moving || fading) due = Math.Min(due, now + 10);
         return Math.Min(due, now + (down ? 16 : 120));
     }
@@ -128,19 +129,48 @@ sealed partial class Azusa : Form {
     /// <summary>True while she is being led along the ground and is walking (not resting).</summary>
     bool Led { get { return down && carry == Carry.Walk && Act.IsWalk(clip); } }
 
+
     /// <summary>The frame of the current clip that belongs to this moment.</summary>
     int Playhead(long now, out bool ended) {
-        int count = clips[clip].Count, first, end, from, to;
+        int count = clips[clip].Count, first, end, from, to, low, high;
         Act.Range(clip, count, out first, out end);
         if (Led) { ended = false; return LedFrame(); }      // led by the hand: the stride follows the distance, not the clock
+        bool swing = Swings(now, out low, out high);
+        if (swingDir != 0 && !swing) {                      // the hold is over: the clip plays on forward from where it is
+            begin = now - (long)(shown - first) * 1000 / Clip.Fps;
+            swingDir = 0;
+        }
         int frame = first + (int)((now - begin) * Clip.Fps / 1000);
-        if (Act.Loop(clip, count, out from, out to) && Holding(now) && frame >= to) {
+        bool turned = false;
+        if (swingDir == 0 && swing && frame > high) {       // reached the far end for the first time: turn back
+            swingDir = -1; swingFrame = high; swingAt = begin + (long)(high - first) * 1000 / Clip.Fps;
+            turned = true;
+        }
+        while (swingDir != 0) {
+            frame = swingFrame + swingDir * (int)((now - swingAt) * Clip.Fps / 1000);
+            if (frame >= low && frame <= high) {
+                ended = turned && clip == Act.Idle;         // each turn is a moment to decide what to do next
+                return shown = frame;
+            }
+            int edge = swingDir < 0 ? low : high;
+            swingAt += (long)Math.Abs(edge - swingFrame) * 1000 / Clip.Fps;
+            swingFrame = edge; swingDir = -swingDir; turned = true;
+        }
+        if (!swing && Act.Loop(clip, count, out from, out to) && Holding(now) && frame >= to) {
             frame = from + (frame - to) % (to - from);
             // Re-anchor the clip so that, when the hold ends, it simply plays on from here to its end.
             begin = now - ((long)(frame - first) * 1000 + Clip.Fps - 1) / Clip.Fps;
         }
         ended = frame >= end || walkBlocked;
-        return Math.Max(first, Math.Min(frame, end - 1));
+        return shown = Math.Max(first, Math.Min(frame, end - 1));
+    }
+
+    int swingDir, swingFrame, shown;    // direction of a clip that is swinging (0: playing normally), its last turning frame, the frame last asked for
+    long swingAt;                       // clock time of that turn
+
+    /// <summary>True when the current clip repeats by swinging between two frames right now.</summary>
+    bool Swings(long now, out int low, out int high) {
+        return Act.Swing(clip, clips[clip].Count, out low, out high) && (clip == Act.Idle || Holding(now));
     }
 
     long FrameTime(int frame) {
@@ -156,7 +186,7 @@ sealed partial class Azusa : Form {
             Marshal.Copy((IntPtr)surface.Bits, previous, 0, previous.Length);
             fadeFrom = now;
         }
-        clip = next; begin = now; painted = -1;
+        clip = next; begin = now; painted = -1; swingDir = 0;
         asleep = next == Act.Sleep; walkBlocked = false; walkOrigin = Left;
         if (next == Act.Dance) danceUntil = now + 3L * clips[next].Count * 1000 / Clip.Fps - 300;
         mind.Record(next, now);
@@ -172,13 +202,21 @@ sealed partial class Azusa : Form {
         int c = clip, f = frame, first, end, from, to;
         Act.Range(c, clips[c].Count, out first, out end);
         bool loop = Act.Loop(c, clips[c].Count, out from, out to) && Holding(now);
-        if (Led) { loop = true; from = first; to = end; }       // the stride repeats for as long as she is led
+        if (Led) { loop = true; from = first; to = first + Act.StrideFrames; }       // the stride repeats for as long as she is led
+        int low = 0, high = 0, direction = swingDir;
+        bool swing = false;
+        if (!Led) swing = Swings(now, out low, out high);
         // When one frame takes longer to prepare than it is shown (on battery, at large sizes), only
         // every second or third frame is asked for. They are taken from a fixed grid, so the same frames
         // are wanted from one tick to the next and the skipped ones are really skipped.
         int step = player.Step(now), n = 0;
         for (int guard = 0; n <= Lookahead && guard < 64; guard++) {
             if ((f - first) % step == 0) want[n++] = Player.Key(c, f);
+            if (swing) {            // forward to the far frame, then back and forth
+                f += direction == 0 ? 1 : direction;
+                if (f > high) { f = high - 1; direction = -1; } else if (direction < 0 && f < low) { f = low + 1; direction = 1; }
+                continue;
+            }
             f++;
             if (loop && f >= to) f = from;
             else if (f >= end) {

@@ -157,7 +157,7 @@ sealed partial class Azusa {
     int LedFrame() {
         int first, end;
         Act.Range(clip, clips[clip].Count, out first, out end);
-        return first + (int)walkPhase % (end - first);
+        return first + (int)walkPhase % Math.Min(Act.StrideFrames, end - first);       // whole strides, so the repeat has no hitch
     }
 
     /// <summary>While she is led, a resting pointer lets her stand still instead of freezing mid-stride.</summary>

@@ -130,7 +130,7 @@ sealed class Clip : IDisposable {
         float sx = (w - 2 * Margin) / (float)sw, sy = (h - 2 * Margin) / (float)sh;
         float x = Margin + pose.X * sx, y = Margin + pose.Y * sy, kx = pose.Scale * sx, ky = pose.Scale * sy;
         if (box.IsEmpty) { }
-        else if (pose.Ledge == 0) Resampler.Shrink(scratch, sw, box, x, y, kx, ky, w, h);
+        else if (pose.Ledge == 0) Resampler.Shrink(scratch, sw, sh, box, x, y, kx, ky, w, h);
         else fixed (byte* canvas = scratch.Canvas)
             using (var target = new Bitmap(w, h, w * 4, PixelFormat.Format32bppPArgb, (IntPtr)canvas))
             using (var g = Graphics.FromImage(target)) {
@@ -244,11 +244,16 @@ sealed class Clip : IDisposable {
 static unsafe class Resampler {
     const int Shift = 14, One = 1 << Shift;
 
-    public static void Shrink(Scratch scratch, int sourceWidth, Rectangle box, float x, float y, float kx, float ky, int w, int h) {
+    public static void Shrink(Scratch scratch, int sourceWidth, int sourceHeight, Rectangle box, float x, float y, float kx, float ky, int w, int h) {
         byte[] source = scratch.Full;
-        for (int level = 0; level < 2 && Math.Max(kx, ky) <= .5f && box.Width >= 4 && box.Height >= 4; level++) {
-            // Align the box to even coordinates (the source size is even, so this never leaves the picture).
-            box = Rectangle.FromLTRB(box.Left & ~1, box.Top & ~1, (box.Right + 1) & ~1, (box.Bottom + 1) & ~1);
+        // How often the picture is halved first: once at half size or less, twice at a quarter or less.
+        int levels = 0;
+        while (levels < 2 && Math.Max(kx, ky) * (1 << levels) <= .5f && (sourceWidth | sourceHeight) % (2 << levels) == 0) levels++;
+        // The box is widened to a multiple of 2 (or of 4 for two halvings), so that every halving works on whole
+        // pairs of pixels. The picture's own size is such a multiple, so the box never leaves it.
+        int grid = (1 << levels) - 1;
+        box = Rectangle.FromLTRB(box.Left & ~grid, box.Top & ~grid, (box.Right + grid) & ~grid, (box.Bottom + grid) & ~grid);
+        for (int level = 0; level < levels; level++) {
             int hw = box.Width / 2, hh = box.Height / 2;
             byte[] half = level == 0 ? scratch.HalfA : scratch.HalfB;
             if (half.Length < hw * hh * 4) { half = new byte[hw * hh * 4]; if (level == 0) scratch.HalfA = half; else scratch.HalfB = half; }

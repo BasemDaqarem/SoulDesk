@@ -97,8 +97,10 @@ sealed partial class Azusa : Form {
         if (ended) {
             string line;
             int next = Next(now, out line);
-            // Standing that goes on standing is not started again: it simply keeps swinging.
-            if (!(next == Act.Idle && clip == Act.Idle && line == null && swingDir != 0)) Play(next, line);
+            // Standing that goes on standing is not started again: its clip is a true loop, so it runs
+            // straight on into its first frame, with no fade.
+            if (next == Act.Idle && clip == Act.Idle && line == null && !walkBlocked) begin = FrameTime(clips[clip].Count);
+            else Play(next, line);
             frame = Playhead(now, out ended);
         }
         if (Act.IsWalk(clip) && !down) Walk(frame);

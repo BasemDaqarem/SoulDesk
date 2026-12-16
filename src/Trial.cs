@@ -121,24 +121,29 @@ sealed partial class Azusa {
         foreach (int k in new[] { Act.Idle, Act.Sleep, Act.Drag }) {
             Play(k, null);
             if (k == Act.Drag) dragging = true;             // held in the air, as while she is carried
-            int low, high, count = clips[k].Count, jump = 0, least = int.MaxValue, most = 0, turns = 0, last = -1, way = 0;
+            int low, high, count = clips[k].Count, jump = 0, least = int.MaxValue, most = 0, turns = 0, last = -1, way = 0, wraps = 0;
+            bool faded = false;
             Act.Swing(k, count, out low, out high);
-            int watch = (high + 2 * (high - low)) * 1000 / Clip.Fps + 1500;
+            int watch = (k == Act.Idle ? 2 * count : high + 2 * (high - low)) * 1000 / Clip.Fps + 1500;
             for (long until = clock.ElapsedMilliseconds + watch; clock.ElapsedMilliseconds < until;) {
                 yield return 15;
                 if (clip != k) break;
                 if (last >= 0 && shown != last) {
-                    jump = Math.Max(jump, Math.Abs(shown - last));
-                    int now = Math.Sign(shown - last);
-                    if (way != 0 && now != way) turns++;
-                    way = now;
+                    if (k == Act.Idle && shown < last - count / 2) { wraps++; faded |= fadeFrom >= 0; }     // the true loop: from the last frame into the first
+                    else {
+                        jump = Math.Max(jump, Math.Abs(shown - last));
+                        int now = Math.Sign(shown - last);
+                        if (way != 0 && now != way) turns++;
+                        way = now;
+                    }
                 }
                 last = shown; if (swingDir != 0) { least = Math.Min(least, shown); most = Math.Max(most, shown); }
             }
             dragging = false;
             Expect(Act.Names[k] + ": still playing after " + watch / 1000 + " s, never restarted", clip == k);
             Expect(Act.Names[k] + ": no jump between frames (largest step " + jump + ")", jump <= 4);
-            Expect(Act.Names[k] + ": swings between frames " + low + " and " + high + " (seen " + least + ".." + most + ", " + turns + " turns)", turns >= 2 && least >= low && most <= high && most - least >= (high - low) * 3 / 4);
+            if (k == Act.Idle) Expect(Act.Names[k] + ": a true loop, always forward, running on from its last frame into its first with no fade (" + wraps + " times)", wraps >= 2 && turns == 0 && !faded);
+            else Expect(Act.Names[k] + ": swings between frames " + low + " and " + high + " (seen " + least + ".." + most + ", " + turns + " turns)", turns >= 2 && least >= low && most <= high && most - least >= (high - low) * 3 / 4);
         }
         asleep = false; Play(Act.Idle, null); Centre(); yield return 300;
 

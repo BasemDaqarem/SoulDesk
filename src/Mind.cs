@@ -21,13 +21,12 @@ static class Act {
 
     /// <summary>
     /// Clips whose end does not match their beginning are not restarted when they repeat: they are played
-    /// forward and then backward between two frames, so there is never a jump. Standing always repeats
-    /// this way; the others while they are held.
+    /// forward and then backward between two frames, so there is never a jump, for as long as they are held.
+    /// (Standing needs none of this: its clip is a true loop, the last frame leads into the first.)
     /// </summary>
     public static bool Swing(int clip, int count, out int from, out int to) {
         from = 0; to = 0;
         switch (clip) {
-            case Idle: from = 0; to = 230; break;
             case Work: from = 55; to = 170; break;
             case Sleep: from = 93; to = 145; break;
             case Drag: from = 30; to = 196; break;

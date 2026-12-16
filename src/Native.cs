@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Runtime.InteropServices;
 
@@ -26,6 +26,15 @@ static class Native {
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, int msg, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hwnd, int cmd);
+    [DllImport("user32.dll")] static extern int GetWindowLongW(IntPtr hwnd, int index);
+    [DllImport("user32.dll")] static extern int SetWindowLongW(IntPtr hwnd, int index, int value);
+
+    /// <summary>Lets clicks fall through the window to whatever is under it (a game), or takes them again.</summary>
+    public static void ClickThrough(IntPtr hwnd, bool on) {
+        int style = GetWindowLongW(hwnd, -20 /* GWL_EXSTYLE */);
+        SetWindowLongW(hwnd, -20, on ? style | WS_EX_TRANSPARENT : style & ~WS_EX_TRANSPARENT);
+    }
+    public static bool IsClickThrough(IntPtr hwnd) { return (GetWindowLongW(hwnd, -20) & WS_EX_TRANSPARENT) != 0; }
     [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr icon);
     [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
     [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);

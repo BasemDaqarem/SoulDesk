@@ -88,13 +88,84 @@ static class Tests {
         Say("copy, cut and paste ok");
     }
 
+    /// <summary>The League of Legends reader, against a match made up here.</summary>
+    static void League() {
+        var got = new System.Collections.Generic.List<int>();
+        var game = new FakeLeague { Running = false };
+        var rift = new Rift(got.Add, game.Fetch, () => game.Running, false);
+        Check(!rift.Poll() && !rift.InGame && got.Count == 0, "no game, nothing");
+        game.Running = true; game.Up = false;
+        for (int i = 0; i < 10; i++) rift.Poll();
+        Check(!rift.InGame && got.Count == 0, "the loading screen is not a match");
+        game.Up = true; game.ListUp = false; game.Add("GameStart", null);
+        rift.Poll();
+        Check(rift.InGame && got.Count == 1 && got[0] == Happenings.GameStart, "a match that has just begun is cheered on");
+        got.Clear();
+        // The player list was not served at first: nothing can be told to be "mine" until it is.
+        game.Time = 200; game.Add("Ace", "\"Acer\":\"Friend\",\"AcingTeam\":\"ORDER\"");
+        rift.Poll();
+        Check(got.Count == 0, "without knowing the player's side nothing is claimed");
+        game.ListUp = true;
+        for (int i = 0; i < 6; i++) rift.Poll();
+        game.Kill("Azu", "Foe", null); rift.Poll();
+        Check(got.Count == 1 && got[0] == Happenings.Killed, "the player's kill, once the player is known");
+        got.Clear();
+        game.Kill("Foe", "Azu", null); rift.Poll();
+        game.Kill("Friend", "Foe", "Azu"); rift.Poll();
+        game.Kill("Friend", "Foe", null); rift.Poll();
+        game.Kill("Foe", "Friend", null); rift.Poll();
+        Check(got.Count == 2 && got[0] == Happenings.Died && got[1] == Happenings.Assist, "a death and an assist are the player's; other people's fights are not");
+        got.Clear();
+        game.Kill("azu", "Foe", null); game.Add("Multikill", "\"KillerName\":\"Azu\",\"KillStreak\":2"); rift.Poll();
+        Check(got.Count == 1 && got[0] == Happenings.Streak, "a kill and its double kill in one second are one thing, the bigger one");
+        got.Clear();
+        game.Add("DragonKill", "\"DragonType\":\"Fire\",\"Stolen\":\"False\",\"KillerName\":\"Friend\",\"Assisters\":[]"); rift.Poll();
+        game.Add("DragonKill", "\"DragonType\":\"Elder\",\"Stolen\":\"False\",\"KillerName\":\"Friend\",\"Assisters\":[]"); rift.Poll();
+        game.Add("BaronKill", "\"Stolen\":\"False\",\"KillerName\":\"Foe\",\"Assisters\":[]"); rift.Poll();
+        game.Add("HeraldKill", "\"Stolen\":\"True\",\"KillerName\":\"Azu\",\"Assisters\":[]"); rift.Poll();
+        game.Add("Ace", "\"Acer\":\"Foe\",\"AcingTeam\":\"CHAOS\""); rift.Poll();
+        game.Add("Ace", "\"Acer\":\"Friend\",\"AcingTeam\":\"ORDER\""); rift.Poll();
+        game.Add("TurretKilled", "\"TurretKilled\":\"Turret_T2_L_03_A\",\"KillerName\":\"Azu\",\"Assisters\":[]"); rift.Poll();
+        Check(got.Count == 4 && got[0] == Happenings.Objective && got[1] == Happenings.BigObjective && got[2] == Happenings.BigObjective && got[3] == Happenings.Ace,
+            "objectives and aces count when they are the player's side's");
+        got.Clear();
+        game.AddRaw("{\"EventName\":\"ChampionKill\",\"KillerName\":\"Azu\"}"); game.AddRaw("7"); rift.Poll();
+        Check(got.Count == 0 && rift.InGame, "a broken entry is skipped, not fatal");
+        game.Time = 1500; game.Add("GameEnd", "\"Result\":\"Win\""); rift.Poll();
+        Check(got.Count == 1 && got[0] == Happenings.Won && !rift.InGame, "the result ends the match");
+        game.Kill("Azu", "Foe", null); rift.Poll(); game.Running = false; rift.Poll();
+        Check(got.Count == 1, "after the result nothing more is said");
+        got.Clear();
+
+        // Joined when the match was already running; then the game simply goes away.
+        game = new FakeLeague { Time = 700 };
+        game.Kill("Azu", "Foe", null);
+        rift = new Rift(got.Add, game.Fetch, () => game.Running, false);
+        rift.Poll();
+        Check(rift.InGame && got.Count == 0, "joining a match under way acts out nothing that already happened");
+        game.Running = false; rift.Poll();
+        Check(got.Count == 1 && got[0] == Happenings.Ended && !rift.InGame, "a real match that ends without a result still gets a word");
+        got.Clear();
+        game = new FakeLeague { Time = 10 };
+        game.Add("GameStart", null);
+        rift = new Rift(got.Add, game.Fetch, () => game.Running, false);
+        rift.Poll(); game.Running = false; rift.Poll();
+        Check(got.Count == 1 && got[0] == Happenings.GameStart, "a match left in its first minutes does not");
+        game = new FakeLeague { Time = 900 };
+        game.Add("GameEnd", "\"Result\":\"Lose\"");
+        rift = new Rift(got.Add, game.Fetch, () => game.Running, false);
+        got.Clear(); rift.Poll();
+        Check(got.Count == 0 && !rift.InGame, "a match found already over is not a match");
+        Say("league ok");
+    }
+
     static void Check(bool pass, string what) { if (!pass) throw new Exception("FAILED: " + what); }
     static Clip Open(int k) { return new Clip(Path.Combine(dir, "assets", k.ToString("00") + ".az"), Path.Combine(dir, "layout.txt")); }
 
     public static bool Run(string[] args) {
         try {
             switch (args[0]) {
-                case "test": Clips(); Blending(); Moods(); Pulls(); Helpers(); Things(); Copying(); SettingsFile(); Decoder(); Say("ALL OK"); break;
+                case "test": Clips(); Blending(); Moods(); Pulls(); Helpers(); Things(); Copying(); League(); SettingsFile(); Decoder(); Say("ALL OK"); break;
                 case "hook": {      // AzusaTest.exe hook on|off|check : the Claude Code hook that points at Azusa.exe
                     if (args[1] == "check") {
                         string text = File.ReadAllText(ClaudeHook.SettingsPath), same = ClaudeHook.Apply(text, ClaudeHook.Installed(), Path.Combine(dir, "Azusa.exe"));
@@ -239,7 +310,7 @@ static class Tests {
         Check(Azusa.Level(40, 0) && Azusa.Level(-40, 0) && Azusa.Level(40, 12) && Azusa.Level(-60, -20), "a level pull, either way, is walking");
         Check(!Azusa.Level(0, 40) && !Azusa.Level(0, -40) && !Azusa.Level(30, 30) && !Azusa.Level(-30, 25) && !Azusa.Level(40, -22), "up, down and diagonal pulls lift her");
         foreach (string key in new[] { "morning", "noon", "evening", "night", "late", "back", "start", "done", "done5", "fail", "fail_cross", "waiting", "stroke", "heart", "annoyed", "shaken", "carry",
-            "sleep", "wake", "bored", "break", "music", "battery", "plugged", "unplugged", "charged", "typing", "curious", "sit", "held", "game", "watch", "copy", "cut", "paste", "moved", "copy_line", "cut_line", "paste_pair", "paste_line", "burst", "read", "shot", "caught", "died", "kill", "streak", "won", "lost", "milestone",
+            "sleep", "wake", "bored", "break", "music", "battery", "plugged", "unplugged", "charged", "typing", "curious", "sit", "held", "game", "watch", "copy", "cut", "paste", "moved", "copy_line", "cut_line", "paste_pair", "paste_line", "burst", "read", "shot", "caught", "died", "kill", "streak", "ace", "assist", "objective", "objective_big", "gg", "won", "lost", "milestone",
             "offline", "online", "drive", "download", "headphones", "speakers", "birthday", "newyear", "eid", "ramadan", "missed" }) {
             string line = Lines.Pick(key, new Random(1));
             Check(line != null, "a line for \"" + key + "\"");
@@ -511,5 +582,36 @@ static class Tests {
             }
             sheet.Save(output, ImageFormat.Png);
         }
+    }
+}
+
+/// <summary>A League of Legends match that exists only here: the pages the game would serve, written by the tests and the trial.</summary>
+sealed class FakeLeague {
+    public bool Running = true, Up = true, ListUp = true;
+    public double Time;         // game time of the events added next, in seconds
+    readonly System.Collections.Generic.List<string> events = new System.Collections.Generic.List<string>();
+    int id;
+
+    /// <param name="fields">More JSON members of the event, or null.</param>
+    public void Add(string name, string fields) {
+        events.Add("{\"EventID\":" + id++ + ",\"EventName\":\"" + name + "\",\"EventTime\":" + Time.ToString(System.Globalization.CultureInfo.InvariantCulture) + (fields == null ? "" : "," + fields) + "}");
+    }
+    public void Kill(string killer, string victim, string helper) {
+        Add("ChampionKill", "\"KillerName\":\"" + killer + "\",\"VictimName\":\"" + victim + "\",\"Assisters\":[" + (helper == null ? "" : "\"" + helper + "\"") + "]");
+    }
+    public void AddRaw(string json) { events.Add(json); }
+
+    public string Fetch(string what) {
+        if (!Up) throw new System.Net.WebException("refused");
+        switch (what) {
+            case "eventdata": return "{\"Events\":[" + string.Join(",", events.ToArray()) + "]}";
+            case "activeplayername": return "\"Azu#EUW\"";
+            case "playerlist":
+                if (!ListUp) throw new System.Net.WebException("not yet");
+                return "[{\"riotId\":\"Azu#EUW\",\"riotIdGameName\":\"Azu\",\"riotIdTagLine\":\"EUW\",\"summonerName\":\"Azu\",\"team\":\"ORDER\"},"
+                    + "{\"riotId\":\"Friend#EUW\",\"riotIdGameName\":\"Friend\",\"riotIdTagLine\":\"EUW\",\"summonerName\":\"Friend\",\"team\":\"ORDER\"},"
+                    + "{\"riotId\":\"Foe#EUW\",\"riotIdGameName\":\"Foe\",\"riotIdTagLine\":\"EUW\",\"summonerName\":\"Foe\",\"team\":\"CHAOS\"}]";
+        }
+        throw new System.Net.WebException("no such page");
     }
 }

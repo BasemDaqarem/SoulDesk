@@ -420,6 +420,60 @@ sealed partial class Azusa {
         foreach (int w in Wait("and is shown when she is let go", () => clip == Act.Glad && said == "online", 2500)) yield return w;
         yield return 500; Play(Act.Idle, null);
 
+        // ------------------------------------------------------------ a match
+        Section("a League of Legends match");
+        var league = new FakeLeague();
+        rift = new Rift(happenings.Post, league.Fetch, () => league.Running, false);
+        Play(Act.Idle, null); cheerUntil = nextKillClip = nextDeathClip = nextAssist = nextObjective = 0; yield return 300; said = null;
+        league.Add("GameStart", null); rift.Poll();
+        foreach (int w in Wait("the match starts: she cheers the player on", () => clip == Act.Cheer && said == "game", 2000)) yield return w;
+        Expect("clicks pass through her to the game", Playing && Native.IsClickThrough(Handle));
+        foreach (int w in Wait("then she takes up the sword", () => clip == Act.Fight && Drawn(Act.Fight), 9000)) yield return w;
+        trialTyping = true; trialScreen = true;
+        int biggest = 0, before = shown; bool backward = false;
+        for (int i = 0; i < 80 && clip == Act.Fight; i++) {
+            yield return 40;
+            if (clip != Act.Fight) break;
+            biggest = Math.Max(biggest, Math.Abs(shown - before));
+            if (shown < before && (shown < 212 || before > 234)) backward = true;
+            before = shown;
+        }
+        Expect("the strokes play at their own speed, never backwards, with no jump (largest step " + biggest + " frames)", biggest <= 4 && !backward);
+        foreach (int w in Wait("the round ends and she stands a moment", () => clip == Act.Idle, 16000)) yield return w;
+        Expect("the game's full screen and the typing in its chat neither hide her nor send her to the laptop", !hiddenByQuiet);
+        foreach (int w in Wait("then the sword again, by herself", () => clip == Act.Fight, 8000)) yield return w;
+        trialTyping = false; yield return 500; said = null;
+        league.Time = 300; league.Kill("Azu", "Foe", null); league.Add("Multikill", "\"KillerName\":\"Azu\",\"KillStreak\":2"); rift.Poll();
+        foreach (int w in Wait("a kill and its double kill: one answer, the bigger one", () => clip == Act.Cheer && said == "streak", 2000)) yield return w;
+        foreach (int w in Wait("after it, the sword", () => clip == Act.Fight, 9000)) yield return w;
+        yield return 100;
+        Expect("picked up standing at ease, not from the opening strokes again", shown >= 209);
+        said = null; league.Kill("Foe", "Azu", null); rift.Poll();
+        foreach (int w in Wait("the player dies: she laughs", () => clip == Act.Laugh && said == "died", 2000)) yield return w;
+        said = null; league.Kill("Friend", "Foe", "Azu"); rift.Poll(); yield return 700;
+        Expect("an assist gets a word and no clip", said == "assist" && clip == Act.Laugh);
+        said = null; league.Kill("Foe", "Azu", null); rift.Poll(); yield return 700;
+        Expect("dying again so soon: a word, not the whole laugh again", said == "died" && clip == Act.Laugh);
+        league.Add("BaronKill", "\"Stolen\":\"False\",\"KillerName\":\"Friend\",\"Assisters\":[]"); rift.Poll();
+        foreach (int w in Wait("the baron for the player's side: she is glad", () => clip == Act.Glad && said == "objective_big", 2000)) yield return w;
+        league.Time = 1500; league.Add("GameEnd", "\"Result\":\"Win\""); rift.Poll();
+        foreach (int w in Wait("victory: she dances", () => clip == Act.Dance && said == "won", 2000)) yield return w;
+        yield return 600;
+        Expect("the match is over for her, she takes clicks again, and the result shows over the closing screen", !Playing && !Native.IsClickThrough(Handle) && !hiddenByQuiet);
+        cheerUntil = 0;
+        foreach (int w in Wait("then the full screen hides her as usual", () => hiddenByQuiet, 2000)) yield return w;
+        trialScreen = false; league.Running = false; rift.Poll();
+        foreach (int w in Wait("and she is back when the game closes", () => !hiddenByQuiet, 2000)) yield return w;
+        Play(Act.Idle, null); yield return 300; said = null;
+        league = new FakeLeague { Time = 700 };
+        league.Kill("Azu", "Foe", null);
+        rift = new Rift(happenings.Post, league.Fetch, () => league.Running, false);
+        rift.Poll();
+        foreach (int w in Wait("a match found already under way: the sword, without the cheer", () => clip == Act.Fight && said == null, 3000)) yield return w;
+        league.Running = false; rift.Poll();
+        foreach (int w in Wait("a match that ends without a result: a kind word", () => clip == Act.Heart && said == "gg", 2000)) yield return w;
+        rift = null; cheerUntil = 0; yield return 600; Play(Act.Idle, null); yield return 300;
+
         // ------------------------------------------------------------ typing
         Section("typing");
         long typingFrom = clock.ElapsedMilliseconds; said = null;

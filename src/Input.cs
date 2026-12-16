@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -52,7 +52,7 @@ sealed partial class Azusa {
         MouseWheel += (s, e) => { if (!down && trialDir == null) SetHeight((int)Math.Round(Height * Math.Pow(1.08, e.Delta / 120.0))); };
         MouseEnter += delegate {
             long now = clock.ElapsedMilliseconds;
-            if (trialDir == null && auto && !down && tapDue == 0 && clip == Act.Idle && now > nextLook && !Working) {
+            if (trialDir == null && auto && !down && tapDue == 0 && clip == Act.Idle && now > nextLook && !Working && !Playing) {
                 nextLook = now + 45000;
                 if (random.Next(3) == 0) Play(Act.Curious, "curious");
             }

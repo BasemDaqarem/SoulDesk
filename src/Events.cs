@@ -15,7 +15,8 @@ using System.Threading;
 /// </summary>
 sealed class Happenings : IDisposable {
     public const int Drive = 1, Offline = 2, Online = 3, Downloaded = 4, Headphones = 5, Speakers = 6, Asked = 7,
-        Pdf = 11, GameStart = 12, Died = 13, Killed = 14, Streak = 15, Won = 16, Lost = 17;
+        Pdf = 11, GameStart = 12, Died = 13, Killed = 14, Streak = 15, Won = 16, Lost = 17,
+        Assist = 18, Objective = 19, BigObjective = 20, Ace = 21, Ended = 22;
     const int LookMs = 2000;
     static readonly string[] partial = { ".crdownload", ".part", ".partial", ".download", ".opdownload", ".tmp" };
 
@@ -378,20 +379,28 @@ sealed class ClipWatch : IDisposable {
 /// </summary>
 sealed class Rift : IDisposable {
     const string Address = "https://127.0.0.1:2999/liveclientdata/";
+    const int LostAfter = 6;
     readonly Action<int> post;
-    readonly Thread thread;
+    readonly Func<string, string> fetch;
+    readonly Func<bool> running;
     readonly System.Web.Script.Serialization.JavaScriptSerializer json = new System.Web.Script.Serialization.JavaScriptSerializer();
+    readonly Dictionary<string, string> teams = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     volatile bool stop;
     string me, myName, myOldName, myTeam;
-    int seen = -1, silent;
+    int seen = -1, silent, looks;
+    bool over;              // the result has been told: nothing more comes from this match
+    double latest;          // game time of the newest event, in seconds
 
     /// <summary>A match is running and its event list answers.</summary>
     public volatile bool InGame;
 
-    public Rift(Action<int> post) {
-        this.post = post;
-        thread = new Thread(Run) { IsBackground = true, Name = "rift" };
-        thread.Start();
+    public Rift(Action<int> post) : this(post, Get, GameRunning, true) { }
+
+    /// <param name="fetch">Returns the answer of one of the game's local pages ("eventdata", "playerlist", ...), or throws.</param>
+    /// <param name="threaded">False for the tests and the trial, which call Poll themselves.</param>
+    public Rift(Action<int> post, Func<string, string> fetch, Func<bool> running, bool threaded) {
+        this.post = post; this.fetch = fetch; this.running = running;
+        if (threaded) new Thread(Run) { IsBackground = true, Name = "rift" }.Start();
     }
 
     public void Dispose() { stop = true; }
@@ -404,16 +413,28 @@ sealed class Rift : IDisposable {
 
     void Run() {
         while (!stop) {
-            bool running = false;
-            try { running = GameRunning(); } catch (Exception) { }
-            if (!running) { Forget(); Thread.Sleep(8000); continue; }
-            try { Step(); silent = 0; }
-            catch (Exception) { if (++silent > 6) Forget(); }      // loading screen, or the match is over: the list is not served
-            Thread.Sleep(1000);
+            bool there = false;
+            try { there = Poll(); } catch (Exception error) { Log.Write("rift", error); }
+            Thread.Sleep(there ? 1000 : 8000);
         }
     }
 
-    void Forget() { InGame = false; me = myName = myOldName = myTeam = null; seen = -1; silent = 0; }
+    /// <summary>One look at the game. Returns whether the game's program is running at all.</summary>
+    public bool Poll() {
+        bool there = false;
+        try { there = running(); } catch (Exception) { }
+        if (!there) { Leave(); return false; }
+        if (over) return true;
+        try { Step(); silent = 0; }
+        catch (Exception) { if (++silent > LostAfter) Leave(); }       // loading screen, or the match is over: the list is not served
+        return true;
+    }
+
+    /// <summary>The match is gone. If it was a real match and nobody said how it ended, that is still worth a word.</summary>
+    void Leave() {
+        if (InGame && latest >= 600) post(Happenings.Ended);
+        InGame = false; over = false; me = myName = myOldName = myTeam = null; teams.Clear(); seen = -1; silent = 0; looks = 0; latest = 0;
+    }
 
     static string Get(string what) {
         System.Net.ServicePointManager.SecurityProtocol |= (System.Net.SecurityProtocolType)3072;     // TLS 1.2
@@ -430,66 +451,101 @@ sealed class Rift : IDisposable {
         return map.TryGetValue(key, out value) && value != null ? value.ToString() : "";
     }
 
-    /// <summary>Who the player is: the name the game gives, and the forms of it that events may use.</summary>
+    /// <summary>Who the player is and who is on which side: the forms of each name that events may use.</summary>
     void Learn() {
-        me = json.Deserialize<string>(Get("activeplayername")) ?? "";
+        me = json.Deserialize<string>(fetch("activeplayername")) ?? "";
         int hash = me.IndexOf('#');
         myName = hash > 0 ? me.Substring(0, hash) : me;
-        var players = json.DeserializeObject(Get("playerlist")) as object[];
+        var players = json.DeserializeObject(fetch("playerlist")) as object[];
         if (players == null) return;
+        teams.Clear();
         foreach (object entry in players) {
             var player = entry as Dictionary<string, object>;
             if (player == null) continue;
-            string id = Text(player, "riotId"), name = Text(player, "riotIdGameName"), old = Text(player, "summonerName");
+            string id = Text(player, "riotId"), name = Text(player, "riotIdGameName"), old = Text(player, "summonerName"), team = Text(player, "team");
+            foreach (string form in new[] { id, name, old })
+                if (form.Length > 0) teams[form] = teams.ContainsKey(form) && !Same(teams[form], team) ? "" : team;      // the same name on both sides tells nothing
             bool mine = Same(id, me) || Same(name + "#" + Text(player, "riotIdTagLine"), me) || Same(old, me) || (id.Length == 0 && Same(name, myName));
             if (!mine) continue;
             if (name.Length > 0) myName = name;
-            myOldName = old; myTeam = Text(player, "team");
-            return;
+            myOldName = old; myTeam = team;
         }
     }
 
     static bool Same(string a, string b) { return a.Length > 0 && string.Equals(a, b, StringComparison.OrdinalIgnoreCase); }
     bool Me(string name) { return me != null && me != "Spectator" && (Same(name, me) || Same(name, myName ?? "") || Same(name, myOldName ?? "")); }
+    /// <summary>The player, or someone on the player's side.</summary>
+    bool Ours(string name) {
+        string team;
+        return Me(name) || (myTeam != null && teams.TryGetValue(name, out team) && Same(team, myTeam));
+    }
+    static bool Number(Dictionary<string, object> e, string key, out double value) {
+        object o; value = 0;
+        if (!e.TryGetValue(key, out o) || o == null) return false;
+        try { value = Convert.ToDouble(o, CultureInfo.InvariantCulture); return true; }
+        catch (FormatException) { return false; } catch (InvalidCastException) { return false; }
+    }
+
+    /// <summary>When several things happen in the same second, she answers the one that matters most.</summary>
+    static int Rank(int what) {
+        switch (what) {
+            case Happenings.Won: case Happenings.Lost: return 6;
+            case Happenings.GameStart: case Happenings.Ace: return 5;
+            case Happenings.Streak: return 4;
+            case Happenings.Died: case Happenings.BigObjective: return 3;
+            case Happenings.Killed: return 2;
+            case Happenings.Objective: case Happenings.Assist: return 1;
+        }
+        return 0;
+    }
 
     void Step() {
-        var data = json.DeserializeObject(Get("eventdata")) as Dictionary<string, object>;
+        var data = json.DeserializeObject(fetch("eventdata")) as Dictionary<string, object>;
         object list;
         if (data == null || !data.TryGetValue("Events", out list)) throw new InvalidDataException();
         var events = list as object[] ?? new object[0];
-        if (me == null) Learn();
-        bool joining = !InGame;
-        InGame = true;
+        if ((me == null || myTeam == null) && looks++ % 5 == 0)
+            try { Learn(); } catch (Exception) { }      // asked again later: without it nothing is "mine"
+        bool joining = !InGame, ended = false;
+        int best = 0;
+        foreach (object entry in events) {
+            var e = entry as Dictionary<string, object>;
+            double id, time;
+            if (e == null || !Number(e, "EventID", out id)) continue;
+            if (Number(e, "EventTime", out time)) latest = Math.Max(latest, time);
+            if ((int)id <= seen) continue;
+            seen = (int)id;
+            int what = Meaning(e);
+            if (what == Happenings.Won || what == Happenings.Lost) ended = true;
+            if (what != 0 && Rank(what) >= Rank(best)) best = what;
+        }
         if (joining) {      // first sight of this match: what already happened is not acted out again
-            double latest = 0;
-            foreach (object entry in events) {
-                var e = entry as Dictionary<string, object>;
-                if (e == null) continue;
-                seen = Math.Max(seen, Convert.ToInt32(e["EventID"], System.Globalization.CultureInfo.InvariantCulture));
-                latest = Math.Max(latest, Convert.ToDouble(e["EventTime"], System.Globalization.CultureInfo.InvariantCulture));
-            }
+            if (ended) { over = true; return; }
+            InGame = true;
             if (events.Length > 0 && latest < 90) post(Happenings.GameStart);       // ... unless it has only just begun
             return;
         }
-        foreach (object entry in events) {
-            var e = entry as Dictionary<string, object>;
-            if (e == null) continue;
-            int id = Convert.ToInt32(e["EventID"], System.Globalization.CultureInfo.InvariantCulture);
-            if (id <= seen) continue;
-            seen = id;
-            int what = Meaning(e);
-            if (what != 0) post(what);
-        }
+        if (ended) { over = true; InGame = false; }
+        if (best != 0) post(best);
     }
 
     int Meaning(Dictionary<string, object> e) {
+        string killer = Text(e, "KillerName");
+        bool stolen = Same(Text(e, "Stolen"), "True");
         switch (Text(e, "EventName")) {
             case "GameStart": return Happenings.GameStart;
             case "ChampionKill":
                 if (Me(Text(e, "VictimName"))) return Happenings.Died;
-                return Me(Text(e, "KillerName")) ? Happenings.Killed : 0;
-            case "Multikill": return Me(Text(e, "KillerName")) ? Happenings.Streak : 0;
-            case "Ace": return myTeam != null && Same(Text(e, "AcingTeam"), myTeam) ? Happenings.Streak : 0;
+                if (Me(killer)) return Happenings.Killed;
+                object helpers;
+                if (e.TryGetValue("Assisters", out helpers) && helpers is object[])
+                    foreach (object helper in (object[])helpers) if (helper != null && Me(helper.ToString())) return Happenings.Assist;
+                return 0;
+            case "Multikill": return Me(killer) ? Happenings.Streak : 0;
+            case "Ace": return myTeam != null && Same(Text(e, "AcingTeam"), myTeam) ? Happenings.Ace : 0;
+            case "BaronKill": return Ours(killer) ? Happenings.BigObjective : 0;
+            case "DragonKill": return !Ours(killer) ? 0 : stolen || Same(Text(e, "DragonType"), "Elder") ? Happenings.BigObjective : Happenings.Objective;
+            case "HeraldKill": case "HordeKill": case "AtakhanKill": return !Ours(killer) ? 0 : stolen ? Happenings.BigObjective : Happenings.Objective;
             case "GameEnd":
                 string result = Text(e, "Result");
                 return Same(result, "Win") ? Happenings.Won : Same(result, "Lose") ? Happenings.Lost : 0;

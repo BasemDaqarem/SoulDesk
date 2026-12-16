@@ -29,7 +29,11 @@ sealed partial class Azusa {
     bool Hello { get { return helloShown && (clip == Act.Greet || clip == Act.Glad); } }
     bool helloShown;                        // the wave or sway on screen is a hello, not "a helper is waiting" or "the internet is back"
     /// <summary>A video is running: she sits down with popcorn for as long as it does.</summary>
-    bool Watching { get { return music && ambient.Video; } }
+    bool Watching { get { return music && ambient.Video && !Playing; } }
+    /// <summary>A match is running (League of Legends says so itself): her place is sword practice beside the player.</summary>
+    bool Playing { get { return events && rift != null && rift.InGame; } }
+    bool clickThrough;                      // during a match clicks pass through her to the game
+    long nextKillClip, nextDeathClip, nextAssist, nextObjective;
     int milestone;                          // a round number of days together, celebrated after the greeting
     int sessionEvent;                       // set by Windows when the session is locked (1) or unlocked (2)
 
@@ -49,10 +53,10 @@ sealed partial class Azusa {
     uint Idle() { return trialIdle >= 0 ? (uint)trialIdle : Native.IdleMs(); }
 
     /// <summary>A helper is busy, or the user is typing: her place is at her laptop.</summary>
-    bool Working { get { return (link && agents.Busy) || (events && ambient.Typing); } }
+    bool Working { get { return !Playing && ((link && agents.Busy) || (events && ambient.Typing)); } }      // typing during a match is the game's chat
 
     /// <summary>What she goes back to when a reaction is over or she is put down.</summary>
-    int Rest() { return Working ? Act.Work : Act.Idle; }
+    int Rest() { return Playing ? Act.Fight : Working ? Act.Work : Act.Idle; }
 
     /// <summary>The words for the user's return: what was finished meanwhile, or a plain welcome.</summary>
     string BackLine() { if (missed == 0) return "back"; missed = 0; return "missed"; }
@@ -84,7 +88,11 @@ sealed partial class Azusa {
             Play(Act.Cheer, "game");
         }
         wasBusy = busyNow;
-        bool busyScreen = quiet && busyNow && now >= cheerUntil && !(rift != null && rift.InGame);       // she stays for a match she reacts to
+        bool busyScreen = quiet && busyNow && now >= cheerUntil && !Playing;       // she stays for a match she reacts to
+        if (Playing != clickThrough) {          // over a game a click meant for the game must not land on her
+            clickThrough = Playing;
+            Native.ClickThrough(Handle, clickThrough);
+        }
         if (busyScreen != hiddenByQuiet) {
             hiddenByQuiet = busyScreen;
             if (busyScreen) bubble.Dismiss();
@@ -97,7 +105,7 @@ sealed partial class Azusa {
         int thing = happenings.Take(now);
         ClipWatch.News news = clipWatch != null ? clipWatch.Take(now) : ClipWatch.News.None;     // never kept for later: an old copy is no news
         if (trialDir != null) {                 // the trial supplies the events itself; only the hook's signal is real
-            if (thing != Happenings.Asked) thing = 0;
+            if (thing != Happenings.Asked && thing < Happenings.GameStart) thing = 0;      // ... and what the trial's own pretended match reports
             if (trialThing != 0) { thing = trialThing; trialThing = 0; }
             power = trialPower; trialPower = 0;
         }
@@ -138,6 +146,8 @@ sealed partial class Azusa {
             Play(Act.Celebrate, "missed");
             return;
         }
+        // During a match: after a short stand she takes up the sword again.
+        if (Playing && clip == Act.Idle && now >= fightRestUntil && !asleep && !down && tapDue == 0 && !menu.Visible) { Play(Act.Fight, null); return; }
         if (!auto || tapDue != 0 || menu.Visible || (link && agents.Busy) || Watching) return;      // nor does she get bored or sleepy during a film
 
         uint away = (uint)Math.Min((long)idle, now - taskEnd);
@@ -149,6 +159,7 @@ sealed partial class Azusa {
             }
             return;
         }
+        if (Playing) return;                    // no boredom, sleep or mirror while the player is in a match
         int bored = mind.IdleAction(away, now);
         if (bored != 0) {
             if (bored == Act.Sleep) sleptAt = now;
@@ -170,13 +181,18 @@ sealed partial class Azusa {
     /// </summary>
     bool React(long now, uint idle, int power, int session, int thing, ClipWatch.News news) {
         bool watching = Watching, watchBegan = watching && !wasWatching;
-        bool typing = events && ambient.Typing, sound = music && ambient.Music && !watching;      // the sound of a video is not music to dance to
+        bool typing = events && ambient.Typing && !Playing, sound = music && ambient.Music && !watching && !Playing;      // the sound of a video is not music to dance to
         bool typingBegan = typing && !wasTyping, musicBegan = sound && !wasMusic;
         wasTyping = typing; wasMusic = sound; wasWatching = watching;
         bool helping = link && agents.Busy;
         int act = 0; string line = null;
         int clipAct = 0; string clipLine = null;
         if (events && session != 2 && power == 0 && thing == 0) Clipboard(now, news, out clipAct, out clipLine);
+        // In a match the small things get a word, not a clip: the sword goes on.
+        if (events && thing == Happenings.Assist) { thing = 0; if (now >= nextAssist) { nextAssist = now + 90000; said = "assist"; Say(Lines.Pick("assist", random)); } }
+        else if (events && thing == Happenings.Objective) { thing = 0; if (now >= nextObjective) { nextObjective = now + 60000; said = "objective"; Say(Lines.Pick("objective", random)); } }
+        else if (events && thing == Happenings.Killed && now < nextKillClip) { thing = 0; said = "kill"; Say(Lines.Pick("kill", random)); }
+        else if (events && thing == Happenings.Died && now < nextDeathClip) { thing = 0; said = "died"; Say(Lines.Pick("died", random)); }
         if (clipAct != 0) { act = clipAct; line = clipLine; }
         else if (events && session == 2) {                            // the computer was unlocked
             greetAfterWake = false;
@@ -192,11 +208,15 @@ sealed partial class Azusa {
         else if (events && thing == Happenings.Headphones) { act = Act.Curious; line = "headphones"; }
         else if (events && thing == Happenings.Speakers) { act = Act.Curious; line = "speakers"; }
         else if (events && thing == Happenings.GameStart && now >= cheerUntil) { cheerUntil = now + 160L * 1000 / Clip.Fps; act = Act.Cheer; line = "game"; }
-        else if (events && thing == Happenings.Died) { act = Act.Laugh; line = "died"; }
-        else if (events && thing == Happenings.Killed) { act = Act.Celebrate; line = "kill"; }
+        else if (events && thing == Happenings.Died) { nextDeathClip = now + 45000; act = Act.Laugh; line = "died"; }
+        else if (events && thing == Happenings.Killed) { nextKillClip = now + 30000; act = Act.Celebrate; line = "kill"; }
         else if (events && thing == Happenings.Streak) { act = Act.Cheer; line = "streak"; }
-        else if (events && thing == Happenings.Won) { act = Act.Dance; line = "won"; }
-        else if (events && thing == Happenings.Lost) { act = Act.Error; line = "lost"; }
+        else if (events && thing == Happenings.Ace) { act = Act.Cheer; line = "ace"; }
+        else if (events && thing == Happenings.BigObjective) { act = Act.Glad; line = "objective_big"; }
+        // The result is shown before the game's closing screen hides her.
+        else if (events && thing == Happenings.Won) { cheerUntil = now + 8000; act = Act.Dance; line = "won"; }
+        else if (events && thing == Happenings.Lost) { cheerUntil = now + 8000; act = Act.Error; line = "lost"; }
+        else if (events && thing == Happenings.Ended) { cheerUntil = now + 8000; act = Act.Heart; line = "gg"; }
         else if (events && thing == Happenings.Pdf && !Telling) { act = Act.Read; line = "read"; }
         // Almost empty: she asks for the charger, but only of someone who is there, and without cutting what she was just telling.
         else if ((trialDir == null ? ambient.BatteryLow : trialLow) && now >= nextBattery && idle < PresentMs && !Telling) { nextBattery = now + BatteryGapMs; act = Act.Scold; line = "battery"; }
@@ -208,8 +228,8 @@ sealed partial class Azusa {
         }
         else if (watchBegan && !helping) { act = Act.Watch; line = "watch"; }
         else if (musicBegan && !helping && now >= nextDance && idle < 120000) { nextDance = now + DanceAgainMs; act = Act.Dance; line = "music"; }
-        else if (breaks && ambient.WorkMinutes(now) >= BreakMinutes) { ambient.RestTaken(now); act = Act.Coffee; line = "break"; }
-        else if (events && DateTime.Now.Hour < 5 && idle < 60000 && now >= nextLate) { nextLate = now + LateGapMs; act = Act.Bored; line = "late"; }
+        else if (breaks && !Playing && !Telling && ambient.WorkMinutes(now) >= BreakMinutes) { ambient.RestTaken(now); act = Act.Coffee; line = "break"; }
+        else if (events && !Playing && DateTime.Now.Hour < 5 && idle < 60000 && now >= nextLate) { nextLate = now + LateGapMs; act = Act.Bored; line = "late"; }
         if (act == 0) return false;
         tapDue = 0; taps = 0;
         mind.IdleAction(0, now); taskEnd = now;     // woken or distracted by it: getting bored and sleepy starts over
@@ -234,6 +254,10 @@ sealed partial class Azusa {
             return Act.Heart;
         }
         if (clip == Act.Wake && greetAfterWake) { greetAfterWake = false; line = BackLine(); return line == "missed" ? Act.Celebrate : Act.Greet; }
+        if (Playing) {                          // a round of sword practice, a few seconds standing, and again
+            if (clip == Act.Fight) { fightRestUntil = now + (trialDir != null ? 2500 : 3000 + random.Next(2500)); return Act.Idle; }
+            return clip == Act.Idle && now < fightRestUntil ? Act.Idle : Act.Fight;
+        }
         if (Working) return Act.Work;
         if (Watching) return Act.Watch;         // back to the film after whatever interrupted it
         if (!auto || clip != Act.Idle || menu.Visible || Idle() > PresentMs || now < nextSelf) return Act.Idle;

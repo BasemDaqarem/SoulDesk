@@ -38,6 +38,7 @@ sealed partial class Azusa : Form {
     bool dirty, hasImage, paused, hiddenByQuiet;
     long frozenAt = -1, danceUntil;
     int top, headX;             // where her head is in the window, from the shown frame
+    int anchorTop, anchorX;     // where the speech bubble points
 
     public Azusa() {
         Text = "Azusa"; FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.Manual;
@@ -85,7 +86,7 @@ sealed partial class Azusa : Form {
     long Tick() {
         long now = clock.ElapsedMilliseconds;
         if (paused) { if (frozenAt < 0) frozenAt = now; return now + 250; }
-        if (frozenAt >= 0) { begin += now - frozenAt; frozenAt = -1; }
+        if (frozenAt >= 0) { long slept = now - frozenAt; begin += slept; swingAt += slept; danceUntil += slept; fightHoldUntil += slept; frozenAt = -1; }      // the pause is taken out of every clock a clip runs on
         Demo(now);
         RunTrial(now);
         Think(now);
@@ -107,7 +108,9 @@ sealed partial class Azusa : Form {
         if (Act.IsWalk(clip) && !down) Walk(frame);
         Present(now, frame);
         Request(now, frame);
-        bool fading = bubble.Update(now, new Point(Left + headX, Top + top), Screen.FromRectangle(Bounds).WorkingArea);
+        // With the sword raised, the highest thing in the picture is the blade: the bubble stays where her head was.
+        if (clip != Act.Fight || shown <= 8 || shown >= 209) { anchorX = headX; anchorTop = top; }
+        bool fading = bubble.Update(now, new Point(Left + anchorX, Top + anchorTop), Screen.FromRectangle(Bounds).WorkingArea);
 
         Snapshot(now, frame);
 
@@ -126,6 +129,7 @@ sealed partial class Azusa : Form {
             case Act.Drag: return dragging || gliding;
             case Act.Dance: return music && ambient.Music && now < danceUntil;
             case Act.Watch: return Watching;
+            case Act.Fight: return Playing && now < fightHoldUntil;
         }
         return false;
     }
@@ -171,9 +175,12 @@ sealed partial class Azusa : Form {
 
     int swingDir, swingFrame, shown;    // direction of a clip that is swinging (0: playing normally), its last turning frame, the frame last asked for
     long swingAt;                       // clock time of that turn
+    int fightLow, fightHigh;            // the still pose this round of sword practice lingers in (0, 0: none)
+    long fightHoldUntil, fightCutAt, fightRestUntil;
 
     /// <summary>True when the current clip repeats by swinging between two frames right now.</summary>
     bool Swings(long now, out int low, out int high) {
+        if (clip == Act.Fight) { low = fightLow; high = fightHigh; return fightHigh > fightLow && Holding(now); }
         return Act.Swing(clip, clips[clip].Count, out low, out high) && (clip == Act.Idle || Holding(now));
     }
 
@@ -190,7 +197,18 @@ sealed partial class Azusa : Form {
             Marshal.Copy((IntPtr)surface.Bits, previous, 0, previous.Length);
             fadeFrom = now;
         }
+        if (clip == Act.Fight && next != Act.Fight && shown < 209) fightCutAt = now;     // the sword practice was cut short
         clip = next; begin = now; painted = -1; swingDir = 0;
+        if (next == Act.Fight) {
+            // Sword practice never turns back inside a stroke: it only lingers, swaying, in one of its two
+            // still poses (sword held high, or standing at ease), and then plays on to its end.
+            bool back = fightCutAt > 0 && now - fightCutAt < 30000;      // cut short a moment ago: she picks up at ease, not from the opening again
+            int pose = back || trialDir != null ? 1 : random.Next(3);
+            fightLow = pose == 1 ? 212 : pose == 2 ? 140 : 0; fightHigh = pose == 1 ? 234 : pose == 2 ? 168 : 0;
+            if (back) begin = now - 212L * 1000 / Clip.Fps;
+            fightHoldUntil = fightHigh == 0 ? 0 : begin + fightHigh * 1000L / Clip.Fps + (trialDir != null ? 2500 : 2500 + random.Next(3500));
+            fightCutAt = 0;
+        }
         helloShown = (next == Act.Greet || next == Act.Glad) && (line == null || line == "back" || line == "missed");
         if (next != Act.Copy) pasteNext = false;     // whatever cut the writing short, the note is not stuck afterwards
         asleep = next == Act.Sleep; walkBlocked = false; walkOrigin = Left;
@@ -226,7 +244,7 @@ sealed partial class Azusa : Form {
             f++;
             if (loop && f >= to) f = from;
             else if (f >= end) {
-                c = Rest(); loop = false;
+                c = clip == Act.Fight ? Act.Idle : Rest(); loop = false;
                 Act.Range(c, clips[c].Count, out first, out end);
                 f = first;
             }

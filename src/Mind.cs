@@ -6,9 +6,9 @@ static class Act {
     public const int Idle = 1, Work = 2, Think = 3, Celebrate = 4, Error = 5, Scold = 6, Heart = 7, Drag = 8,
         Bored = 9, Sleep = 10, Wake = 11, WalkRight = 12, Coffee = 13, Butterfly = 14, Sit = 15, Curious = 16,
         Greet = 17, Dance = 18, WalkLeft = 19, Shy = 20, Joke = 21, Pat = 22, Watch = 23, Cheer = 24,
-        Copy = 25, Paste = 26, Read = 27, Mirror = 28, Laugh = 29, Glad = 30;
-    public const int Count = 30;
-    public static readonly string[] Names = ("|وقوف|عمل|تفكير|احتفال|خطأ|عتاب|قلب|سحب|ملل|نوم|استيقاظ|مشي يمين|قهوة|فراشة|جلوس|فضول|ترحيب|رقصة|مشي يسار|خجل|مزح|تربيت|مشاهدة|تشجيع|نسخ|لصق|قراءة|مرآة|ضحك|فرحة").Split('|');
+        Copy = 25, Paste = 26, Read = 27, Mirror = 28, Laugh = 29, Glad = 30, Fight = 31;
+    public const int Count = 31;
+    public static readonly string[] Names = ("|وقوف|عمل|تفكير|احتفال|خطأ|عتاب|قلب|سحب|ملل|نوم|استيقاظ|مشي يمين|قهوة|فراشة|جلوس|فضول|ترحيب|رقصة|مشي يسار|خجل|مزح|تربيت|مشاهدة|تشجيع|نسخ|لصق|قراءة|مرآة|ضحك|فرحة|تدريب بالسيف").Split('|');
 
     public static bool IsWalk(int clip) { return clip == WalkRight || clip == WalkLeft; }
 
@@ -21,6 +21,7 @@ static class Act {
         else if (clip == Error) first = 20;
         else if (clip == Scold) first = 28;
         else if (clip == Pat) first = 8;
+        else if (clip == Fight) end = Math.Min(238, count);
         else if (clip == Cheer) end = Math.Min(160, count);      // after this the camera of the clip jumps closer and her feet leave the picture
         first = Math.Min(first, count - 1);
     }
@@ -266,9 +267,14 @@ static class Lines {
         { "read", new[] { "Ooh, let me read too.", "Study time!" } },
         { "shot", new[] { "Wait, is my hair okay?!", "A screenshot? Let me fix my hair!" } },
         { "caught", new[] { "Oh! You're back already?!", "I-I was just fixing my hair..." } },
-        { "died", new[] { "Hahaha! Sorry, sorry...", "Pfft... you'll get them next time!" } },
-        { "kill", new[] { "Nice one!", "Got them!" } },
-        { "streak", new[] { "You're on fire!", "Unstoppable!" } },
+        { "died", new[] { "Hahaha! Sorry, sorry...", "Pfft... you'll get them next time!", "Oops! Back in a moment~", "Hehe... that was quick!" } },
+        { "kill", new[] { "Nice one!", "Got them!", "Clean!", "That's one!" } },
+        { "streak", new[] { "You're on fire!", "Unstoppable!", "Another one?! Wow!" } },
+        { "ace", new[] { "ACE! All of them!", "Nobody left! Go, go!" } },
+        { "assist", new[] { "Nice assist!", "Teamwork!", "You helped! Good one." } },
+        { "objective", new[] { "Good take!", "That one's ours!" } },
+        { "objective_big", new[] { "The big one is ours!", "Huge! Now push!" } },
+        { "gg", new[] { "Good game!", "GG! That was fun to watch." } },
         { "won", new[] { "Victory! \u266A", "We won!" } },
         { "lost", new[] { "Aww... the next game is ours.", "GG... we'll get them next time." } },
         { "watch", new[] { "Movie time! \u2661", "Popcorn's ready!", "What are we watching?" } },

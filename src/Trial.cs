@@ -31,6 +31,7 @@ sealed partial class Azusa {
         bubble.Dismiss();
     }
     string said, trialSession;
+    static readonly DateTime trialTime = new DateTime(2026, 1, 5, 14, 0, 0);        // her clock during the trial: an afternoon, whenever it is run
     Point hand;                                     // the scripted pointer, in screen pixels
     readonly StringBuilder trialReport = new StringBuilder();
 
@@ -104,7 +105,9 @@ sealed partial class Azusa {
         }
         trialSession = Path.Combine(claude, "projects", "trial", "session.jsonl");
         Rectangle area = Screen.FromRectangle(Bounds).WorkingArea;
-        mind.Select(Mind.Dynamic);
+        mind.Clock = () => trialTime;
+        mind.Select(Mind.Dynamic); mind.Settle(); mind.Put(Mind.Bond, 20);
+        nextSulk = long.MaxValue;
         auto = false; link = true; speech = true; events = true; music = false; breaks = false; quiet = true; pace = 0;
         occasion = null; milestone = 0; nextLate = nextBattery = long.MaxValue; trialIdle = 0; finished = 0;
 
@@ -304,9 +307,9 @@ sealed partial class Azusa {
             foreach (int w in Wait("task " + i + " of five starts", () => agents.Busy, 4000)) yield return w;
             yield return 700; said = null;
             Entry(EndEntry);
-            bool fifth = i == 5;
-            foreach (int w in Wait(fifth ? "the fifth finished task: a dance" : "task " + i + " finishes: a celebration",
-                () => !agents.Busy && (fifth ? clip == Act.Dance && said == "done5" : clip == Act.Celebrate && said == "done"), 4000)) yield return w;
+            bool fifth = i == 5, first = i == 2;        // the first success after the failure is relief, not a party
+            foreach (int w in Wait(fifth ? "the fifth finished task: a dance" : first ? "it works again after the failure: she is glad, relieved" : "task " + i + " finishes: a celebration",
+                () => !agents.Busy && (fifth ? clip == Act.Dance && said == "done5" : first ? clip == Act.Glad && said == "relief" : clip == Act.Celebrate && said == "done"), 4000)) yield return w;
             yield return 700;
         }
         Play(Act.Idle, null); yield return 300;
@@ -498,7 +501,7 @@ sealed partial class Azusa {
 
         // ------------------------------------------------------------ left alone
         Section("left alone, asleep, and the user's return");
-        auto = true; said = null;
+        auto = true; said = null; mind.Settle();
         trialIdle = 35000; taskEnd = clock.ElapsedMilliseconds - 3600000;
         foreach (int w in Wait("half a minute alone: she fidgets", () => In(Act.Bored, Act.Coffee), 2500)) yield return w;
         trialIdle = 80000;
@@ -599,6 +602,47 @@ sealed partial class Azusa {
             foreach (int w in Wait("personality " + k + " answers a tap", () => clip != Act.Idle && clip >= 1 && clip <= Act.Count, 1500)) yield return w;
             yield return 400; Play(Act.Idle, null); yield return 200;
         }
+
+        // ------------------------------------------------------------ her feelings
+        Section("her feelings");
+        mind.Select(Mind.Dynamic); mind.Settle(); Play(Act.Idle, null); yield return 300;
+        Expect("at rest on an ordinary afternoon she is calm", mind.Feeling == Mind.Band.Calm && mind.Best(false) == Mind.Family.Calm);
+        mind.Put(Mind.Irk, 60);
+        TapOn(Zone.Body, 1);
+        foreach (int w in Wait("still cross, she answers a tap crossly", () => clip == Act.Scold, 1500)) yield return w;
+        yield return 500; Play(Act.Idle, null);
+        mind.Put(Mind.Irk, 80); said = null;
+        Play(mind.Stroke(clock.ElapsedMilliseconds), "stroke"); yield return 300;
+        Expect("stroking her while she is cross soothes her, and she says so", clip == Act.Pat && said == "stroke" && saidTone == "cross" && mind.Get(Mind.Irk) < 50);
+        yield return 500; mind.Settle(); Play(Act.Idle, null);
+        mind.Put(Mind.Company, 85); mind.Put(Mind.Bond, 40);
+        Expect("left alone for hours, she misses the user", mind.Feeling == Mind.Band.Lonely);
+        System.Threading.Interlocked.Exchange(ref sessionEvent, 1);
+        yield return 1000; said = null;
+        System.Threading.Interlocked.Exchange(ref sessionEvent, 2);
+        foreach (int w in Wait("and welcomes them back with open arms and warmer words", () => clip == Act.Glad && said == "back" && saidTone == "lonely", 2500)) yield return w;
+        Expect("the return is what moved her, and the panel can say so", mind.CauseCount > 0 && mind.CauseAt(0).Ev == Mind.Ev.Back && mind.Get(Mind.Company) < 85);
+        yield return 600; mind.Settle(); mind.Put(Mind.Bond, 20); Play(Act.Idle, null);
+        for (int i = 1; i <= 3; i++) {
+            Entry(UserEntry);
+            foreach (int w in Wait("failure " + i + " of three: the task starts", () => agents.Busy, 4000)) yield return w;
+            yield return 500; said = null;
+            Entry(ErrorEntry);
+            bool third = i == 3;
+            foreach (int w in Wait(third ? "the third failure in a row: now she is cross about it" : "failure " + i + ": she is sorry",
+                () => !agents.Busy && (third ? clip == Act.Scold && said == "fail_cross" : clip == Act.Error && said == "fail"), 4000)) yield return w;
+            yield return 500;
+        }
+        Entry(UserEntry);
+        foreach (int w in Wait("one more try", () => agents.Busy, 4000)) yield return w;
+        yield return 500; said = null;
+        Entry(EndEntry);
+        foreach (int w in Wait("it works at last: relief", () => !agents.Busy && clip == Act.Glad && said == "relief", 4000)) yield return w;
+        Expect("the panel's first cause is the finished task", mind.CauseAt(0).Ev == Mind.Ev.TaskDone);
+        TogglePanel((ToolStripMenuItem)menu.Items[0]); yield return 2500;
+        Expect("the feelings panel opens and draws", panel != null && !panel.IsDisposed && panel.Visible);
+        TogglePanel((ToolStripMenuItem)menu.Items[0]);
+        yield return 400; mind.Settle(); Play(Act.Idle, null);
         Expect("nothing is left held or sliding", !down && !dragging && !gliding && carry == Carry.None);
     }
 }

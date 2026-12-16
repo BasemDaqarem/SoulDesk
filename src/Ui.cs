@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
@@ -9,7 +9,7 @@ using System.Windows.Forms;
 static class Look {
     public static readonly Color Paper = Color.FromArgb(255, 251, 247), Rose = Color.FromArgb(226, 142, 164),
         Ink = Color.FromArgb(74, 56, 82), Night = Color.FromArgb(38, 31, 46), Mist = Color.FromArgb(92, 80, 104);
-    public static readonly Color[] Levels = { Color.FromArgb(126, 214, 190), Color.FromArgb(244, 160, 184), Color.FromArgb(240, 150, 110), Color.FromArgb(178, 156, 226), Color.FromArgb(250, 200, 120) };
+    public static readonly Color[] Levels = { Color.FromArgb(244, 160, 184), Color.FromArgb(126, 214, 190), Color.FromArgb(240, 150, 110), Color.FromArgb(178, 156, 226), Color.FromArgb(150, 176, 210), Color.FromArgb(250, 200, 120) };
     public static float Scale() { using (var g = Graphics.FromHwnd(IntPtr.Zero)) return g.DpiX / 96f; }
 
     public static GraphicsPath Rounded(RectangleF r, float radius) {
@@ -109,20 +109,24 @@ sealed class Bubble : Form {
     protected override void Dispose(bool disposing) { if (disposing && surface != null) surface.Dispose(); base.Dispose(disposing); }
 }
 
-/// <summary>The mood panel: five levels, the personality and how long she has been around.</summary>
+/// <summary>How she feels and why: the feeling in a word, the levels behind it, and the last things that moved her.</summary>
 sealed class MoodPanel : Form {
     readonly Mind mind;
     readonly int days;
     readonly float scale = Look.Scale();
+    public bool Working, Asleep;        // set by the window before each repaint
 
     public MoodPanel(Mind mind, int days) {
         this.mind = mind; this.days = days;
         Text = "مزاج أزوسا"; ShowInTaskbar = false; TopMost = true; DoubleBuffered = true;
         StartPosition = FormStartPosition.Manual; FormBorderStyle = FormBorderStyle.FixedToolWindow;
         BackColor = Look.Night;
-        ClientSize = new Size((int)(236 * scale), (int)((58 + Mind.Levels * 36) * scale));
+        ClientSize = new Size((int)(284 * scale), (int)(430 * scale));
     }
     protected override bool ShowWithoutActivation { get { return true; } }
+
+    /// <summary>The feeling as the panel words it.</summary>
+    public static string Word(Mind mind, bool working, bool asleep) { return asleep ? "نائمة" : working && mind.Feeling <= Mind.Band.Excited ? "مركّزة" : Mind.Band.Names[mind.Feeling]; }
 
     protected override void OnPaint(PaintEventArgs e) {
         base.OnPaint(e);
@@ -131,12 +135,14 @@ sealed class MoodPanel : Form {
         float s = scale, left = 14 * s, width = ClientSize.Width - 28 * s;
         using (var title = new Font("Segoe UI", 15 * s, FontStyle.Bold, GraphicsUnit.Pixel))
         using (var small = new Font("Segoe UI", 12.5f * s, FontStyle.Regular, GraphicsUnit.Pixel))
-        using (var rtl = new StringFormat(StringFormatFlags.DirectionRightToLeft))
+        using (var tiny = new Font("Segoe UI", 11.5f * s, FontStyle.Regular, GraphicsUnit.Pixel))
+        using (var rtl = new StringFormat(StringFormatFlags.DirectionRightToLeft | StringFormatFlags.NoWrap) { Trimming = StringTrimming.EllipsisCharacter })
         using (var white = new SolidBrush(Color.White)) using (var dim = new SolidBrush(Color.FromArgb(190, 180, 200))) {
-            g.DrawString(Mind.Personalities[mind.Personality], title, white, new RectangleF(left, 10 * s, width, 22 * s), rtl);
-            g.DrawString(days <= 1 ? "أول يوم معاً" : days + " يوماً معاً", small, dim, new RectangleF(left, 32 * s, width, 18 * s), rtl);
+            g.DrawString(Mind.Personalities[mind.Personality] + " · " + (days <= 1 ? "أول يوم معاً" : days + " يوماً معاً"), small, dim, new RectangleF(left, 10 * s, width, 18 * s), rtl);
+            g.DrawString("تشعر الآن: " + Word(mind, Working, Asleep), title, white, new RectangleF(left, 30 * s, width, 24 * s), rtl);
+            g.DrawString(mind.CauseCount > 0 ? "السبب: " + Mind.Ev.Names[mind.CauseAt(0).Ev] : "يوم هادئ حتى الآن", small, dim, new RectangleF(left, 56 * s, width, 18 * s), rtl);
             for (int i = 0; i < Mind.Levels; i++) {
-                float y = (58 + i * 36) * s; int value = mind.Get(i);
+                float y = (84 + i * 34) * s; int value = mind.Get(i);
                 g.DrawString(Mind.LevelNames[i], small, white, new RectangleF(left, y, width, 18 * s), rtl);
                 using (var tint = new SolidBrush(Look.Levels[i])) {
                     g.DrawString(value + "%", small, tint, left, y);
@@ -146,6 +152,12 @@ sealed class MoodPanel : Form {
                     if (value > 0) using (var path = Look.Rounded(new RectangleF(track.Right - fill, track.Y, fill, track.Height), 3 * s)) g.FillPath(tint, path);
                 }
             }
+            float top = (84 + Mind.Levels * 34 + 6) * s;
+            g.DrawString("آخر ما أثّر فيها", small, white, new RectangleF(left, top, width, 18 * s), rtl);
+            for (int i = 0; i < Math.Min(4, mind.CauseCount); i++)
+                g.DrawString(mind.CauseText(i), tiny, dim, new RectangleF(left, top + (22 + i * 19) * s, width, 17 * s), rtl);
+            if (mind.CauseCount == 0) g.DrawString("لا شيء بعد", tiny, dim, new RectangleF(left, top + 22 * s, width, 17 * s), rtl);
+            g.DrawString("تميل الآن إلى: " + Mind.Family.Names[mind.Best(Working)], small, white, new RectangleF(left, top + 104 * s, width, 18 * s), rtl);
         }
     }
 }

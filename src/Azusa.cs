@@ -215,7 +215,7 @@ sealed partial class Azusa : Form {
         if (next == Act.Dance) danceUntil = now + 3L * clips[next].Count * 1000 / Clip.Fps - 300;
         mind.Record(next, now);
         RefreshPanel();
-        if (line != null) { said = line; Say(Lines.Pick(line, random)); }
+        if (line != null) Tell(line);
         if (pacer != null) pacer.Now();
     }
 
@@ -431,22 +431,44 @@ sealed partial class Azusa : Form {
         pace = settings.Int("pace", 0, 0, 2);
         mind.Select(settings.Int("personality", 0, 0, Mind.Personalities.Length - 1));
         mind.Restore(settings.Text("mood", null));
-        // A new calendar day together strengthens the bond; a long absence weakens it.
-        DateTime today = DateTime.Today, last;
         days = settings.Int("days", 0, 0, 100000);
-        if (!DateTime.TryParseExact(settings.Text("day", ""), "yyyy-MM-dd", null, System.Globalization.DateTimeStyles.None, out last)) last = DateTime.MinValue;
-        if (last != today) {
-            days++;
-            if (last != DateTime.MinValue) mind.NewDay((int)Math.Min(365, (today - last).TotalDays));
-            if (Array.IndexOf(new[] { 7, 30, 50, 100, 200, 365, 500, 730, 1000 }, days) >= 0) milestone = days;
-        }
+        if (!DateTime.TryParseExact(settings.Text("day", ""), "yyyy-MM-dd", null, System.Globalization.DateTimeStyles.None, out lastDay)) lastDay = DateTime.MinValue;
+        NewDayCheck();
         Microsoft.Win32.SystemEvents.SessionSwitch += OnSessionSwitch;
+        Microsoft.Win32.SystemEvents.SessionEnding += OnSessionEnding;
         LoadEvents();
+    }
+
+    DateTime lastDay;
+
+    /// <summary>A new calendar day together strengthens the bond; a long absence weakens it. Looked at while running too, for the nights she is left on.</summary>
+    void NewDayCheck() {
+        DateTime today = DateTime.Today;
+        if (lastDay == today) return;
+        days++;
+        if (lastDay != DateTime.MinValue) mind.NewDay((int)Math.Min(365, (today - lastDay).TotalDays));
+        if (Array.IndexOf(new[] { 7, 30, 50, 100, 200, 365, 500, 730, 1000 }, days) >= 0) milestone = days;
+        lastDay = today;
+    }
+
+    void OnSessionEnding(object sender, Microsoft.Win32.SessionEndingEventArgs e) {
+        try { BeginInvoke((MethodInvoker)SaveState); } catch (Exception) { }
     }
 
     void Shutdown() {
         if (pacer != null) { pacer.Dispose(); pacer = null; }
         Microsoft.Win32.SystemEvents.SessionSwitch -= OnSessionSwitch;
+        Microsoft.Win32.SystemEvents.SessionEnding -= OnSessionEnding;
+        SaveState();
+        if (tray != null) { tray.Visible = false; tray.Dispose(); }
+        if (player != null) player.Dispose();
+        agents.Dispose(); happenings.Dispose(); if (rift != null) rift.Dispose(); if (clipWatch != null) clipWatch.Dispose(); bubble.Dispose(); scratch.Dispose();
+        if (surface != null) surface.Dispose();
+        foreach (Clip c in clips) if (c != null) c.Dispose();
+    }
+
+    /// <summary>Writes the options and how she feels. Done every few minutes as well as on the way out, so being switched off loses little.</summary>
+    void SaveState() {
         if (trialDir != null) settings.Frozen = true;       // a trial leaves the user's settings as they were
         settings.Set("height", Height); settings.Set("left", Left); settings.Set("top", Top); settings.Set("pace", pace);
         settings.Set("auto", auto); settings.Set("helpers", link); settings.Set("speech", speech);
@@ -454,11 +476,6 @@ sealed partial class Azusa : Form {
         settings.Set("personality", mind.Personality); settings.Set("mood", mind.Serialize());
         settings.Set("days", days); settings.Set("day", DateTime.Today.ToString("yyyy-MM-dd"));
         settings.Save();
-        if (tray != null) { tray.Visible = false; tray.Dispose(); }
-        if (player != null) player.Dispose();
-        agents.Dispose(); happenings.Dispose(); if (rift != null) rift.Dispose(); if (clipWatch != null) clipWatch.Dispose(); bubble.Dispose(); scratch.Dispose();
-        if (surface != null) surface.Dispose();
-        foreach (Clip c in clips) if (c != null) c.Dispose();
     }
 
     [STAThread]

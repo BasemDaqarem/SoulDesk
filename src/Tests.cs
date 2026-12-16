@@ -162,7 +162,8 @@ static class Tests {
         Say("league ok");
     }
 
-    static void Check(bool pass, string what) { if (!pass) throw new Exception("FAILED: " + what); }
+    static bool listing;        // "moods": every failed check is listed, instead of stopping at the first
+    static void Check(bool pass, string what) { if (pass) return; if (listing) Say("FAILED: " + what); else throw new Exception("FAILED: " + what); }
     static Clip Open(int k) { return new Clip(Path.Combine(dir, "assets", k.ToString("00") + ".az"), Path.Combine(dir, "layout.txt")); }
 
     public static bool Run(string[] args) {
@@ -191,6 +192,8 @@ static class Tests {
                     }
                     break;
                 }
+                case "moods": listing = true; Moods(); break;       // AzusaTest.exe moods : the mood checks alone, listing every failure
+                case "mood": MoodDay(args.Length > 1 ? args[1] : "0", args.Length > 2 ? args[2] : "productive"); break;      // AzusaTest.exe mood [0-6|all] [scenario] : her levels over a scripted day
                 case "lol": Say(Rift.Probe()); break;       // AzusaTest.exe lol : what League of Legends serves right now
                 case "screen": {    // AzusaTest.exe screen : is the "a program keeps the screen on" reading alive?
                     Say("kept on now: " + Ambient.ScreenKeptOn());
@@ -267,11 +270,33 @@ static class Tests {
         Say("blend ok");
     }
 
+    static Mind NewMind(int kind, DateTime[] time) {
+        var mind = new Mind(new Random(42));
+        mind.Clock = () => time[0];
+        mind.Select(kind); mind.Settle();
+        return mind;
+    }
+
+    static int FirstScold(int kind, DateTime[] time) {
+        Mind mind = NewMind(kind, time);
+        for (int n = 1; n <= 8; n++) {
+            if (mind.TaskEvent(Agents.Failed, 0, 0) == Act.Scold) return n;
+            mind.Advance(120, Mind.Doing.Working);
+        }
+        return 0;
+    }
+
+    static bool Same(Mind a, Mind b) {
+        for (int i = 0; i < Mind.Levels; i++) if (Math.Abs(a.Get(i) - b.Get(i)) > 1) return false;
+        return true;
+    }
+
     /// <summary>The mood model keeps its promises for every personality.</summary>
     static void Moods() {
-        var mind = new Mind(new Random(42));
+        var time = new[] { new DateTime(2026, 1, 5, 14, 0, 0) };
+        Mind mind = NewMind(0, time);
         for (int k = 0; k < Mind.Personalities.Length; k++) {
-            mind.Select(k);
+            mind.Select(k); mind.Settle();
             Check(mind.IdleAction(0, 0) == 0, "no boredom while the user is active");
             int sleep = 0, steps = 0;
             for (uint t = 0; t < 400000 && sleep == 0; t += 500) {
@@ -282,30 +307,231 @@ static class Tests {
             Check(sleep > 20000 && steps == 3, "bored, then sits, then sleeps (personality " + k + ")");
             int previous = 0;
             for (int i = 1; i < 300; i++) {
-                int a = mind.Pick(i * 1000, mind.Repertoire);
+                int a = mind.Self(i * 1000);
                 Check(a >= 1 && a <= Act.Count && (a != previous || a == Act.Idle), "never the same clip twice in a row");
+                Check(a != Act.Greet && a != Act.Think && a != Act.Scold && a != Act.Celebrate && a != Act.Error, "by herself she never does what means something else (personality " + k + ")");
+                Check(a != Act.Heart || mind.Get(Mind.Bond) >= 50, "a heart out of nowhere only for a friend");
                 mind.Record(a, i * 1000); previous = a;
             }
             foreach (Zone zone in new[] { Zone.Head, Zone.Body, Zone.Legs })
                 for (int n = 1; n <= 8; n++) { int a = mind.Tap(n, zone, 900000 + n); Check(a >= 1 && a <= Act.Count && a != Act.Drag, "tap answer"); }
         }
-        mind.Select(Mind.Moody);
+        mind.Select(Mind.Moody); mind.Settle();
         Check(mind.TooMuch(3) && !mind.TooMuch(2), "the moody one protests at the third tap");
         int protest = mind.Tap(3, Zone.Body, 1);
         Check(protest == Act.Scold || protest == Act.Error, "too many taps annoy her");
-        mind.Select(Mind.Dynamic);
+        mind = NewMind(Mind.Dynamic, time);
         int joy = mind.Get(Mind.Joy), bond = mind.Get(Mind.Bond);
         Check(mind.TaskEvent(Agents.Finished, 1, 5) == Act.Celebrate && mind.Get(Mind.Joy) > joy, "a finished task is celebrated");
         Check(mind.TaskEvent(Agents.Finished, 5, 6) == Act.Dance, "every fifth finished task is a dance");
         Check(mind.TaskEvent(Agents.Started, 5, 7) == Act.Think, "a started task makes her think");
         for (int i = 0; i < 5; i++) mind.Stroke(i * 30000);
         Check(mind.Get(Mind.Bond) > bond, "stroking strengthens the bond");
-        string saved = mind.Serialize();
-        var other = new Mind(new Random(1)); other.Select(Mind.Dynamic); other.Restore(saved);
-        for (int i = 0; i < Mind.Levels; i++) Check(other.Get(i) == mind.Get(i), "mood survives a restart");
-        other.Restore("1 2 x"); other.Restore("500 1 1 1 1");
-        Check(other.Get(0) == mind.Get(0), "a damaged mood entry is ignored");
+
+        // Bounded and finite, whatever happens and however long it takes.
+        var fuzz = new Random(7);
+        for (int k = 0; k < Mind.Personalities.Length; k++) {
+            Mind m = NewMind(k, time);
+            bool fine = true;
+            for (int i = 0; i < 20000; i++) {
+                if (fuzz.Next(3) == 0) m.Advance(fuzz.NextDouble() * fuzz.Next(1, 43200), fuzz.Next(6)); else m.Feel(fuzz.Next(Mind.Ev.Count));
+                for (int l = 0; l < Mind.Levels; l++) { int v = m.Get(l); if (v < 0 || v > 100) fine = false; }
+                if (m.Feeling < 0 || m.Feeling > Mind.Band.Cross || m.Best(i % 2 == 0) < 0) fine = false;
+            }
+            Check(fine, "every level stays between 0 and 100 (personality " + k + ")");
+        }
+        // The same time passes the same way in one step or in many.
+        Mind one = NewMind(0, time), many = NewMind(0, time);
+        one.Feel(Mind.Ev.TaskDone); one.Feel(Mind.Ev.TooMany); many.Feel(Mind.Ev.TaskDone); many.Feel(Mind.Ev.TooMany);
+        one.Advance(600, Mind.Doing.Present);
+        for (int i = 0; i < 300; i++) many.Advance(2, Mind.Doing.Present);
+        Check(Same(one, many), "ten minutes pass the same in one step as in two-second ticks");
+        one.Advance(8 * 3600, Mind.Doing.Resting);
+        for (int i = 0; i < 8; i++) many.Advance(3600, Mind.Doing.Resting);
+        Check(Same(one, many), "and a night the same in one step as hour by hour");
+        // A feeling lasts minutes, not seconds, and does not last for ever.
+        Mind m1 = NewMind(0, time);
+        int rest = m1.Get(Mind.Joy);
+        m1.Feel(Mind.Ev.TaskDone);
+        int peak = m1.Get(Mind.Joy);
+        m1.Advance(60, Mind.Doing.Working);
+        Check(peak >= rest + 8 && m1.Get(Mind.Joy) >= rest + (peak - rest) / 2, "a minute later most of the joy is still there");
+        m1.Advance(25 * 60, Mind.Doing.Working);
+        Check(m1.Get(Mind.Joy) <= rest + 2, "and half an hour later it has faded");
+        // Failures add up, by personality.
+        int dynamic = FirstScold(Mind.Dynamic, time), moody = FirstScold(Mind.Moody, time);
+        Check(dynamic >= 3 && dynamic <= 5 && moody >= 1 && moody <= 3 && moody < dynamic, "repeated failures make her cross, the moody one sooner (" + moody + " and " + dynamic + ")");
+        Check(FirstScold(Mind.Caring, time) == 0 && FirstScold(Mind.Timid, time) == 0, "the caring and the timid one are sorry, never cross about a failure");
+        Mind m2 = NewMind(0, time);
+        Check(m2.TaskEvent(Agents.Failed, 0, 0) == Act.Error, "one failure: she is sorry");
+        Check(m2.TaskEvent(Agents.Finished, 1, 0) == Act.Glad && m2.TaskEvent(Agents.Finished, 2, 0) == Act.Celebrate, "the success after a failure is relief; the next one a celebration again");
+        for (int i = 0; i < 3; i++) { m2.Feel(Mind.Ev.Shaken); m2.Feel(Mind.Ev.TooMany); }
+        Check(m2.TaskEvent(Agents.Started, 0, 0) == Act.Think && m2.TaskEvent(Agents.Finished, 3, 0) == Act.Celebrate, "however cross, a start is thinking and a success is celebrated");
+        // A day of work together lifts her; a day with nothing does not; and working beside the user is not loneliness.
+        Mind busy = NewMind(0, time), idle = NewMind(0, time);
+        bool lonely = false;
+        for (int i = 0; i < 16; i++) {
+            busy.TaskEvent(Agents.Finished, 1, 0); busy.Advance(1800, Mind.Doing.Working); idle.Advance(1800, Mind.Doing.Present);
+            if (busy.Feeling == Mind.Band.Lonely) lonely = true;
+        }
+        Check(busy.Get(Mind.Joy) > idle.Get(Mind.Joy) && !lonely, "a productive day leaves her happier than an empty one, and never lonely");
+        Check(idle.Feeling == Mind.Band.Bored && idle.Best(false) == Mind.Family.Restless, "hours with nothing to do: bored and restless");
+        // Rest.
+        Mind m3 = NewMind(0, time);
+        m3.Put(Mind.Energy, 95);
+        Check(m3.Feeling == Mind.Band.Tired && m3.Best(false) == Mind.Family.Tired, "worn out: tired");
+        int tired = m3.Get(Mind.Energy);
+        double soon = m3.StageAfterMs(2);
+        m3.Advance(8 * 3600, Mind.Doing.Resting);
+        Check(m3.Get(Mind.Energy) > tired + 40 && m3.StageAfterMs(2) > soon, "a night's rest restores her, and she no longer drops off so soon");
+        time[0] = new DateTime(2026, 1, 5, 3, 30, 0);
+        int night = NewMind(0, time).Get(Mind.Energy);
+        time[0] = new DateTime(2026, 1, 5, 14, 0, 0);
+        Check(night < NewMind(0, time).Get(Mind.Energy) - 20, "the small hours weigh on her");
+        // The trial's waits (35, 80 and 150 seconds alone) rest on these.
+        Mind m4 = NewMind(0, time);
+        Check(m4.StageAfterMs(0) < 34000 && m4.StageAfterMs(1) < 79000 && m4.StageAfterMs(2) > 81000 && m4.StageAfterMs(2) < 148000, "at rest in the afternoon: bored after half a minute, asleep after two");
+        // Company.
+        Mind m5 = NewMind(Mind.Caring, time);
+        m5.Put(Mind.Bond, 40);
+        Check(m5.Welcome() == Act.Greet, "back after a moment: a wave");
+        m5.Advance(4 * 3600, Mind.Doing.Away);
+        Check(m5.Feeling == Mind.Band.Lonely && m5.Welcome() == Act.Glad && m5.Tone == "lonely", "after hours alone she misses the user and welcomes them with open arms");
+        int before = m5.Get(Mind.Joy);
+        m5.Feel(Mind.Ev.Back);
+        Check(m5.Get(Mind.Joy) > before + 4 && m5.Feeling != Mind.Band.Lonely && m5.CauseAt(0).Ev == Mind.Ev.Back, "the return makes her happy, and is remembered as the reason");
+        // Personalities differ on the same afternoon.
+        Mind a1 = NewMind(Mind.Dynamic, time), a2 = NewMind(Mind.Moody, time), a3 = NewMind(Mind.Cheerful, time);
+        foreach (Mind m in new[] { a1, a2, a3 }) for (int i = 0; i < 3; i++) m.Feel(Mind.Ev.TooMany);
+        Check(a1.Feeling == Mind.Band.Cross && a2.Feeling == Mind.Band.Cross && a3.Feeling != Mind.Band.Cross, "pestered three times: cross, except the cheerful one");
+        foreach (Mind m in new[] { a1, a2, a3 }) m.Advance(600, Mind.Doing.Present);
+        Check(a1.Feeling != Mind.Band.Cross && a2.Feeling == Mind.Band.Cross, "ten minutes later only the moody one still holds it against you");
+        Check(a2.Tap(1, Zone.Body, 0) == Act.Scold && a1.Tap(1, Zone.Body, 0) != Act.Scold, "and answers a tap crossly");
+        Mind shy = NewMind(Mind.Timid, time);
+        shy.Put(Mind.Irk, 80);
+        Check(shy.Tap(1, Zone.Body, 0) == Act.Shy && shy.Tap(9, Zone.Body, 0) == Act.Error, "the timid one never scolds: she shrinks back");
+        Mind stroked = NewMind(Mind.Moody, time);
+        stroked.Put(Mind.Irk, 60);
+        stroked.Stroke(0);
+        Check(stroked.Get(Mind.Irk) < 40, "stroking soothes");
+        // What fits her now.
+        Mind m6 = NewMind(0, time);
+        Check(m6.Feeling == Mind.Band.Calm && m6.Best(false) == Mind.Family.Calm && m6.Best(true) == Mind.Family.Focused, "at rest: calm; with work going on: focused");
+        m6.Feel(Mind.Ev.TaskDone);
+        Check(m6.Feeling == Mind.Band.Happy && m6.Tone == "up", "after a success: happy");
+        m6.Feel(Mind.Ev.TaskDone);
+        Check(m6.Feeling == Mind.Band.Excited && m6.Best(false) == Mind.Family.Playful && m6.Tone == "up", "after three in a row: excited and playful");
+        m6.Settle(); m6.Put(Mind.Irk, 70);
+        Check(m6.Best(false) == Mind.Family.Sulky && m6.Tone == "cross", "cross: she sulks");
+        Check(NewMind(Mind.Cheerful, time).Best(false) == Mind.Family.Playful && NewMind(Mind.Diligent, time).Best(false) == Mind.Family.Focused, "temperament shows at rest: the cheerful one plays, the diligent one works");
+        // The bond.
+        Mind m7 = NewMind(0, time);
+        int was = m7.Get(Mind.Bond);
+        for (int i = 0; i < 500; i++) m7.Stroke(i * 30000);
+        Check(m7.Get(Mind.Bond) <= was + 3 && m7.Get(Mind.Bond) > was, "closeness grows by a few points a day at most");
+        int kept = m7.Get(Mind.Bond);
+        m7.Settle();
+        int mood = m7.Get(Mind.Joy);
+        for (int a = 1; a <= Act.Count; a++) m7.Record(a, a * 100000L);
+        Check(m7.Get(Mind.Bond) == kept && m7.Get(Mind.Joy) == mood, "what she does by herself changes neither the bond nor her mood");
+        time[0] = time[0].AddDays(1);
+        m7.NewDay(1);
+        Check(m7.Get(Mind.Bond) == kept + 1, "a new day together adds to it");
+        m7.NewDay(5);
+        Check(m7.Get(Mind.Bond) == kept + 1 - 10, "days apart take some away");
+        time[0] = new DateTime(2026, 1, 5, 14, 0, 0);
+        // Kept between runs.
+        Mind saved = NewMind(Mind.Moody, time);
+        saved.Feel(Mind.Ev.TooMany); saved.Feel(Mind.Ev.TaskDone); saved.Advance(700, Mind.Doing.Present);
+        string text = saved.Serialize();
+        Mind other = NewMind(Mind.Moody, time);
+        other.Restore(text);
+        Check(Same(saved, other), "how she feels survives a restart");
+        time[0] = time[0].AddHours(9);
+        Mind later = NewMind(Mind.Moody, time);
+        later.Restore(text);
+        saved.Advance(9 * 3600, Mind.Doing.Resting);
+        Check(Same(saved, later) && later.Get(Mind.Irk) == 0, "the hours the program was closed count as a night's rest");
+        time[0] = new DateTime(2026, 1, 5, 14, 0, 0);
+        string good = other.Serialize();
+        foreach (string bad in new[] { "1 2 x", "2 1 1 1 1 1 1 1 1 1", "2 NaN 0 50 20 30 20 20 0 20260105 1767621600", "2 0 0 500 20 30 20 20 0 20260105 1767621600", "2 0 0 50 20 30 20 20 0 x 1767621600", "3 0 0 50 20 30 20 20 0 20260105 1767621600", "2 0 Infinity 50 20 30 20 20 0 20260105 1767621600" })
+            other.Restore(bad);
+        Check(other.Serialize() == good, "a damaged entry is ignored whole");
+        other.Restore("10 20 30 40 77");
+        Check(other.Get(Mind.Bond) == 77, "the earlier format carries over its bond");
+        // Words.
+        foreach (string key in Lines.Keys) {
+            int dot = key.IndexOf('.');
+            if (dot < 0) continue;
+            bool found = false;
+            foreach (string k in Lines.Keys) if (k == key.Substring(0, dot)) found = true;
+            Check(found && Array.IndexOf(new[] { "up", "low", "lonely", "sleepy", "cross" }, key.Substring(dot + 1)) >= 0, "a line in a tone has its plain line: " + key);
+            foreach (string line in new[] { Lines.Pick(key, new Random(1)), Lines.Pick(key, new Random(2)) }) foreach (char c in line) Check(c < 0x0590 || c > 0x06FF, "lines are in English: " + key);
+        }
+        bool toned;
+        Check(Lines.Pick("back", "lonely", new Random(1), out toned) != null && toned && Lines.Pick("stroke", "lonely", new Random(1), out toned) != null && toned, "a lonely line, or failing that a low one");
+        Check(Lines.Pick("drive", "cross", new Random(1), out toned) != null && !toned && Lines.Pick("drive", null, new Random(1), out toned) != null, "no line in that tone: the plain one");
+        Check(Mind.Ev.Names.Length == Mind.Ev.Count && Mind.Band.Names.Length == 8 && Mind.Family.Names.Length == Mind.Family.Count, "every event, feeling and leaning has its name");
         Say("mood ok");
+    }
+
+    /// <summary>AzusaTest.exe mood [0-6|all] [productive|ignored|poked|gaming|failing|restart] : her levels over a scripted day, every half hour.</summary>
+    static void MoodDay(string who, string scenario) {
+        for (int k = 0; k < Mind.Personalities.Length; k++) {
+            int only;
+            if (who != "all" && (!int.TryParse(who, out only) || only != k)) continue;
+            var time = new[] { new DateTime(2026, 1, 5, 8, 0, 0) };
+            Mind mind = NewMind(k, time);
+            var bands = new int[8];
+            Say("personality " + k + ", " + scenario);
+            Say("time   feeling  leaning       mood energy irk company boredom bond");
+            for (int minute = 0; minute <= 16 * 60; minute++) {
+                int hour = 8 + minute / 60, of = minute % 60, doing = Mind.Doing.Present;
+                bool work = (hour >= 9 && hour < 13) || (hour >= 14 && hour < 18);
+                if (hour == 13) doing = Mind.Doing.Away;        // lunch
+                switch (scenario) {
+                    case "productive": case "restart":
+                        if (work) { doing = Mind.Doing.Working; if (of % 20 == 0) mind.TaskEvent(Agents.Started, 0, 0); if (of % 20 == 12) mind.TaskEvent(Agents.Finished, 1, 0); }
+                        if (minute == 150) mind.Tap(1, Zone.Head, 0);
+                        if (minute == 420) mind.Stroke(0);
+                        if (hour >= 20 && hour < 22) doing = Mind.Doing.Watching;
+                        break;
+                    case "poked":
+                        if (hour >= 9 && hour < 18 && hour != 13 && of % 30 == 0) { mind.Tap(1, Zone.Body, 0); mind.Tap(9, Zone.Body, 0); }
+                        break;
+                    case "gaming":
+                        if (hour >= 19 && hour < 23) {
+                            doing = Mind.Doing.Playing;
+                            int m = minute - 11 * 60;
+                            if (m % 70 == 0) mind.Feel(Mind.Ev.GameStart);
+                            if (m % 7 == 3) mind.Feel(Mind.Ev.Kill);
+                            if (m % 9 == 5) mind.Feel(m % 27 == 23 ? Mind.Ev.DiedFunny : Mind.Ev.Died);
+                            if (m % 70 == 65) mind.Feel(m / 70 == 1 ? Mind.Ev.Lost : Mind.Ev.Won);
+                        }
+                        break;
+                    case "failing":
+                        if (hour >= 14 && hour < 17) { doing = Mind.Doing.Working; if (of % 10 == 0) mind.TaskEvent(Agents.Started, 0, 0); if (of % 10 == 6) mind.TaskEvent(hour == 16 && of == 36 ? Agents.Finished : Agents.Failed, 1, 0); }
+                        break;
+                }
+                bands[mind.Feeling]++;
+                if (of % 30 == 0)
+                    Say(string.Format("{0:00}:{1:00}  {2,-8} {3,-13} {4,4} {5,6} {6,3} {7,7} {8,7} {9,4}", hour % 24, of, Mind.Band.English[mind.Feeling], Mind.Family.English[mind.Best(doing == Mind.Doing.Working)],
+                        mind.Get(Mind.Joy), mind.Get(Mind.Energy), mind.Get(Mind.Irk), mind.Get(Mind.Company), mind.Get(Mind.Boredom), mind.Get(Mind.Bond)));
+                time[0] = time[0].AddMinutes(1);
+                mind.Advance(60, doing);
+            }
+            string spent = "minutes:";
+            for (int b = 0; b < bands.Length; b++) if (bands[b] > 0) spent += " " + Mind.Band.English[b] + " " + bands[b];
+            Say(spent);
+            if (scenario == "restart") {
+                string text = mind.Serialize();
+                time[0] = time[0].AddHours(8);
+                Mind next = NewMind(k, time);
+                next.Restore(text);
+                Say(string.Format("closed for the night, started at 08:00: {0}, mood {1}, energy {2}, company {3}, hello: {4}", Mind.Band.English[next.Feeling], next.Get(Mind.Joy), next.Get(Mind.Energy), next.Get(Mind.Company), Act.Names[next.Welcome()]));
+            }
+            Say("");
+        }
     }
 
     /// <summary>A pull along the ground makes her walk; anything steeper lifts her.</summary>
@@ -314,7 +540,7 @@ static class Tests {
         Check(!Azusa.Level(0, 40) && !Azusa.Level(0, -40) && !Azusa.Level(30, 30) && !Azusa.Level(-30, 25) && !Azusa.Level(40, -22), "up, down and diagonal pulls lift her");
         foreach (string key in new[] { "morning", "noon", "evening", "night", "late", "back", "start", "done", "done5", "fail", "fail_cross", "waiting", "stroke", "heart", "annoyed", "shaken", "carry",
             "sleep", "wake", "bored", "break", "music", "battery", "plugged", "unplugged", "charged", "typing", "curious", "sit", "held", "game", "watch", "copy", "cut", "paste", "moved", "copy_line", "cut_line", "paste_pair", "paste_line", "burst", "read", "shot", "caught", "died", "died_funny", "ally_kill", "ally_died", "their_objective", "turret", "turret_lost", "aced", "kill", "streak", "ace", "assist", "objective", "objective_big", "gg", "won", "lost", "milestone",
-            "offline", "online", "drive", "download", "headphones", "speakers", "birthday", "newyear", "eid", "ramadan", "missed" }) {
+            "offline", "online", "drive", "download", "headphones", "speakers", "birthday", "newyear", "eid", "ramadan", "missed", "relief", "sulk" }) {
             string line = Lines.Pick(key, new Random(1));
             Check(line != null, "a line for \"" + key + "\"");
             foreach (char c in line) Check(c < 0x0590 || c > 0x06FF, "lines are in English: " + key);

@@ -24,8 +24,8 @@ sealed partial class Azusa {
     const long ShotGapMs = 60000, MirrorGapMs = 10 * 60000;
     /// <summary>She is in the middle of saying something that matters: small things do not cut it short.</summary>
     bool Telling { get { return clip == Act.Celebrate || clip == Act.Error || clip == Act.Scold || clip == Act.Greet || clip == Act.Glad || clip == Act.Cheer || clip == Act.Laugh || clip == Act.Wake; } }
-    /// <summary>The hello for someone who was away: a wave or a happy little sway.</summary>
-    int Welcome() { return trialDir == null && random.Next(2) == 0 ? Act.Glad : Act.Greet; }
+    /// <summary>The hello for someone who was away: a wave, or open arms when she missed them.</summary>
+    int Welcome() { return mind.Welcome(); }
     bool Hello { get { return helloShown && (clip == Act.Greet || clip == Act.Glad); } }
     bool helloShown;                        // the wave or sway on screen is a hello, not "a helper is waiting" or "the internet is back"
     /// <summary>A video is running: she sits down with popcorn for as long as it does.</summary>
@@ -61,6 +61,30 @@ sealed partial class Azusa {
     /// <summary>The words for the user's return: what was finished meanwhile, or a plain welcome.</summary>
     string BackLine() { if (missed == 0) return "back"; missed = 0; return "missed"; }
 
+    DateTime moodAt = DateTime.MinValue;
+    long lockedAt, nextSulk, nextSave = 300000;
+    string saidTone;                        // the colour of the last line, when it had one
+    static readonly System.Collections.Generic.Dictionary<string, int> feltBy = new System.Collections.Generic.Dictionary<string, int> {
+        { "back", Mind.Ev.Back }, { "missed", Mind.Ev.Back }, { "held", Mind.Ev.Held }, { "waiting", Mind.Ev.Waiting }, { "music", Mind.Ev.Music }, { "watch", Mind.Ev.Video },
+        { "drive", Mind.Ev.Small }, { "headphones", Mind.Ev.Small }, { "speakers", Mind.Ev.Small }, { "read", Mind.Ev.Small }, { "copy", Mind.Ev.Small }, { "cut", Mind.Ev.Small }, { "shot", Mind.Ev.Small },
+        { "download", Mind.Ev.Good }, { "plugged", Mind.Ev.Good }, { "charged", Mind.Ev.Good }, { "online", Mind.Ev.Good }, { "offline", Mind.Ev.Bad }, { "unplugged", Mind.Ev.Bad }, { "battery", Mind.Ev.Battery },
+        { "game", Mind.Ev.GameStart }, { "kill", Mind.Ev.Kill }, { "ally_kill", Mind.Ev.AllyKill }, { "streak", Mind.Ev.Big }, { "ace", Mind.Ev.Big }, { "objective_big", Mind.Ev.Big },
+        { "died", Mind.Ev.Died }, { "died_funny", Mind.Ev.DiedFunny }, { "aced", Mind.Ev.Aced }, { "won", Mind.Ev.Won }, { "lost", Mind.Ev.Lost }, { "gg", Mind.Ev.Ended },
+        { "birthday", Mind.Ev.Special }, { "newyear", Mind.Ev.Special }, { "eid", Mind.Ev.Special }, { "ramadan", Mind.Ev.Special } };
+
+    /// <summary>Says the line for this moment in the colour of her present feeling, and lets the moment move her.</summary>
+    void Tell(string key) {
+        string tone = mind.Tone; bool toned;
+        string text = Lines.Pick(key, tone, random, out toned);
+        said = key; saidTone = toned ? tone : null;
+        Say(text);
+        int felt;
+        if (feltBy.TryGetValue(key, out felt)) mind.Feel(felt);
+    }
+
+    /// <summary>What she does by herself now.</summary>
+    int SelfAct(long now) { int next = mind.Self(now); return Act.IsWalk(next) ? WalkWhere() : next; }
+
     void SetPace(int level, long now) { pace = level; nextSelf = now + paceGap[pace]; }
 
     /// <summary>Runs the slow decisions: taps that are now complete, mood drift, the senses.</summary>
@@ -68,7 +92,20 @@ sealed partial class Azusa {
         if (tapDue > 0 && !down && now >= tapDue) ResolveTaps(now);
         if (now >= nextMood) {
             nextMood = now + 2000;
-            mind.Tick(clip, Idle());
+            // Real time, so a night with the lid closed counts too.
+            DateTime utc = DateTime.UtcNow;
+            double seconds = moodAt == DateTime.MinValue ? 0 : (utc - moodAt).TotalSeconds;
+            moodAt = utc;
+            uint idle = Idle();
+            if (!locked) lockedAt = 0; else if (lockedAt == 0) lockedAt = now;
+            int doing = seconds > 300 || clip == Act.Sleep || (locked && now - lockedAt >= 600000) || idle >= 1800000 ? Mind.Doing.Resting
+                : Playing ? Mind.Doing.Playing : Watching || hiddenByQuiet ? Mind.Doing.Watching        // behind a film or a game the user is still there
+                : locked || idle > 300000 ? Mind.Doing.Away : Working ? Mind.Doing.Working
+                : music && ambient.Music ? Mind.Doing.Watching : idle > PresentMs ? Mind.Doing.Away : Mind.Doing.Present;
+            mind.Advance(seconds, doing);
+            // Still cross: she lets it show now and then, without a clip.
+            if (mind.Feeling == Mind.Band.Cross && clip == Act.Idle && now >= nextSulk && idle < PresentMs && !hiddenByQuiet && !bubble.Active && tapDue == 0) { nextSulk = now + 30 * 60000; Tell("sulk"); }
+            if (now >= nextSave) { nextSave = now + 300000; NewDayCheck(); SaveState(); }
             RefreshPanel();
         }
         if (trialDir == null) ambient.Keys(now); else ambient.Pretend(now, trialTyping);
@@ -110,7 +147,7 @@ sealed partial class Azusa {
             power = trialPower; trialPower = 0;
         }
         if (thing == Happenings.Asked) { thing = 0; if (evt == 0) evt = Agents.Waiting; }      // Claude Code said so itself, through its hook
-        if (session == 1) { locked = true; bubble.Dismiss(); }
+        if (session == 1) { locked = true; bubble.Dismiss(); SaveState(); }
         else if (session == 2) { locked = false; if (clipWatch != null) clipWatch.Refresh(); }
 
         // Whatever happens while she is in the user's hand, or while the computer is locked, waits until
@@ -134,7 +171,7 @@ sealed partial class Azusa {
             int answer = mind.TaskEvent(evt, finished, now);
             // A task that was already running when she appeared does not cut her hello short.
             if (evt == Agents.Started && now < greetingUntil) return;
-            Play(answer, evt == Agents.Started ? "start" : evt == Agents.Failed ? (answer == Act.Scold ? "fail_cross" : "fail") : finished % 5 == 0 ? "done5" : "done");
+            Play(answer, evt == Agents.Started ? "start" : evt == Agents.Failed ? (answer == Act.Scold ? "fail_cross" : "fail") : finished % 5 == 0 ? "done5" : answer == Act.Glad ? "relief" : "done");
             return;
         }
         uint was = lastIdle;
@@ -237,7 +274,12 @@ sealed partial class Azusa {
             else if (words != null) { said = words; Say(Lines.Pick(words, random)); }      // she had just sat down to it by herself
         }
         else if (watchBegan && !helping) { act = Act.Watch; line = "watch"; }
-        else if (musicBegan && !helping && now >= nextDance && idle < 120000) { nextDance = now + DanceAgainMs; act = Act.Dance; line = "music"; }
+        else if (musicBegan && !helping && now >= nextDance && idle < 120000) {
+            nextDance = now + DanceAgainMs;
+            int feeling = mind.Feeling;
+            if (feeling == Mind.Band.Tired || feeling == Mind.Band.Cross) Tell("music");       // not in the mood to dance: a word about the song
+            else { act = Act.Dance; line = "music"; }
+        }
         else if (breaks && !Playing && !Telling && ambient.WorkMinutes(now) >= BreakMinutes) { ambient.RestTaken(now); act = Act.Coffee; line = "break"; }
         else if (events && !Playing && DateTime.Now.Hour < 5 && idle < 60000 && now >= nextLate) { nextLate = now + LateGapMs; act = Act.Bored; line = "late"; }
         if (act == 0) return false;
@@ -260,6 +302,7 @@ sealed partial class Azusa {
         }
         if (Hello && milestone > 0 && !Working) {
             Say(string.Format(Lines.Pick("milestone", random), milestone));
+            mind.Feel(Mind.Ev.Special);
             milestone = 0;
             return Act.Heart;
         }
@@ -272,9 +315,9 @@ sealed partial class Azusa {
         if (Watching) return Act.Watch;         // back to the film after whatever interrupted it
         if (!auto || clip != Act.Idle || menu.Visible || Idle() > PresentMs || now < nextSelf) return Act.Idle;
         nextSelf = now + (long)(paceGap[pace] * (.7 + .6 * random.NextDouble()));
-        int next = mind.Pick(now, mind.Repertoire);
-        if (Act.IsWalk(next)) next = WalkWhere();
-        return next;
+        int family = mind.Best(false);
+        if ((family == Mind.Family.Tired || family == Mind.Family.Sulky) && random.Next(2) == 0) return Act.Idle;     // worn out or sulking, she does less
+        return SelfAct(now);
     }
 
     // ------------------------------------------------------------------ copy, cut, paste
@@ -399,7 +442,7 @@ sealed partial class Azusa {
         var kinds = new ToolStripMenuItem("الشخصية");
         for (int i = 0; i < Mind.Personalities.Length; i++) {
             int k = i;
-            kinds.DropDownItems.Add(Mind.Personalities[k], null, delegate { mind.Select(k); Play(mind.Repertoire[0], null); });
+            kinds.DropDownItems.Add(Mind.Personalities[k], null, delegate { mind.Select(k); Play(SelfAct(clock.ElapsedMilliseconds), null); });
         }
         kinds.DropDownOpening += delegate { for (int j = 0; j < kinds.DropDownItems.Count; j++) ((ToolStripMenuItem)kinds.DropDownItems[j]).Checked = j == mind.Personality; };
         menu.Items.Add(kinds);
@@ -458,7 +501,7 @@ sealed partial class Azusa {
         panel.Show(this);
     }
 
-    void RefreshPanel() { if (panel != null && !panel.IsDisposed) panel.Invalidate(); }
+    void RefreshPanel() { if (panel != null && !panel.IsDisposed) { panel.Working = Working; panel.Asleep = asleep; panel.Invalidate(); } }
 
     /// <summary>A tray icon made from her own face, with the same menu.</summary>
     void MakeTrayIcon() {

@@ -191,7 +191,7 @@ sealed partial class Azusa {
             if (!Throw(now)) Play(Rest(), null);
             return;
         }
-        if (clip == Act.Sleep) { greetAfterWake = false; mind.IdleAction(0, now); Play(Act.Wake, "wake"); return; }
+        if (clip == Act.Sleep) { greetAfterWake = false; mind.IdleAction(0, now); mind.Feel(Mind.Ev.Woken); Play(Act.Wake, "wake"); return; }
         if (now - pressTime > HoldMs) { tapDue = 0; taps = 0; Play(Act.Shy, "held"); return; }      // a long still press makes her shy
         taps = now - lastTap < TapMs ? taps + 1 : 1;
         lastTap = now; tapDue = now + TapMs;

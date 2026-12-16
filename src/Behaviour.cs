@@ -19,7 +19,9 @@ sealed partial class Azusa {
     long nextPoll, nextMood, taskEnd, nextDance, nextBattery, nextLook, sleptAt;
     uint lastIdle;
     long nextTypingLine, nextLate = 10 * 60000, greetingUntil;
-    bool wasTyping, wasMusic;
+    bool wasTyping, wasMusic, wasWatching;
+    /// <summary>A video is running: she sits down with popcorn for as long as it does.</summary>
+    bool Watching { get { return music && ambient.Video; } }
     int milestone;                          // a round number of days together, celebrated after the greeting
     int sessionEvent;                       // set by Windows when the session is locked (1) or unlocked (2)
 
@@ -120,7 +122,7 @@ sealed partial class Azusa {
             Play(Act.Celebrate, "missed");
             return;
         }
-        if (!auto || tapDue != 0 || menu.Visible || (link && agents.Busy)) return;
+        if (!auto || tapDue != 0 || menu.Visible || (link && agents.Busy) || Watching) return;      // nor does she get bored or sleepy during a film
 
         uint away = (uint)Math.Min((long)idle, now - taskEnd);
         if (asleep) {
@@ -145,9 +147,10 @@ sealed partial class Azusa {
     /// replaces whatever she was doing, so what she shows always matches the latest event.
     /// </summary>
     bool React(long now, uint idle, int power, int session, int thing) {
-        bool typing = events && ambient.Typing, sound = music && ambient.Music;
+        bool watching = Watching, watchBegan = watching && !wasWatching;
+        bool typing = events && ambient.Typing, sound = music && ambient.Music && !watching;      // the sound of a video is not music to dance to
         bool typingBegan = typing && !wasTyping, musicBegan = sound && !wasMusic;
-        wasTyping = typing; wasMusic = sound;
+        wasTyping = typing; wasMusic = sound; wasWatching = watching;
         bool helping = link && agents.Busy;
         int act = 0; string line = null;
         if (events && session == 2) {                            // the computer was unlocked
@@ -170,6 +173,7 @@ sealed partial class Azusa {
             if (clip != Act.Work) { act = Act.Work; line = words; }
             else if (words != null) { said = words; Say(Lines.Pick(words, random)); }      // she had just sat down to it by herself
         }
+        else if (watchBegan && !helping) { act = Act.Watch; line = "watch"; }
         else if (musicBegan && !helping && now >= nextDance && idle < 120000) { nextDance = now + DanceAgainMs; act = Act.Dance; line = "music"; }
         else if (breaks && ambient.WorkMinutes(now) >= BreakMinutes) { ambient.RestTaken(now); act = Act.Coffee; line = "break"; }
         else if (events && DateTime.Now.Hour < 5 && idle < 60000 && now >= nextLate) { nextLate = now + LateGapMs; act = Act.Bored; line = "late"; }
@@ -197,6 +201,7 @@ sealed partial class Azusa {
         }
         if (clip == Act.Wake && greetAfterWake) { greetAfterWake = false; line = BackLine(); return Act.Greet; }
         if (Working) return Act.Work;
+        if (Watching) return Act.Watch;         // back to the film after whatever interrupted it
         if (!auto || clip != Act.Idle || menu.Visible || Idle() > PresentMs || now < nextSelf) return Act.Idle;
         nextSelf = now + (long)(paceGap[pace] * (.7 + .6 * random.NextDouble()));
         int next = mind.Pick(now, mind.Repertoire);

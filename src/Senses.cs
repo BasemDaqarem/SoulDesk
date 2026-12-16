@@ -308,7 +308,18 @@ sealed class Ambient {
         samples = Math.Min(samples + 1, 22);
         heard = Math.Max(0, Math.Min(22, heard + (Peak > .015f ? 1 : -3)));
         Music = samples >= 22 && heard >= 19;
+        Video = Music && ScreenKeptOn();
     }
+
+    /// <summary>Sound is playing while a program keeps the screen on, as players and browsers do for a running video.</summary>
+    public bool Video { get; private set; }
+    /// <summary>True while any program asks Windows to keep the display on.</summary>
+    public static bool ScreenKeptOn() {
+        uint state;
+        try { return CallNtPowerInformation(16 /* SystemExecutionState */, IntPtr.Zero, 0, out state, 4) == 0 && (state & 2 /* ES_DISPLAY_REQUIRED */) != 0; }
+        catch (Exception) { return false; }
+    }
+    [DllImport("powrprof.dll")] static extern int CallNtPowerInformation(int level, IntPtr input, int inputSize, out uint output, int outputSize);
 
     float ReadPeak(long now) {
         try {

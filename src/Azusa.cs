@@ -124,6 +124,7 @@ sealed partial class Azusa : Form {
             case Act.Sleep: return asleep;
             case Act.Drag: return dragging || gliding;
             case Act.Dance: return music && ambient.Music && now < danceUntil;
+            case Act.Watch: return Watching;
         }
         return false;
     }

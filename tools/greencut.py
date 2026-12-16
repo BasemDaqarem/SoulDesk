@@ -50,7 +50,14 @@ def cut(frame, key):
     big = [k for k in contours if cv.contourArea(k) > 400]
     cv.drawContours(inside, big, -1, 1, cv.FILLED)
     # ... but not the backdrop seen through a gap (between an arm and the body, between the legs).
-    inside[cv.dilate((green > .45 * full).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0] = 0
+    gap = (green > .45 * full).astype(np.uint8)
+    # A small greenish spot that is far from the backdrop's own colour is part of her (green eyes), not a gap.
+    count, label, stats, _ = cv.connectedComponentsWithStats(gap, connectivity=8)
+    for i in range(1, count):
+        if stats[i, cv.CC_STAT_AREA] < 120:
+            spot = label == i
+            if np.median(away[spot]) > 90 and green[spot].max() < .7 * full: gap[spot] = 0
+    inside[cv.dilate(gap, np.ones((3, 3), np.uint8)) > 0] = 0
     deep = cv.erode(inside, cv.getStructuringElement(cv.MORPH_ELLIPSE, (9, 9)))
     back = (green > .80 * full) | (away < 26)
 

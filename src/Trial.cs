@@ -175,7 +175,7 @@ sealed partial class Azusa {
             Hover(new Point(x, top + 6));
             yield return 12;
         }
-        Expect("stroking her head back and forth: a heart", clip == Act.Heart && said == "stroke");
+        Expect("stroking her head back and forth: she enjoys the pat", clip == Act.Pat && said == "stroke");
         yield return 500; Play(Act.Idle, null);
 
         // ------------------------------------------------------------ being led and carried

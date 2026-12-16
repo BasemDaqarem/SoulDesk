@@ -209,7 +209,7 @@ sealed partial class Azusa {
 
     void Hover(Point at) {
         long now = clock.ElapsedMilliseconds;
-        if (ZoneAt(at) != Zone.Head || clip == Act.Drag || clip == Act.Sleep || now < strokeReady) { strokeTurns = 0; strokeTotal = 0; strokeX = at.X; strokeAt = now; return; }
+        if (ZoneAt(at) != Zone.Head || clip == Act.Drag || clip == Act.Sleep || clip == Act.Pat || now < strokeReady) { strokeTurns = 0; strokeTotal = 0; strokeX = at.X; strokeAt = now; return; }
         if (now - strokeAt > 600) { strokeTurns = 0; strokeTotal = 0; strokeRun = 0; strokeDirection = 0; }
         int step = at.X - strokeX;
         strokeX = at.X; strokeAt = now;

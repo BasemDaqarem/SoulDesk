@@ -34,6 +34,14 @@ static class Tests {
                     Say(error ?? "hook " + args[1] + ", installed: " + ClaudeHook.Installed());
                     break;
                 }
+                case "screen": {    // AzusaTest.exe screen : is the "a program keeps the screen on" reading alive?
+                    Say("kept on now: " + Ambient.ScreenKeptOn());
+                    SetThreadExecutionState(0x80000002u);       // this program asks for it itself
+                    bool asked = Ambient.ScreenKeptOn();
+                    SetThreadExecutionState(0x80000000u);
+                    Say("after asking for it: " + asked + ", after letting go: " + Ambient.ScreenKeptOn());
+                    break;
+                }
                 case "loop": Loops(int.Parse(args[1])); break;      // AzusaTest.exe loop clip : where the clip can repeat without a jump
                 case "still": Still(int.Parse(args[1]), int.Parse(args[2]), args[3]); break;    // AzusaTest.exe still clip frame out.png : full size on chroma green
                 case "render": Render(int.Parse(args[1]), new[] { int.Parse(args[2]) }, int.Parse(args[3]), args[4]); break;
@@ -252,6 +260,8 @@ static class Tests {
     }
 
     /// <summary>Downloads, hook signals, special days and the edit of Claude Code's settings.</summary>
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint flags);
+
     static void Things() {
         string root = Path.Combine(Path.GetTempPath(), "azusa-things-" + Process.GetCurrentProcess().Id);
         Directory.CreateDirectory(root);

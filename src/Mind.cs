@@ -5,9 +5,9 @@ using System.Globalization;
 static class Act {
     public const int Idle = 1, Work = 2, Think = 3, Celebrate = 4, Error = 5, Scold = 6, Heart = 7, Drag = 8,
         Bored = 9, Sleep = 10, Wake = 11, WalkRight = 12, Coffee = 13, Butterfly = 14, Sit = 15, Curious = 16,
-        Greet = 17, Dance = 18, WalkLeft = 19, Shy = 20, Joke = 21;
-    public const int Count = 21;
-    public static readonly string[] Names = ("|وقوف|عمل|تفكير|احتفال|خطأ|عتاب|قلب|سحب|ملل|نوم|استيقاظ|مشي يمين|قهوة|فراشة|جلوس|فضول|ترحيب|رقصة|مشي يسار|خجل|مزح").Split('|');
+        Greet = 17, Dance = 18, WalkLeft = 19, Shy = 20, Joke = 21, Pat = 22, Watch = 23;
+    public const int Count = 23;
+    public static readonly string[] Names = ("|وقوف|عمل|تفكير|احتفال|خطأ|عتاب|قلب|سحب|ملل|نوم|استيقاظ|مشي يمين|قهوة|فراشة|جلوس|فضول|ترحيب|رقصة|مشي يسار|خجل|مزح|تربيت|مشاهدة").Split('|');
 
     public static bool IsWalk(int clip) { return clip == WalkRight || clip == WalkLeft; }
 
@@ -20,6 +20,7 @@ static class Act {
         else if (clip == Error) first = 20;
         else if (clip == Scold) first = 28;
         else if (clip == Shy) first = 36;
+        else if (clip == Pat) first = 8;
         first = Math.Min(first, count - 1);
     }
 
@@ -43,13 +44,13 @@ static class Act {
         return to > from;
     }
 
-    /// <summary>The part that repeats while the clip is held (working, sleeping, being carried, dancing).</summary>
+    /// <summary>The part that repeats while the clip is held (working, sleeping, being carried, dancing, watching).</summary>
     public static bool Loop(int clip, int count, out int from, out int to) {
         from = 0; to = count;
         if (clip == Work) { from = 38; to = Math.Min(225, count); return true; }
         if (clip == Sleep) { from = 73; to = Math.Min(151, count); return true; }
         if (clip == Dance) { from = 40; to = Math.Min(152, count); return true; }      // the dancing itself, without the standing at both ends
-        return clip == Drag;
+        return clip == Drag || clip == Watch;
     }
 }
 
@@ -125,6 +126,8 @@ sealed class Mind {
         switch (action) {
             case Act.Wake: Change(10, 4, -4, -25); break;
             case Act.Heart: Change(0, 8, -6, 0, .6); break;
+            case Act.Pat: Change(1, 5, -5, 0, .4); break;
+            case Act.Watch: Change(2, 3, -3, 0); break;
             case Act.Butterfly: case Act.Joke: Change(-2, 4, 0, -2); break;
             case Act.Drag: Change(0, 0, 3, 0); break;
             case Act.Sit: case Act.Coffee: Change(4, 1, -2, -3); break;
@@ -151,7 +154,7 @@ sealed class Mind {
         if (taps >= 3) return Pick(now, Act.Joke, Act.Joke, Act.Butterfly);
         Change(0, 3, 0, 0, .15);
         if (personality == Moody && Get(Annoyance) > 42) return Pick(now, Act.Scold, Act.Error);
-        if (zone == Zone.Head) return personality == Caring ? Pick(now, Act.Heart, Act.Shy) : Pick(now, Act.Shy, Act.Shy, Act.Joke);
+        if (zone == Zone.Head) return Pick(now, Act.Pat, Act.Pat, personality == Caring ? Act.Heart : Act.Shy);      // a pat on the head
         if (zone == Zone.Legs) return personality == Timid ? Pick(now, Act.Shy, Act.Curious) : Pick(now, Act.Joke, Act.Butterfly, Act.Dance);
         switch (personality) {
             case Timid: return Pick(now, Act.Shy, Act.Shy, Act.Curious);
@@ -166,7 +169,7 @@ sealed class Mind {
         bool again = now - lastStroke < 20000;
         lastStroke = now;
         Change(1, 7, -10, 0, 1.2);
-        return again && recent[0] == Act.Heart ? Act.Shy : Act.Heart;
+        return again && recent[0] == Act.Pat ? Act.Heart : Act.Pat;
     }
 
     /// <summary>She was shaken about while being carried.</summary>
@@ -243,6 +246,7 @@ static class Lines {
         { "wake", new[] { "Yawn... I'm up.", "Was I asleep?" } },
         { "bored", new[] { "I'm bored...", "Nothing to do?" } },
         { "break", new[] { "An hour of work straight. Break time!", "Some water and a stretch would help." } },
+        { "watch", new[] { "Movie time! \u2661", "Popcorn's ready!", "What are we watching?" } },
         { "music", new[] { "I love this song! \u266A", "Let's dance! \u266A" } },
         { "battery", new[] { "Battery is almost empty!" } },
         { "plugged", new[] { "Power's back \u2661", "Charging. Thank you!" } },

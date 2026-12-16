@@ -35,6 +35,7 @@ static class Tests {
                     break;
                 }
                 case "loop": Loops(int.Parse(args[1])); break;      // AzusaTest.exe loop clip : where the clip can repeat without a jump
+                case "still": Still(int.Parse(args[1]), int.Parse(args[2]), args[3]); break;    // AzusaTest.exe still clip frame out.png : full size on chroma green
                 case "render": Render(int.Parse(args[1]), new[] { int.Parse(args[2]) }, int.Parse(args[3]), args[4]); break;
                 case "sheet": {
                     using (Clip c = Open(int.Parse(args[1]))) {
@@ -327,6 +328,31 @@ static class Tests {
             for (int i = 0; i < Math.Min(3, best.Count); i++)
                 Say("  loop " + best[i].Item2 + " -> " + best[i].Item3 + " (" + (best[i].Item3 - best[i].Item2) + " frames): " + (best[i].Item1 / 2).ToString("0.00"));
         }
+    }
+
+    /// <summary>One frame at full size on flat chroma-key green: a start and end picture for generating new clips.</summary>
+    static unsafe void Still(int k, int index, string output) {
+        const int w = 768, h = 1152;
+        using (var scratch = new Scratch())
+        using (Clip clip = Open(k))
+        using (var picture = new Bitmap(w, h, PixelFormat.Format32bppArgb)) {
+            Frame f = clip.Read(index, w, h, scratch);
+            BitmapData data = picture.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+            for (int y = 0; y < h; y++) {
+                byte* row = (byte*)data.Scan0 + y * data.Stride;
+                for (int x = 0; x < w; x++) {
+                    int b = 0x40, g = 0xB1, r = 0x00;       // #00B140
+                    if (x >= f.X && x < f.X + f.W && y >= f.Y && y < f.Y + f.H) {
+                        int p = ((y - f.Y) * f.W + x - f.X) * 4, keep = 255 - f.Pixels[p + 3];      // premultiplied figure over green
+                        b = f.Pixels[p] + (b * keep + 127) / 255; g = f.Pixels[p + 1] + (g * keep + 127) / 255; r = f.Pixels[p + 2] + (r * keep + 127) / 255;
+                    }
+                    row[x * 4] = (byte)b; row[x * 4 + 1] = (byte)g; row[x * 4 + 2] = (byte)r; row[x * 4 + 3] = 255;
+                }
+            }
+            picture.UnlockBits(data);
+            picture.Save(output, ImageFormat.Png);
+        }
+        Say("saved " + output);
     }
 
     static void SettingsFile() {

@@ -41,7 +41,8 @@ static class Act {
         from = 0; to = count;
         if (clip == Work) { from = 38; to = Math.Min(225, count); return true; }
         if (clip == Sleep) { from = 73; to = Math.Min(151, count); return true; }
-        return clip == Drag || clip == Dance;
+        if (clip == Dance) { from = 40; to = Math.Min(152, count); return true; }      // the dancing itself, without the standing at both ends
+        return clip == Drag;
     }
 }
 

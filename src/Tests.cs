@@ -137,7 +137,7 @@ static class Tests {
         Check(!Azusa.Level(0, 40) && !Azusa.Level(0, -40) && !Azusa.Level(30, 30) && !Azusa.Level(-30, 25) && !Azusa.Level(40, -22), "up, down and diagonal pulls lift her");
         foreach (string key in new[] { "morning", "noon", "evening", "night", "late", "back", "start", "done", "done5", "fail", "waiting", "stroke", "heart", "annoyed", "shaken", "carry",
             "sleep", "wake", "bored", "break", "music", "battery", "plugged", "unplugged", "charged", "typing", "curious", "sit", "milestone",
-            "offline", "online", "drive", "download", "headphones", "speakers", "birthday", "newyear", "eid", "ramadan" }) {
+            "offline", "online", "drive", "download", "headphones", "speakers", "birthday", "newyear", "eid", "ramadan", "missed" }) {
             string line = Lines.Pick(key, new Random(1));
             Check(line != null, "a line for \"" + key + "\"");
             foreach (char c in line) Check(c < 0x0590 || c > 0x06FF, "lines are in English: " + key);

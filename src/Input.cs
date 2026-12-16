@@ -45,13 +45,14 @@ sealed partial class Azusa {
     long strokeAt, strokeReady;
 
     void HookInput() {
-        MouseDown += (s, e) => { if (e.Button == MouseButtons.Left) Press(e.Location, Cursor.Position); };
-        MouseMove += (s, e) => { if (down) Drag(Cursor.Position); else Hover(e.Location); };
-        MouseUp += (s, e) => { if (e.Button == MouseButtons.Left) Release(); else if (e.Button == MouseButtons.Right) ShowMenu(); };
-        MouseWheel += (s, e) => { if (!down) SetHeight((int)Math.Round(Height * Math.Pow(1.08, e.Delta / 120.0))); };
+        // During a trial the input is scripted; the real mouse is ignored so it cannot disturb the run.
+        MouseDown += (s, e) => { if (trialDir == null && e.Button == MouseButtons.Left) Press(e.Location, Cursor.Position); };
+        MouseMove += (s, e) => { if (trialDir != null) return; if (down) Drag(Cursor.Position); else Hover(e.Location); };
+        MouseUp += (s, e) => { if (trialDir != null) return; if (e.Button == MouseButtons.Left) Release(); else if (e.Button == MouseButtons.Right) ShowMenu(); };
+        MouseWheel += (s, e) => { if (!down && trialDir == null) SetHeight((int)Math.Round(Height * Math.Pow(1.08, e.Delta / 120.0))); };
         MouseEnter += delegate {
             long now = clock.ElapsedMilliseconds;
-            if (auto && !down && tapDue == 0 && clip == Act.Idle && now > nextLook && !(link && agents.Busy)) {
+            if (trialDir == null && auto && !down && tapDue == 0 && clip == Act.Idle && now > nextLook && !Working) {
                 nextLook = now + 45000;
                 if (random.Next(3) == 0) Play(Act.Curious, "curious");
             }
@@ -89,11 +90,15 @@ sealed partial class Azusa {
         if (carry == Carry.Walk) {
             // Pulled clearly off the ground line: she is lifted and floats instead.
             if (Math.Abs(dy) > Math.Max(36, Height / 9)) { Lift(p, now, false); return; }
-            Step(p.X, now);
+            int before = Left;
             Location = Keep(new Rectangle(anchor.X + dx, anchor.Y, Width, Height)).Location;
+            if (Left != anchor.X + dx) anchor.X = Left - dx;        // at the edge of the screen: the pull counts from here, so turning back moves her at once
+            Step(p.X, Left - before, now);
             return;
         }
         Location = Keep(new Rectangle(anchor.X + dx, anchor.Y + dy, Width, Height)).Location;
+        if (Left != anchor.X + dx) anchor.X = Left - dx;
+        if (Top != anchor.Y + dy) anchor.Y = Top - dy;
         if (RecentlyLevel(now)) { Lead(p, now); return; }       // carried along sideways: put her down to walk
         // Quick left-right reversals while she is in the air shake her.
         int direction = Math.Sign(p.X - previousX);
@@ -126,24 +131,26 @@ sealed partial class Azusa {
     /// Advances her stride by the distance the pointer moved, turns her round when it clearly goes
     /// the other way, and lets her stand when it rests.
     /// </summary>
-    void Step(int x, long now) {
+    void Step(int x, int travelled, long now) {
         int moved = x - walkLastX;
         walkLastX = x;
         if (moved == 0) return;
-        walkMovedAt = now;
-        int facing = clip == Act.WalkLeft ? -1 : 1;
-        if (clip == Act.Idle) {                     // she was resting: set off again in the direction of the pull
-            walkTurn = 0; walkPhase = 0;
+        if (!Act.IsWalk(clip)) {                    // she was resting: set off again in the direction of the pull
+            if (travelled == 0) return;             // ... unless the edge of the screen is in the way
+            walkTurn = 0; walkPhase = 0; walkMovedAt = now;
             Play(moved > 0 ? Act.WalkRight : Act.WalkLeft, null);
             return;
         }
+        int facing = clip == Act.WalkLeft ? -1 : 1;
         if (Math.Sign(moved) != facing) {
             walkTurn += Math.Abs(moved);
-            if (walkTurn > TurnPixels) { walkTurn = 0; walkPhase = 0; Play(facing > 0 ? Act.WalkLeft : Act.WalkRight, null); }
+            if (walkTurn > TurnPixels) { walkTurn = 0; walkPhase = 0; walkMovedAt = now; Play(facing > 0 ? Act.WalkLeft : Act.WalkRight, null); }
             return;
         }
         walkTurn = 0;
-        walkPhase += Math.Abs(moved) * 68.0 / Height;          // one frame of the clip covers Height / 68 pixels
+        if (travelled == 0) return;                 // against the edge of the screen she does not walk on the spot: she stops
+        walkMovedAt = now;
+        walkPhase += Math.Abs(travelled) * 68.0 / Height;      // one frame of the clip covers Height / 68 pixels
     }
 
     /// <summary>The frame of the walking clip for the distance she has been led.</summary>
@@ -179,9 +186,9 @@ sealed partial class Azusa {
         carry = Carry.None;
         if (dragging) {
             dragging = false;
-            if (was == Carry.Walk) { Play(Act.Idle, null); return; }       // she simply stops where she was led to
+            if (was == Carry.Walk) { Play(Rest(), null); return; }         // she stops where she was led to, and goes back to what she was at
             if (shakes >= ShakeTurns && now - shakeAt < 900) { Play(mind.Shaken(), "shaken"); return; }
-            if (!Throw(now)) Play(Act.Idle, null);
+            if (!Throw(now)) Play(Rest(), null);
             return;
         }
         if (clip == Act.Sleep) { greetAfterWake = false; mind.IdleAction(0, now); Play(Act.Wake, "wake"); return; }
@@ -254,7 +261,10 @@ sealed partial class Azusa {
         if (glideY < area.Top) { glideY = area.Top; velocityY = -velocityY * Bounce; }
         if (glideY > area.Bottom - Height) { glideY = area.Bottom - Height; velocityY = -velocityY * Bounce; }
         Location = new Point((int)Math.Round(glideX), (int)Math.Round(glideY));
-        if (Math.Sqrt(velocityX * velocityX + velocityY * velocityY) < StopSpeed) { gliding = false; Play(Act.Idle, null); }
+        if (Math.Sqrt(velocityX * velocityX + velocityY * velocityY) < StopSpeed) {
+            gliding = false;
+            if (clip == Act.Drag) Play(Rest(), null);       // anything that started meanwhile plays on
+        }
         return gliding;
     }
 }

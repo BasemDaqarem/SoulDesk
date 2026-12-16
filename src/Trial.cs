@@ -1,0 +1,417 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Text;
+using System.Windows.Forms;
+
+/// <summary>
+/// The long trial: with AZUSA_TRIAL=folder she is put through her interactions by a script and every
+/// result is checked. The real window, player, input code and helper files are used; only the mouse,
+/// the keyboard rhythm, the idle time and the device events are scripted, so the user's own mouse is
+/// never moved and their settings are not changed. CLAUDE_CONFIG_DIR and CODEX_HOME must point at
+/// empty test folders (with "projects\trial" inside the first), so that the helpers are scripted too.
+/// The result is written to trial.txt in the folder, one line per check.
+/// </summary>
+sealed partial class Azusa {
+    readonly string trialDir = Environment.GetEnvironmentVariable("AZUSA_TRIAL");
+    IEnumerator<int> trial;
+    long trialDue, trialLog;
+    int trialIdle = -1, trialThing, trialPower, trialChecks, trialFails;
+    bool trialScreen, trialTyping;
+    string said, trialSession;
+    Point hand;                                     // the scripted pointer, in screen pixels
+    readonly StringBuilder trialReport = new StringBuilder();
+
+    void StartTrial() {
+        if (trialDir == null) return;
+        string log = Path.Combine(dir, "azusa.log");
+        trialLog = File.Exists(log) ? new FileInfo(log).Length : 0;
+        trial = Trial().GetEnumerator();
+        trialDue = clock.ElapsedMilliseconds + 300;
+    }
+
+    void RunTrial(long now) {
+        if (trial == null || now < trialDue) return;
+        try {
+            if (trial.MoveNext()) { trialDue = now + trial.Current; return; }
+        } catch (Exception error) { Expect("the trial ran to its end: " + error, false); }
+        string log = Path.Combine(dir, "azusa.log");
+        Expect("nothing was written to the error log", (File.Exists(log) ? new FileInfo(log).Length : 0) == trialLog);
+        using (Process me = Process.GetCurrentProcess())
+            trialReport.AppendLine(string.Format("{0} checks, {1} failed, {2} s, {3} MB in use", trialChecks, trialFails, now / 1000, me.WorkingSet64 >> 20));
+        File.WriteAllText(Path.Combine(trialDir, "trial.txt"), trialReport.ToString());
+        trial = null;
+        Close();
+    }
+
+    void Expect(string what, bool ok) {
+        trialChecks++;
+        if (!ok) trialFails++;
+        trialReport.AppendLine((ok ? "PASS  " : "FAIL  ") + what + (ok ? "" : "   [clip=" + clip + " said=" + said + " down=" + down + " carry=" + carry + " busy=" + agents.Busy +
+            " asleep=" + asleep + " at=" + Left + "," + Top + " t=" + clock.ElapsedMilliseconds + "]"));
+    }
+
+    IEnumerable<int> Wait(string what, Func<bool> done, int maxMs) {
+        long end = clock.ElapsedMilliseconds + maxMs;
+        while (!done() && clock.ElapsedMilliseconds < end) yield return 50;
+        Expect(what, done());
+    }
+
+    IEnumerable<int> Stay(string what, Func<bool> holds, int ms) {
+        long end = clock.ElapsedMilliseconds + ms;
+        bool ok = true;
+        while (ok && clock.ElapsedMilliseconds < end) { ok = holds(); if (ok) yield return 100; }
+        Expect(what, ok);
+    }
+
+    bool In(params int[] set) { return Array.IndexOf(set, clip) >= 0; }
+    bool Shown(int k) { return painted >= 0 && painted >> 16 == k; }
+    bool Inside() { Rectangle a = Screen.FromRectangle(Bounds).WorkingArea; return Left >= a.Left && Top >= a.Top && Right <= a.Right && Bottom <= a.Bottom; }
+    void Section(string name) { trialReport.AppendLine().AppendLine("== " + name); }
+
+    void Grab(Zone zone) {
+        int y = zone == Zone.Head ? top + 6 : zone == Zone.Legs ? Height - 12 : (top + Height) / 2;
+        hand = new Point(Left + Width / 2, Top + y);
+        Press(new Point(Width / 2, y), hand);
+    }
+    void Pull(int dx, int dy) { hand.Offset(dx, dy); Drag(hand); }
+    void TapOn(Zone zone, int times) { for (int i = 0; i < times; i++) { Grab(zone); Release(); } }
+    void Centre() { Rectangle a = Screen.FromRectangle(Bounds).WorkingArea; Location = new Point(a.Left + (a.Width - Width) / 2, a.Top + (a.Height - Height) / 2); }
+
+    void Entry(string body) { File.AppendAllText(trialSession, "{\"parentUuid\":\"x\",\"isSidechain\":false," + body + "\n"); }
+    const string UserEntry = "\"type\":\"user\",\"message\":{}}";
+    const string EndEntry = "\"message\":{\"content\":[],\"stop_reason\":\"end_turn\"},\"type\":\"assistant\"}";
+    const string ErrorEntry = "\"isApiErrorMessage\":true,\"type\":\"assistant\"}";
+    const string StopEntry = "\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"[Request interrupted by user]\"}]}}";
+
+    IEnumerable<int> Trial() {
+        string claude = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
+        if (claude == null || Environment.GetEnvironmentVariable("CODEX_HOME") == null || !Directory.Exists(Path.Combine(claude, "projects", "trial"))) {
+            Expect("CLAUDE_CONFIG_DIR and CODEX_HOME point at test folders", false);
+            yield break;
+        }
+        trialSession = Path.Combine(claude, "projects", "trial", "session.jsonl");
+        Rectangle area = Screen.FromRectangle(Bounds).WorkingArea;
+        mind.Select(Mind.Dynamic);
+        auto = false; link = true; speech = true; events = true; music = false; breaks = false; quiet = true; pace = 0;
+        occasion = null; milestone = 0; nextLate = nextBattery = long.MaxValue; trialIdle = 0; finished = 0;
+
+        // ------------------------------------------------------------ start
+        Section("start");
+        foreach (int w in Wait("she greets when she appears", () => clip == Act.Greet && Shown(Act.Greet), 4000)) yield return w;
+        foreach (int w in Wait("the greeting ends in standing", () => clip == Act.Idle, 14000)) yield return w;
+        Expect("no helper is seen as busy in an empty test folder", !agents.Busy);
+        SetHeight(DefaultHeight); Centre();
+
+        // ------------------------------------------------------------ every clip
+        Section("every clip is shown");
+        for (int i = 1; i <= Act.Count; i++) {
+            int k = i;
+            Play(k, null);
+            foreach (int w in Wait("clip " + k + " (" + Act.Names[k] + ") is on screen", () => Shown(k), 3000)) yield return w;
+            yield return 250;
+        }
+        asleep = false; Play(Act.Idle, null); Centre();
+        yield return 400;
+
+        // ------------------------------------------------------------ taps
+        Section("taps");
+        TapOn(Zone.Head, 1);
+        foreach (int w in Wait("one tap on the head: shy or joking", () => In(Act.Shy, Act.Joke), 1500)) yield return w;
+        yield return 500; Play(Act.Idle, null);
+        TapOn(Zone.Legs, 1);
+        foreach (int w in Wait("one tap on the legs: playful", () => In(Act.Joke, Act.Butterfly, Act.Dance), 1500)) yield return w;
+        yield return 500; Play(Act.Idle, null);
+        TapOn(Zone.Body, 1);
+        foreach (int w in Wait("one tap on the body: a friendly answer", () => In(Act.Greet, Act.Curious, Act.Shy, Act.Joke), 1500)) yield return w;
+        yield return 500; Play(Act.Idle, null);
+        TapOn(Zone.Body, 2);
+        foreach (int w in Wait("two taps: a heart (or a dance after a heart)", () => In(Act.Heart, Act.Dance), 1500)) yield return w;
+        yield return 500; Play(Act.Idle, null);
+        TapOn(Zone.Body, 3);
+        foreach (int w in Wait("three taps: a joke or the butterfly", () => In(Act.Joke, Act.Butterfly), 1500)) yield return w;
+        yield return 500; Play(Act.Idle, null); said = null;
+        TapOn(Zone.Body, 9);
+        foreach (int w in Wait("nine taps: she protests", () => In(Act.Scold, Act.Error) && said == "annoyed", 1500)) yield return w;
+        yield return 500; Play(Act.Idle, null);
+        Grab(Zone.Body); yield return 850; Release();
+        Expect("a long still press: she sits down", clip == Act.Sit && said == "sit");
+        yield return 500; Play(Act.Idle, null); yield return 300;
+        for (int i = 0; i < 90 && clip != Act.Heart; i++) {
+            int phase = i % 20, x = Width * 3 / 10 + (phase < 10 ? phase : 20 - phase) * Width / 25;
+            Hover(new Point(x, top + 6));
+            yield return 12;
+        }
+        Expect("stroking her head back and forth: a heart", clip == Act.Heart && said == "stroke");
+        yield return 500; Play(Act.Idle, null);
+
+        // ------------------------------------------------------------ being led and carried
+        Section("leading and carrying");
+        Centre();
+        int x0 = Left, y0 = Top;
+        Grab(Zone.Body);
+        for (int i = 1; i <= 40; i++) { Pull(5, (i % 3) - 1); yield return 16; }
+        Expect("a level pull to the right: she walks right", carry == Carry.Walk && clip == Act.WalkRight);
+        Expect("she follows the hand and stays on her line", Left - x0 >= 150 && Left - x0 <= 200 && Top == y0);
+        Expect("her stride matches the distance (no sliding)", Math.Abs(walkPhase * Height / 68.0 - (Left - x0)) < 14);
+        foreach (int w in Wait("the walking clip is what is drawn", () => Shown(Act.WalkRight), 1500)) yield return w;
+        for (int i = 0; i < 20; i++) { Pull(-5, 0); yield return 16; }
+        Expect("pulling back: she turns and walks left", carry == Carry.Walk && clip == Act.WalkLeft);
+        yield return 750;
+        Expect("the hand rests: she stands instead of freezing mid-step", clip == Act.Idle && down);
+        for (int i = 0; i < 10; i++) { Pull(6, 0); yield return 16; }
+        Expect("the hand moves on: she walks again", clip == Act.WalkRight);
+        int yLed = Top;
+        Pull(0, -120);
+        Expect("pulled up from the ground: she floats", carry == Carry.Float && clip == Act.Drag);
+        Pull(0, -30);
+        Expect("in the air she follows the hand up and down", Top == yLed - 30);
+        for (int i = 0; i < 34 && carry == Carry.Float; i++) { Pull(8, 0); yield return 16; }
+        Expect("carried along sideways: she is set down and walks", carry == Carry.Walk && clip == Act.WalkRight);
+        Release();
+        Expect("let go: she stands", clip == Act.Idle && !down && !dragging);
+
+        Location = new Point(area.Right - Width - 60, area.Top + (area.Height - Height) / 2);
+        yield return 100;
+        Grab(Zone.Body);
+        for (int i = 0; i < 40; i++) { Pull(6, 0); yield return 16; }
+        Expect("led against the screen edge: she stops at it", Right == area.Right);
+        Expect("and does not walk on the spot there", walkPhase * Height / 68.0 <= 70);
+        yield return 700;
+        Expect("she stands at the edge while the hand pushes on", clip == Act.Idle);
+        for (int i = 0; i < 10; i++) { Pull(-6, 0); yield return 16; }
+        Expect("turning back from the edge moves her at once", clip == Act.WalkLeft && Right <= area.Right - 40);
+        Release();
+
+        Centre(); yield return 100;
+        Grab(Zone.Body);
+        Pull(-12, -12);
+        Expect("a diagonal pull: she floats", carry == Carry.Float && clip == Act.Drag);
+        for (int i = 0; i < 8; i++) { Pull(-30, -12); yield return 16; }
+        Release();
+        Expect("released while moving fast: she slides on", gliding);
+        foreach (int w in Wait("the slide comes to rest and she stands", () => !gliding && clip == Act.Idle, 5000)) yield return w;
+        Expect("she is still on the screen", Inside());
+
+        Location = new Point(area.Left + 80, area.Top + (area.Height - Height) / 2);
+        Grab(Zone.Body); Pull(-11, -11);
+        for (int i = 0; i < 6; i++) { Pull(-40, -6); yield return 16; }
+        Release();
+        foreach (int w in Wait("thrown at the screen edge: she bounces and stays inside", () => !gliding, 5000)) yield return w;
+        Expect("inside the screen after the bounce", Inside());
+
+        Centre(); yield return 100; said = null;
+        Grab(Zone.Body); Pull(0, -14);
+        for (int i = 0; i < 9; i++) { Pull(i % 2 == 0 ? 30 : -30, 0); yield return 16; Pull(i % 2 == 0 ? 30 : -30, 0); yield return 16; }
+        Release();
+        Expect("shaken about in the air: she is dizzy and cross", In(Act.Scold, Act.Error) && said == "shaken");
+        yield return 600; Play(Act.Idle, null); Centre();
+
+        // ------------------------------------------------------------ helpers
+        Section("Codex and Claude Code (through real session files)");
+        said = null;
+        Entry(UserEntry);
+        foreach (int w in Wait("a task starts: she thinks", () => clip == Act.Think && said == "start" && agents.Busy, 4000)) yield return w;
+        foreach (int w in Wait("then she works at her laptop", () => clip == Act.Work, 20000)) yield return w;
+        foreach (int w in Stay("and keeps working while the task runs", () => clip == Act.Work, 11000)) yield return w;
+        TapOn(Zone.Body, 1);
+        foreach (int w in Wait("a tap during work is answered", () => clip != Act.Work, 1500)) yield return w;
+        foreach (int w in Wait("and she goes back to work", () => clip == Act.Work, 20000)) yield return w;
+        Grab(Zone.Body);
+        for (int i = 0; i < 20; i++) { Pull(5, 0); yield return 16; }
+        Expect("she can be led during a task", clip == Act.WalkRight);
+        Release();
+        Expect("put down during a task: straight back to work", clip == Act.Work);
+        yield return 800; said = null;
+        Happenings.Signal(Path.Combine(dir, "signals.txt"), "waiting");
+        foreach (int w in Wait("the Claude Code hook signals a permission prompt: she waves", () => clip == Act.Greet && said == "waiting", 3000)) yield return w;
+        foreach (int w in Wait("and returns to work after waving", () => clip == Act.Work, 16000)) yield return w;
+        trialThing = Happenings.Downloaded;
+        foreach (int w in Wait("a download finishing interrupts work", () => clip == Act.Heart && said == "download", 2000)) yield return w;
+        foreach (int w in Wait("and work resumes", () => clip == Act.Work, 16000)) yield return w;
+        Grab(Zone.Body); said = null;
+        Entry(EndEntry);
+        yield return 2600;
+        Expect("the task ends while she is held: no celebration in the hand", !In(Act.Celebrate, Act.Dance) && !agents.Busy);
+        Pull(0, -20); Release();
+        foreach (int w in Wait("once she is free she celebrates it", () => clip == Act.Celebrate && said == "done", 2500)) yield return w;
+        foreach (int w in Wait("after celebrating she stands", () => clip == Act.Idle, 16000)) yield return w;
+
+        Entry(UserEntry);
+        foreach (int w in Wait("a second task starts", () => agents.Busy && clip == Act.Think, 4000)) yield return w;
+        Entry(ErrorEntry);
+        foreach (int w in Wait("the task fails: she is sorry or cross", () => In(Act.Error, Act.Scold) && said == "fail" && !agents.Busy, 4000)) yield return w;
+        yield return 800;
+        Entry(UserEntry);
+        foreach (int w in Wait("a third task starts", () => agents.Busy, 4000)) yield return w;
+        yield return 1200;
+        Entry(StopEntry);
+        foreach (int w in Wait("Esc in the middle of a task: she stops at once", () => !agents.Busy && clip == Act.Idle, 4000)) yield return w;
+        for (int i = 2; i <= 5; i++) {
+            Entry(UserEntry);
+            foreach (int w in Wait("task " + i + " of five starts", () => agents.Busy, 4000)) yield return w;
+            yield return 700; said = null;
+            Entry(EndEntry);
+            bool fifth = i == 5;
+            foreach (int w in Wait(fifth ? "the fifth finished task: a dance" : "task " + i + " finishes: a celebration",
+                () => !agents.Busy && (fifth ? clip == Act.Dance && said == "done5" : clip == Act.Celebrate && said == "done"), 4000)) yield return w;
+            yield return 700;
+        }
+        Play(Act.Idle, null); yield return 300;
+
+        // ------------------------------------------------------------ device events
+        Section("events on the computer");
+        int[] things = { Happenings.Offline, Happenings.Online, Happenings.Drive, Happenings.Downloaded, Happenings.Headphones, Happenings.Speakers };
+        int[] answers = { Act.Error, Act.Celebrate, Act.Curious, Act.Heart, Act.Curious, Act.Curious };
+        string[] words = { "offline", "online", "drive", "download", "headphones", "speakers" };
+        for (int i = 0; i < things.Length; i++) {
+            int k = i;
+            said = null; trialThing = things[k];
+            foreach (int w in Wait("event \"" + words[k] + "\" gets its reaction", () => clip == answers[k] && said == words[k], 2000)) yield return w;
+            yield return 500;
+        }
+        int[] powers = { Ambient.Plugged, Ambient.Unplugged, Ambient.Charged };
+        int[] powerAnswers = { Act.Heart, Act.Think, Act.Celebrate };
+        string[] powerWords = { "plugged", "unplugged", "charged" };
+        for (int i = 0; i < powers.Length; i++) {
+            int k = i;
+            said = null; trialPower = powers[k];
+            foreach (int w in Wait("event \"" + powerWords[k] + "\" gets its reaction", () => clip == powerAnswers[k] && said == powerWords[k], 2000)) yield return w;
+            yield return 500;
+        }
+        trialThing = Happenings.Offline;
+        foreach (int w in Wait("an event starts its reaction", () => clip == Act.Error, 2000)) yield return w;
+        yield return 500;
+        trialThing = Happenings.Drive;
+        foreach (int w in Wait("the next event cuts the first one short", () => clip == Act.Curious && said == "drive", 2000)) yield return w;
+        yield return 500; Play(Act.Idle, null);
+        Grab(Zone.Body); said = null;
+        trialThing = Happenings.Online;
+        yield return 1300;
+        Expect("an event while she is held waits", clip != Act.Celebrate);
+        Pull(0, -20); Release();
+        foreach (int w in Wait("and is shown when she is let go", () => clip == Act.Celebrate && said == "online", 2500)) yield return w;
+        yield return 500; Play(Act.Idle, null);
+
+        // ------------------------------------------------------------ typing
+        Section("typing");
+        long typingFrom = clock.ElapsedMilliseconds; said = null;
+        trialTyping = true;
+        foreach (int w in Wait("steady typing: she opens her laptop too", () => clip == Act.Work && said == "typing", 14000)) yield return w;
+        long took = clock.ElapsedMilliseconds - typingFrom;
+        Expect("that happens after about ten seconds (" + took + " ms)", took >= 9500 && took <= 12500);
+        foreach (int w in Stay("she works for as long as the typing lasts", () => clip == Act.Work, 12000)) yield return w;
+        trialThing = Happenings.Downloaded;
+        foreach (int w in Wait("an event during typing is shown", () => clip == Act.Heart, 2000)) yield return w;
+        foreach (int w in Wait("and she returns to working beside the user", () => clip == Act.Work, 16000)) yield return w;
+        trialTyping = false;
+        foreach (int w in Wait("the typing stops: she closes up and stands", () => clip == Act.Idle, 20000)) yield return w;
+
+        // ------------------------------------------------------------ left alone
+        Section("left alone, asleep, and the user's return");
+        auto = true; said = null;
+        trialIdle = 35000; taskEnd = clock.ElapsedMilliseconds - 3600000;
+        foreach (int w in Wait("half a minute alone: she fidgets", () => In(Act.Bored, Act.Coffee), 2500)) yield return w;
+        trialIdle = 80000;
+        foreach (int w in Wait("over a minute alone: she settles down", () => In(Act.Sit, Act.Butterfly), 2500)) yield return w;
+        trialIdle = 150000;
+        foreach (int w in Wait("two minutes alone: she falls asleep", () => clip == Act.Sleep && asleep && said == "sleep", 2500)) yield return w;
+        foreach (int w in Stay("and stays asleep", () => clip == Act.Sleep && asleep, 9000)) yield return w;
+        trialThing = Happenings.Downloaded;
+        foreach (int w in Wait("an event wakes her to react", () => clip == Act.Heart, 2000)) yield return w;
+        yield return 1500;
+        taskEnd = clock.ElapsedMilliseconds - 3600000;
+        foreach (int w in Wait("still alone afterwards: she goes back to sleep", () => clip == Act.Sleep && asleep, 4000)) yield return w;
+        yield return 1500; said = null;
+        trialIdle = 0;
+        foreach (int w in Wait("the user is back: she wakes up", () => clip == Act.Wake && said == "wake", 2500)) yield return w;
+        foreach (int w in Wait("after a short nap she just stands", () => clip == Act.Idle, 14000)) yield return w;
+        trialIdle = 150000; taskEnd = clock.ElapsedMilliseconds - 3600000;
+        foreach (int w in Wait("asleep again", () => clip == Act.Sleep && asleep, 4000)) yield return w;
+        sleptAt = clock.ElapsedMilliseconds - 400000;
+        trialIdle = 0;
+        foreach (int w in Wait("back after a long absence: she wakes", () => clip == Act.Wake, 2500)) yield return w;
+        foreach (int w in Wait("and welcomes the user back", () => clip == Act.Greet && said == "back", 14000)) yield return w;
+        auto = false; yield return 600;
+
+        finished = 0;
+        Entry(UserEntry);
+        foreach (int w in Wait("a task starts while the user is there", () => agents.Busy, 4000)) yield return w;
+        trialIdle = 150000; yield return 1000; said = null;
+        Entry(EndEntry);
+        foreach (int w in Wait("it finishes while the user is away: she still celebrates", () => clip == Act.Celebrate && said == "done" && missed == 1, 4000)) yield return w;
+        auto = true; yield return 1500;
+        taskEnd = clock.ElapsedMilliseconds - 3600000;
+        foreach (int w in Wait("alone, she falls asleep", () => clip == Act.Sleep && asleep, 4000)) yield return w;
+        yield return 1200;
+        trialIdle = 0;
+        foreach (int w in Wait("the user returns: she tells what was finished meanwhile", () => clip == Act.Greet && said == "missed", 16000)) yield return w;
+        Expect("and says it only once", missed == 0);
+        auto = false; yield return 600; Play(Act.Idle, null);
+
+        // ------------------------------------------------------------ on her own
+        Section("on her own");
+        auto = true; SetPace(0, clock.ElapsedMilliseconds);
+        foreach (int w in Wait("lively: she does something by herself", () => clip != Act.Idle, 26000)) yield return w;
+        SetPace(2, clock.ElapsedMilliseconds); Play(Act.Idle, null);
+        foreach (int w in Stay("calm: she stays quiet for a good while", () => clip == Act.Idle, 24000)) yield return w;
+        auto = false; SetPace(0, clock.ElapsedMilliseconds);
+        Centre(); x0 = Left;
+        Play(Act.WalkRight, null);
+        foreach (int w in Wait("a walk by herself ends", () => !Act.IsWalk(clip), 10000)) yield return w;
+        Expect("she walked, and stopped inside the screen", Left > x0 + 50 && Inside());
+        Centre();
+
+        // ------------------------------------------------------------ lock
+        Section("locked computer");
+        finished = 0;
+        Entry(UserEntry);
+        foreach (int w in Wait("a task is running", () => agents.Busy, 4000)) yield return w;
+        System.Threading.Interlocked.Exchange(ref sessionEvent, 1);
+        yield return 1200;
+        Expect("the computer is locked: she pauses", locked);
+        int frozen = painted; said = null;
+        Entry(EndEntry);
+        yield return 2600;
+        Expect("the task ends behind the lock: nothing plays unseen", !agents.Busy && painted == frozen && clip != Act.Celebrate);
+        System.Threading.Interlocked.Exchange(ref sessionEvent, 2);
+        foreach (int w in Wait("unlocked: she celebrates what finished", () => !locked && clip == Act.Celebrate && said == "done", 2500)) yield return w;
+        yield return 800; Play(Act.Idle, null);
+        System.Threading.Interlocked.Exchange(ref sessionEvent, 1);
+        yield return 1000; said = null;
+        System.Threading.Interlocked.Exchange(ref sessionEvent, 2);
+        foreach (int w in Wait("a plain unlock: welcome back", () => clip == Act.Greet && said == "back", 2500)) yield return w;
+        yield return 600; Play(Act.Idle, null);
+
+        // ------------------------------------------------------------ the rest
+        Section("full screen, special days, sizes, personalities");
+        trialScreen = true;
+        foreach (int w in Wait("a full-screen program: she hides", () => hiddenByQuiet, 2000)) yield return w;
+        trialScreen = false;
+        foreach (int w in Wait("it ends: she is back", () => !hiddenByQuiet, 2000)) yield return w;
+        said = null; occasion = "birthday";
+        Play(Act.Greet, null);
+        foreach (int w in Wait("on the user's birthday the hello is followed by congratulations", () => clip == Act.Celebrate && said == "birthday", 14000)) yield return w;
+        Expect("said once", occasion == null);
+        milestone = 30;
+        Play(Act.Greet, null);
+        foreach (int w in Wait("a round number of days together: a heart", () => clip == Act.Heart && milestone == 0, 14000)) yield return w;
+        Play(Act.Work, null);
+        foreach (int height in new[] { 300, 900, 420, DefaultHeight }) {
+            SetHeight(height);
+            yield return 500;
+            Expect("resized to " + Height + " px: drawn and inside the screen", Inside() && Width == Height * 2 / 3 && painted >= 0);
+        }
+        Play(Act.Idle, null);
+        for (int i = 0; i < Mind.Personalities.Length; i++) {
+            mind.Select(i);
+            TapOn(Zone.Body, 1);
+            int k = i;
+            foreach (int w in Wait("personality " + k + " answers a tap", () => clip != Act.Idle && clip >= 1 && clip <= Act.Count, 1500)) yield return w;
+            yield return 400; Play(Act.Idle, null); yield return 200;
+        }
+        Expect("nothing is left held or sliding", !down && !dragging && !gliding && carry == Carry.None);
+    }
+}

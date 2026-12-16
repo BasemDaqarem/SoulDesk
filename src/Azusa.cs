@@ -68,6 +68,7 @@ sealed partial class Azusa : Form {
         Play(Act.Greet, null);
         Say(Lines.Greeting(random));
         greetingUntil = clock.ElapsedMilliseconds + 5000;
+        StartTrial();
     }
 
     protected override void WndProc(ref Message m) {
@@ -85,8 +86,9 @@ sealed partial class Azusa : Form {
         if (paused) { if (frozenAt < 0) frozenAt = now; return now + 250; }
         if (frozenAt >= 0) { begin += now - frozenAt; frozenAt = -1; }
         Demo(now);
+        RunTrial(now);
         Think(now);
-        if (hiddenByQuiet) return now + 450;
+        if (hiddenByQuiet || locked) return now + 450;        // nobody can see her: nothing is drawn
         bool moving = Glide(now);
         RestWhileLed(now);
 
@@ -115,7 +117,7 @@ sealed partial class Azusa : Form {
     /// <summary>True while the looping part of the current clip should keep repeating.</summary>
     bool Holding(long now) {
         switch (clip) {
-            case Act.Work: return (link && agents.Busy) || (events && ambient.Typing);      // while the helper works, or while the user types
+            case Act.Work: return Working;
             case Act.Sleep: return asleep;
             case Act.Drag: return dragging || gliding;
             case Act.Dance: return music && ambient.Music && now < danceUntil;
@@ -159,7 +161,7 @@ sealed partial class Azusa : Form {
         if (next == Act.Dance) danceUntil = now + 3L * clips[next].Count * 1000 / Clip.Fps - 300;
         mind.Record(next, now);
         RefreshPanel();
-        if (line != null) Say(Lines.Pick(line, random));
+        if (line != null) { said = line; Say(Lines.Pick(line, random)); }
         if (pacer != null) pacer.Now();
     }
 
@@ -180,7 +182,7 @@ sealed partial class Azusa : Form {
             f++;
             if (loop && f >= to) f = from;
             else if (f >= end) {
-                c = link && agents.Busy ? Act.Work : Act.Idle; loop = false;
+                c = Rest(); loop = false;
                 Act.Range(c, clips[c].Count, out first, out end);
                 f = first;
             }
@@ -364,6 +366,7 @@ sealed partial class Azusa : Form {
         Bounds = Keep(new Rectangle(settings.Int("left", area.Right - width - 24, -100000, 100000), settings.Int("top", area.Bottom - height, -100000, 100000), width, height));
         auto = settings.Flag("auto", true); link = settings.Flag("helpers", true); speech = settings.Flag("speech", true);
         music = settings.Flag("music", true); breaks = settings.Flag("breaks", true); quiet = settings.Flag("quiet", true); saver = settings.Flag("saver", true); events = settings.Flag("events", true);
+        pace = settings.Int("pace", 0, 0, 2);
         mind.Select(settings.Int("personality", 0, 0, Mind.Personalities.Length - 1));
         mind.Restore(settings.Text("mood", null));
         // A new calendar day together strengthens the bond; a long absence weakens it.
@@ -382,7 +385,8 @@ sealed partial class Azusa : Form {
     void Shutdown() {
         if (pacer != null) { pacer.Dispose(); pacer = null; }
         Microsoft.Win32.SystemEvents.SessionSwitch -= OnSessionSwitch;
-        settings.Set("height", Height); settings.Set("left", Left); settings.Set("top", Top);
+        if (trialDir != null) settings.Frozen = true;       // a trial leaves the user's settings as they were
+        settings.Set("height", Height); settings.Set("left", Left); settings.Set("top", Top); settings.Set("pace", pace);
         settings.Set("auto", auto); settings.Set("helpers", link); settings.Set("speech", speech);
         settings.Set("music", music); settings.Set("breaks", breaks); settings.Set("quiet", quiet); settings.Set("saver", saver); settings.Set("events", events);
         settings.Set("personality", mind.Personality); settings.Set("mood", mind.Serialize());

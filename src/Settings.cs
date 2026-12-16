@@ -19,6 +19,9 @@ sealed class Settings {
         } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
+    /// <summary>When set, nothing is written to disk.</summary>
+    public bool Frozen;
+
     public bool Has(string key) { return values.ContainsKey(key); }
     public string Text(string key, string fallback) { string v; return values.TryGetValue(key, out v) ? v : fallback; }
     public int Int(string key, int fallback, int min, int max) {
@@ -32,6 +35,7 @@ sealed class Settings {
 
     /// <summary>Writes to a temporary file first so a crash cannot leave half a settings file.</summary>
     public void Save() {
+        if (Frozen) return;
         try {
             var text = new StringBuilder();
             foreach (var pair in values) text.Append(pair.Key).Append('=').Append(pair.Value).Append("\r\n");

@@ -269,9 +269,15 @@ sealed class Ambient {
     public void Keys(long now) {
         uint tick = Native.LastInputTick();
         System.Drawing.Point at = Cursor.Position;
-        if (tick != inputTick && at == pointer) Beat(now);
+        // A click with a still pointer is input too, but it is not typing.
+        if ((GetAsyncKeyState(1) | GetAsyncKeyState(2) | GetAsyncKeyState(4)) != 0) clickUntil = now + 300;
+        if (tick != inputTick && at == pointer && now >= clickUntil) Beat(now);
         inputTick = tick; pointer = at; keysNow = now;
     }
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int mouseButton);
+    long clickUntil;
+    /// <summary>For the trial: typing or silence as told, without looking at the real keyboard.</summary>
+    public void Pretend(long now, bool typing) { if (typing) Beat(now); else keysNow = now; }
     /// <summary>One sign of keyboard use at this time.</summary>
     public void Beat(long now) {
         if (now - lastBeat > TypingPauseMs) spellStart = now;

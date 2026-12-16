@@ -200,6 +200,7 @@ static class Lines {
         { "night", new[] { "Still up this late?", "It's getting late..." } },
         { "late", new[] { "*yawn* It's really late...", "Maybe time for bed?", "We can finish this tomorrow." } },
         { "back", new[] { "Welcome back!", "I missed you!", "There you are!" } },
+        { "missed", new[] { "All done while you were away!", "It finished while you were gone!" } },
         { "start", new[] { "Let's get to work!", "Let me think...", "Here we go!" } },
         { "done", new[] { "Task done!", "Great work!", "All finished!" } },
         { "done5", new[] { "Five tasks in a row! Time to dance \u266A" } },

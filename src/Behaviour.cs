@@ -28,25 +28,46 @@ sealed partial class Azusa {
         else if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock) System.Threading.Interlocked.Exchange(ref sessionEvent, 2);
     }
 
+    int heldEvt, heldPower, heldThing;      // what happened while she was in the user's hand or the computer was locked
+    bool locked;                            // the session is locked: nobody is looking
+    int missed;                             // tasks that finished while the user was away
+    int pace;                               // how often she does something by herself: 0 lively, 1 moderate, 2 calm
+    long nextSelf;
+    static readonly int[] paceGap = { 0, 50000, 160000 };
+
+    /// <summary>Milliseconds since the user last touched the keyboard or mouse.</summary>
+    uint Idle() { return trialIdle >= 0 ? (uint)trialIdle : Native.IdleMs(); }
+
+    /// <summary>A helper is busy, or the user is typing: her place is at her laptop.</summary>
+    bool Working { get { return (link && agents.Busy) || (events && ambient.Typing); } }
+
+    /// <summary>What she goes back to when a reaction is over or she is put down.</summary>
+    int Rest() { return Working ? Act.Work : Act.Idle; }
+
+    /// <summary>The words for the user's return: what was finished meanwhile, or a plain welcome.</summary>
+    string BackLine() { if (missed == 0) return "back"; missed = 0; return "missed"; }
+
+    void SetPace(int level, long now) { pace = level; nextSelf = now + paceGap[pace]; }
+
     /// <summary>Runs the slow decisions: taps that are now complete, mood drift, the senses.</summary>
     void Think(long now) {
         if (tapDue > 0 && !down && now >= tapDue) ResolveTaps(now);
         if (now >= nextMood) {
             nextMood = now + 2000;
-            mind.Tick(clip, Native.IdleMs());
+            mind.Tick(clip, Idle());
             RefreshPanel();
         }
-        ambient.Keys(now);
+        if (trialDir == null) ambient.Keys(now); else ambient.Pretend(now, trialTyping);
         if (now >= nextPoll) { nextPoll = now + PollMs; Sense(now); }
     }
 
     void Sense(long now) {
-        uint idle = Native.IdleMs();
+        uint idle = Idle();
         ambient.Sample(now, idle, music);
         player.MinStep = saver && ambient.OnBattery ? 2 : 1;       // on battery the CPU is throttled: prepare half as many new frames
 
         // Stay out of the way of full-screen apps, games and presentations.
-        bool busyScreen = quiet && Native.ScreenIsBusy();
+        bool busyScreen = quiet && (trialDir == null ? Native.ScreenIsBusy() : trialScreen);
         if (busyScreen != hiddenByQuiet) {
             hiddenByQuiet = busyScreen;
             if (busyScreen) bubble.Dismiss();
@@ -57,12 +78,33 @@ sealed partial class Azusa {
         int power = ambient.TakePowerEvent();
         int session = System.Threading.Interlocked.Exchange(ref sessionEvent, 0);
         int thing = happenings.Take(now);
+        if (trialDir != null) {                 // the trial supplies the events itself; only the hook's signal is real
+            if (thing != Happenings.Asked) thing = 0;
+            if (trialThing != 0) { thing = trialThing; trialThing = 0; }
+            power = trialPower; trialPower = 0;
+        }
         if (thing == Happenings.Asked) { thing = 0; if (evt == 0) evt = Agents.Waiting; }      // Claude Code said so itself, through its hook
-        if (link && evt != 0 && !down && !dragging) {
+        if (session == 1) { locked = true; bubble.Dismiss(); }
+        else if (session == 2) locked = false;
+
+        // Whatever happens while she is in the user's hand, or while the computer is locked, waits until
+        // she is free again: a finished task is still celebrated, a plugged charger still noticed.
+        bool kept = heldEvt == Agents.Finished || heldEvt == Agents.Failed;
+        if (evt == 0 || (kept && evt != Agents.Finished && evt != Agents.Failed)) evt = heldEvt;
+        if (power == 0) power = heldPower;
+        if (thing == 0) thing = heldThing;
+        heldEvt = heldPower = heldThing = 0;
+        if (down || dragging || gliding || locked) {
+            if (evt == Agents.Finished || evt == Agents.Failed) heldEvt = evt;
+            heldPower = power; heldThing = thing; lastIdle = idle;
+            return;
+        }
+
+        if (link && evt != 0) {
             taskEnd = now; lastIdle = idle;
             if (evt == Agents.Waiting) { Play(Act.Greet, "waiting"); return; }      // she waves: the helper needs an answer
-            if (evt == Agents.Stopped) { Play(Act.Idle, null); return; }
-            if (evt == Agents.Finished) finished++;
+            if (evt == Agents.Stopped) { Play(Rest(), null); return; }
+            if (evt == Agents.Finished) { finished++; if (idle > 60000) missed++; }
             int answer = mind.TaskEvent(evt, finished, now);
             // A task that was already running when she appeared does not cut her hello short.
             if (evt == Agents.Started && now < greetingUntil) return;
@@ -71,15 +113,20 @@ sealed partial class Azusa {
         }
         uint was = lastIdle;
         lastIdle = idle;
-        if (events && session == 1) bubble.Dismiss();
         if (React(now, idle, power, session, thing)) return;
-        if (!auto || down || dragging || gliding || tapDue != 0 || menu.Visible || (link && agents.Busy)) return;
+        // Back at the computer after a task finished unseen: she tells the good news.
+        if (missed > 0 && !asleep && was > 60000 && idle < 1500 && !(link && agents.Busy)) {
+            missed = 0; mind.IdleAction(0, now); taskEnd = now;
+            Play(Act.Celebrate, "missed");
+            return;
+        }
+        if (!auto || tapDue != 0 || menu.Visible || (link && agents.Busy)) return;
 
         uint away = (uint)Math.Min((long)idle, now - taskEnd);
         if (asleep) {
             if (away < 1500) {      // the user is back
                 mind.IdleAction(0, now);
-                greetAfterWake = now - sleptAt > AwayGreetMs;
+                greetAfterWake = now - sleptAt > AwayGreetMs || missed > 0;
                 Play(Act.Wake, "wake");
             }
             return;
@@ -90,7 +137,7 @@ sealed partial class Azusa {
             Play(bored, bored == Act.Sleep ? "sleep" : bored == Act.Bored ? "bored" : null);
             return;
         }
-        if (clip == Act.Idle && was > AwayGreetMs && idle < 1500) Play(Act.Greet, "back");
+        if (clip == Act.Idle && was > AwayGreetMs && idle < 1500) Play(Act.Greet, BackLine());
     }
 
     /// <summary>
@@ -101,12 +148,11 @@ sealed partial class Azusa {
         bool typing = events && ambient.Typing, sound = music && ambient.Music;
         bool typingBegan = typing && !wasTyping, musicBegan = sound && !wasMusic;
         wasTyping = typing; wasMusic = sound;
-        if (down || dragging || gliding) return false;          // not while she is in the user's hand
         bool helping = link && agents.Busy;
         int act = 0; string line = null;
         if (events && session == 2) {                            // the computer was unlocked
-            mind.IdleAction(0, now); taskEnd = now; greetAfterWake = false;
-            act = Act.Greet; line = "back";
+            greetAfterWake = false;
+            act = Act.Greet; line = BackLine();
         }
         else if (events && power == Ambient.Charged) { act = Act.Celebrate; line = "charged"; }
         else if (events && power == Ambient.Plugged) { act = Act.Heart; line = "plugged"; }
@@ -118,15 +164,18 @@ sealed partial class Azusa {
         else if (events && thing == Happenings.Headphones) { act = Act.Curious; line = "headphones"; }
         else if (events && thing == Happenings.Speakers) { act = Act.Curious; line = "speakers"; }
         else if (ambient.BatteryLow && now >= nextBattery) { nextBattery = now + BatteryGapMs; act = Act.Error; line = "battery"; }
-        else if (typingBegan && !helping && clip != Act.Work) {   // ten seconds of typing: she works alongside, for as long as it lasts
-            act = Act.Work;
-            if (now >= nextTypingLine) { nextTypingLine = now + TypingLineGapMs; line = "typing"; }
+        else if (typingBegan && !helping) {                       // ten seconds of typing: she works alongside, for as long as it lasts
+            string words = now >= nextTypingLine ? "typing" : null;
+            if (words != null) nextTypingLine = now + TypingLineGapMs;
+            if (clip != Act.Work) { act = Act.Work; line = words; }
+            else if (words != null) { said = words; Say(Lines.Pick(words, random)); }      // she had just sat down to it by herself
         }
         else if (musicBegan && !helping && now >= nextDance && idle < 120000) { nextDance = now + DanceAgainMs; act = Act.Dance; line = "music"; }
         else if (breaks && ambient.WorkMinutes(now) >= BreakMinutes) { ambient.RestTaken(now); act = Act.Coffee; line = "break"; }
         else if (events && DateTime.Now.Hour < 5 && idle < 60000 && now >= nextLate) { nextLate = now + LateGapMs; act = Act.Bored; line = "late"; }
         if (act == 0) return false;
         tapDue = 0; taps = 0;
+        mind.IdleAction(0, now); taskEnd = now;     // woken or distracted by it: getting bored and sleepy starts over
         Play(act, line);
         return true;
     }
@@ -141,14 +190,15 @@ sealed partial class Azusa {
             occasion = null;
             return special;
         }
-        if (link && agents.Busy) return Act.Work;
-        if (clip == Act.Greet && milestone > 0) {
+        if (clip == Act.Greet && milestone > 0 && !Working) {
             Say(string.Format(Lines.Pick("milestone", random), milestone));
             milestone = 0;
             return Act.Heart;
         }
-        if (clip == Act.Wake && greetAfterWake) { greetAfterWake = false; line = "back"; return Act.Greet; }
-        if (!auto || clip != Act.Idle || menu.Visible || Native.IdleMs() > PresentMs) return Act.Idle;
+        if (clip == Act.Wake && greetAfterWake) { greetAfterWake = false; line = BackLine(); return Act.Greet; }
+        if (Working) return Act.Work;
+        if (!auto || clip != Act.Idle || menu.Visible || Idle() > PresentMs || now < nextSelf) return Act.Idle;
+        nextSelf = now + (long)(paceGap[pace] * (.7 + .6 * random.NextDouble()));
         int next = mind.Pick(now, mind.Repertoire);
         if (Act.IsWalk(next)) next = WalkWhere();
         return next;
@@ -212,6 +262,12 @@ sealed partial class Azusa {
         sizes.DropDownItems.Add(new ToolStripSeparator());
         sizes.DropDownItems.Add(new ToolStripMenuItem("أو حرّك عجلة الفأرة فوقها") { Enabled = false });
         menu.Items.Add(sizes);
+
+        var paces = new ToolStripMenuItem("النشاط");
+        string[] paceNames = { "نشيطة (حركة بعد كل وقفة)", "متوسطة (كل دقيقة تقريباً)", "هادئة (كل بضع دقائق)" };
+        for (int i = 0; i < paceNames.Length; i++) { int k = i; paces.DropDownItems.Add(paceNames[i], null, delegate { SetPace(k, clock.ElapsedMilliseconds); }); }
+        paces.DropDownOpening += delegate { for (int j = 0; j < paces.DropDownItems.Count; j++) ((ToolStripMenuItem)paces.DropDownItems[j]).Checked = j == pace; };
+        menu.Items.Add(paces);
 
         menu.Items.Add(new ToolStripSeparator());
         Option("تتصرّف من نفسها", () => auto, v => auto = v);

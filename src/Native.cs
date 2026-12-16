@@ -53,6 +53,43 @@ static class Native {
         return GetLastInputInfo(ref info) ? unchecked((uint)Environment.TickCount - info.dwTime) : 0;
     }
 
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+    static readonly string[] notGames = { "chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "vlc", "mpv", "mpc-hc", "mpc-hc64", "mpc-be64", "wmplayer",
+        "video.ui", "applicationframehost", "powerpnt", "explorer", "photos", "obs64", "zoom", "ms-teams", "teams", "acrobat", "acrord32", "code", "devenv", "windowsterminal",
+        "league of legends", "leagueclientux", "leagueclient", "riot client" };       // that game tells her itself when a match starts
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr window, System.Text.StringBuilder text, int max);
+
+    /// <summary>The program in front (lower case, without ".exe") and the title of its window; empty when unknown.</summary>
+    public static void Foreground(out string process, out string title) {
+        process = ""; title = "";
+        try {
+            IntPtr window = GetForegroundWindow();
+            uint id;
+            GetWindowThreadProcessId(window, out id);
+            if (id == 0) return;
+            var text = new System.Text.StringBuilder(512);
+            GetWindowTextW(window, text, text.Capacity);
+            title = text.ToString();
+            process = System.Diagnostics.Process.GetProcessById((int)id).ProcessName.ToLowerInvariant();
+        } catch (Exception) { }
+    }
+
+    /// <summary>
+    /// A guess: the program in front is a game when it is none of the usual full-screen programs
+    /// (browsers, players, slides, calls). Meant to be asked when the screen has just become busy.
+    /// </summary>
+    public static bool ForegroundLooksLikeGame() {
+        try {
+            uint id;
+            GetWindowThreadProcessId(GetForegroundWindow(), out id);
+            if (id == 0) return false;
+            string name = System.Diagnostics.Process.GetProcessById((int)id).ProcessName.ToLowerInvariant();
+            return Array.IndexOf(notGames, name) < 0;
+        } catch (Exception) { return false; }
+    }
+
     /// <summary>True while a full-screen app, a full-screen game or presentation mode owns the screen.</summary>
     public static bool ScreenIsBusy() {
         int state;

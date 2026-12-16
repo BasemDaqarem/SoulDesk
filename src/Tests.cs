@@ -34,6 +34,7 @@ static class Tests {
                     Say(error ?? "hook " + args[1] + ", installed: " + ClaudeHook.Installed());
                     break;
                 }
+                case "lol": Say(Rift.Probe()); break;       // AzusaTest.exe lol : what League of Legends serves right now
                 case "screen": {    // AzusaTest.exe screen : is the "a program keeps the screen on" reading alive?
                     Say("kept on now: " + Ambient.ScreenKeptOn());
                     SetThreadExecutionState(0x80000002u);       // this program asks for it itself
@@ -155,7 +156,7 @@ static class Tests {
         Check(Azusa.Level(40, 0) && Azusa.Level(-40, 0) && Azusa.Level(40, 12) && Azusa.Level(-60, -20), "a level pull, either way, is walking");
         Check(!Azusa.Level(0, 40) && !Azusa.Level(0, -40) && !Azusa.Level(30, 30) && !Azusa.Level(-30, 25) && !Azusa.Level(40, -22), "up, down and diagonal pulls lift her");
         foreach (string key in new[] { "morning", "noon", "evening", "night", "late", "back", "start", "done", "done5", "fail", "waiting", "stroke", "heart", "annoyed", "shaken", "carry",
-            "sleep", "wake", "bored", "break", "music", "battery", "plugged", "unplugged", "charged", "typing", "curious", "sit", "milestone",
+            "sleep", "wake", "bored", "break", "music", "battery", "plugged", "unplugged", "charged", "typing", "curious", "sit", "held", "game", "watch", "copy", "paste", "read", "shot", "caught", "died", "kill", "streak", "won", "lost", "milestone",
             "offline", "online", "drive", "download", "headphones", "speakers", "birthday", "newyear", "eid", "ramadan", "missed" }) {
             string line = Lines.Pick(key, new Random(1));
             Check(line != null, "a line for \"" + key + "\"");

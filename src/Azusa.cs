@@ -68,6 +68,7 @@ sealed partial class Azusa : Form {
         Play(Act.Greet, null);
         Say(Lines.Greeting(random));
         greetingUntil = clock.ElapsedMilliseconds + 5000;
+        if (events && Environment.GetEnvironmentVariable("AZUSA_TRIAL") == null) { happenings.WatchPasting(); rift = new Rift(happenings.Post); }      // only with "reacts to the computer" switched on
         StartTrial();
     }
 
@@ -435,7 +436,7 @@ sealed partial class Azusa : Form {
         settings.Save();
         if (tray != null) { tray.Visible = false; tray.Dispose(); }
         if (player != null) player.Dispose();
-        agents.Dispose(); happenings.Dispose(); bubble.Dispose(); scratch.Dispose();
+        agents.Dispose(); happenings.Dispose(); if (rift != null) rift.Dispose(); bubble.Dispose(); scratch.Dispose();
         if (surface != null) surface.Dispose();
         foreach (Clip c in clips) if (c != null) c.Dispose();
     }

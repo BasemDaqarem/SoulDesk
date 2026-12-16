@@ -19,7 +19,14 @@ sealed partial class Azusa {
     long nextPoll, nextMood, taskEnd, nextDance, nextBattery, nextLook, sleptAt;
     uint lastIdle;
     long nextTypingLine, nextLate = 10 * 60000, greetingUntil;
-    bool wasTyping, wasMusic, wasWatching;
+    bool wasTyping, wasMusic, wasWatching, wasBusy;
+    long cheerUntil, nextClipboard, nextShot, nextMirror;
+    const long ClipboardGapMs = 3 * 60000, ShotGapMs = 60000, MirrorGapMs = 10 * 60000;
+    /// <summary>She is in the middle of saying something that matters: small things do not cut it short.</summary>
+    bool Telling { get { return clip == Act.Celebrate || clip == Act.Error || clip == Act.Scold || clip == Act.Greet || clip == Act.Glad || clip == Act.Cheer || clip == Act.Laugh || clip == Act.Wake; } }
+    /// <summary>The hello for someone who was away: a wave or a happy little sway.</summary>
+    int Welcome() { return trialDir == null && random.Next(2) == 0 ? Act.Glad : Act.Greet; }
+    bool Hello { get { return clip == Act.Greet || clip == Act.Glad; } }
     /// <summary>A video is running: she sits down with popcorn for as long as it does.</summary>
     bool Watching { get { return music && ambient.Video; } }
     int milestone;                          // a round number of days together, celebrated after the greeting
@@ -69,7 +76,14 @@ sealed partial class Azusa {
         player.MinStep = saver && ambient.OnBattery ? 2 : 1;       // on battery the CPU is throttled: prepare half as many new frames
 
         // Stay out of the way of full-screen apps, games and presentations.
-        bool busyScreen = quiet && (trialDir == null ? Native.ScreenIsBusy() : trialScreen);
+        bool busyNow = trialDir == null ? Native.ScreenIsBusy() : trialScreen;
+        // A game has just taken the whole screen: she cheers the player on, and only then steps aside.
+        if (busyNow && !wasBusy && events && trialDir == null && !locked && Native.ForegroundLooksLikeGame()) {
+            cheerUntil = now + 160L * 1000 / Clip.Fps;
+            Play(Act.Cheer, "game");
+        }
+        wasBusy = busyNow;
+        bool busyScreen = quiet && busyNow && now >= cheerUntil && !(rift != null && rift.InGame);       // she stays for a match she reacts to
         if (busyScreen != hiddenByQuiet) {
             hiddenByQuiet = busyScreen;
             if (busyScreen) bubble.Dismiss();
@@ -139,7 +153,13 @@ sealed partial class Azusa {
             Play(bored, bored == Act.Sleep ? "sleep" : bored == Act.Bored ? "bored" : null);
             return;
         }
-        if (clip == Act.Idle && was > AwayGreetMs && idle < 1500) Play(Act.Greet, BackLine());
+        if (clip == Act.Idle && was > AwayGreetMs && idle < 1500) Play(Welcome(), BackLine());
+        // Back after a minute or a few: caught fixing her hair.
+        else if (was > 60000 && was <= AwayGreetMs && idle < 1500 && now >= nextMirror && !Telling && !Working && clip != Act.Mirror && trialDir == null) {
+            nextMirror = now + MirrorGapMs;
+            mind.IdleAction(0, now);
+            Play(Act.Mirror, "caught");
+        }
     }
 
     /// <summary>
@@ -155,7 +175,7 @@ sealed partial class Azusa {
         int act = 0; string line = null;
         if (events && session == 2) {                            // the computer was unlocked
             greetAfterWake = false;
-            act = Act.Greet; line = BackLine();
+            act = Welcome(); line = BackLine();
         }
         else if (events && power == Ambient.Charged) { act = Act.Celebrate; line = "charged"; }
         else if (events && power == Ambient.Plugged) { act = Act.Heart; line = "plugged"; }
@@ -166,6 +186,18 @@ sealed partial class Azusa {
         else if (events && thing == Happenings.Downloaded) { act = Act.Heart; line = "download"; }
         else if (events && thing == Happenings.Headphones) { act = Act.Curious; line = "headphones"; }
         else if (events && thing == Happenings.Speakers) { act = Act.Curious; line = "speakers"; }
+        else if (events && thing == Happenings.GameStart && now >= cheerUntil) { cheerUntil = now + 160L * 1000 / Clip.Fps; act = Act.Cheer; line = "game"; }
+        else if (events && thing == Happenings.Died) { act = Act.Laugh; line = "died"; }
+        else if (events && thing == Happenings.Killed) { act = Act.Celebrate; line = "kill"; }
+        else if (events && thing == Happenings.Streak) { act = Act.Cheer; line = "streak"; }
+        else if (events && thing == Happenings.Won) { act = Act.Dance; line = "won"; }
+        else if (events && thing == Happenings.Lost) { act = Act.Error; line = "lost"; }
+        else if (events && thing == Happenings.Shot && now >= nextShot && !Telling) { nextShot = now + ShotGapMs; act = Act.Mirror; line = "shot"; }
+        else if (events && (thing == Happenings.Copied || thing == Happenings.Pasted) && now >= nextClipboard && !Telling) {
+            nextClipboard = now + ClipboardGapMs;       // a programmer copies and pastes all day: she answers one in a while
+            act = thing == Happenings.Copied ? Act.Copy : Act.Paste; line = thing == Happenings.Copied ? "copy" : "paste";
+        }
+        else if (events && thing == Happenings.Pdf && !Telling) { act = Act.Read; line = "read"; }
         else if (ambient.BatteryLow && now >= nextBattery) { nextBattery = now + BatteryGapMs; act = Act.Error; line = "battery"; }
         else if (typingBegan && !helping) {                       // ten seconds of typing: she works alongside, for as long as it lasts
             string words = now >= nextTypingLine ? "typing" : null;
@@ -188,13 +220,13 @@ sealed partial class Azusa {
     int Next(long now, out string line) {
         line = null;
         if (down) return Act.Idle;              // held or led by the hand: she just stands
-        if (clip == Act.Greet && occasion != null) {        // a special day: said once, right after the hello
+        if (Hello && occasion != null) {        // a special day: said once, right after the hello
             line = occasion;
             int special = occasion == "ramadan" ? Act.Heart : Act.Celebrate;
             occasion = null;
             return special;
         }
-        if (clip == Act.Greet && milestone > 0 && !Working) {
+        if (Hello && milestone > 0 && !Working) {
             Say(string.Format(Lines.Pick("milestone", random), milestone));
             milestone = 0;
             return Act.Heart;

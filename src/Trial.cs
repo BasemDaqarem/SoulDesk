@@ -168,7 +168,7 @@ sealed partial class Azusa {
         foreach (int w in Wait("nine taps: she protests", () => In(Act.Scold, Act.Error) && said == "annoyed", 1500)) yield return w;
         yield return 500; Play(Act.Idle, null);
         Grab(Zone.Body); yield return 850; Release();
-        Expect("a long still press: she sits down", clip == Act.Sit && said == "sit");
+        Expect("a long still press: she is shy", clip == Act.Shy && said == "held");
         yield return 500; Play(Act.Idle, null); yield return 300;
         for (int i = 0; i < 90 && clip != Act.Heart; i++) {
             int phase = i % 20, x = Width * 3 / 10 + (phase < 10 ? phase : 20 - phase) * Width / 25;
@@ -303,9 +303,12 @@ sealed partial class Azusa {
 
         // ------------------------------------------------------------ device events
         Section("events on the computer");
-        int[] things = { Happenings.Offline, Happenings.Online, Happenings.Drive, Happenings.Downloaded, Happenings.Headphones, Happenings.Speakers };
-        int[] answers = { Act.Error, Act.Celebrate, Act.Curious, Act.Heart, Act.Curious, Act.Curious };
-        string[] words = { "offline", "online", "drive", "download", "headphones", "speakers" };
+        int[] things = { Happenings.Offline, Happenings.Online, Happenings.Drive, Happenings.Downloaded, Happenings.Headphones, Happenings.Speakers,
+            Happenings.Copied, Happenings.Pdf, Happenings.Shot, Happenings.GameStart, Happenings.Died, Happenings.Killed, Happenings.Won, Happenings.Lost };
+        int[] answers = { Act.Error, Act.Celebrate, Act.Curious, Act.Heart, Act.Curious, Act.Curious,
+            Act.Copy, Act.Read, Act.Mirror, Act.Cheer, Act.Laugh, Act.Celebrate, Act.Dance, Act.Error };
+        string[] words = { "offline", "online", "drive", "download", "headphones", "speakers",
+            "copy", "read", "shot", "game", "died", "kill", "won", "lost" };
         for (int i = 0; i < things.Length; i++) {
             int k = i;
             said = null; trialThing = things[k];

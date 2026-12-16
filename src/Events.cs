@@ -14,7 +14,8 @@ using System.Threading;
 /// Nothing is read beyond the fact that it happened, and nothing leaves the machine.
 /// </summary>
 sealed class Happenings : IDisposable {
-    public const int Drive = 1, Offline = 2, Online = 3, Downloaded = 4, Headphones = 5, Speakers = 6, Asked = 7;
+    public const int Drive = 1, Offline = 2, Online = 3, Downloaded = 4, Headphones = 5, Speakers = 6, Asked = 7,
+        Copied = 8, Pasted = 9, Shot = 10, Pdf = 11, GameStart = 12, Died = 13, Killed = 14, Streak = 15, Won = 16, Lost = 17;
     const int LookMs = 2000;
     static readonly string[] partial = { ".crdownload", ".part", ".partial", ".download", ".opdownload", ".tmp" };
 
@@ -61,12 +62,66 @@ sealed class Happenings : IDisposable {
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
     }
 
-    void Post(int what) { lock (queue) if (queue.Count < 8) queue.Enqueue(what); }
+    public void Post(int what) { lock (queue) if (queue.Count < 8) queue.Enqueue(what); }
+
+    // ------------------------------------------------------------------ copying, pasting, reading
+    // Copying is seen from the clipboard's change counter; what was copied is never looked at, only
+    // whether it is a picture (a screenshot) or not. Pasting can only be seen at the keyboard: a hook
+    // looks at each key press for exactly two combinations, Ctrl+V and Shift+Insert, and keeps nothing.
+
+    [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
+    [DllImport("user32.dll")] static extern bool IsClipboardFormatAvailable(uint format);
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+    delegate IntPtr KeyProc(int code, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] static extern IntPtr SetWindowsHookExW(int kind, KeyProc proc, IntPtr module, uint thread);
+    [DllImport("user32.dll")] static extern bool UnhookWindowsHookEx(IntPtr hook);
+    [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr w, IntPtr l);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandleW(string name);
+
+    uint clipboard = GetClipboardSequenceNumber();
+    IntPtr keyHook; KeyProc keyProc;       // the delegate is kept so that it is not collected while Windows calls it
+    long pdfSince = -1, pdfReady;
+    static readonly string[] readers = { "acrobat", "acrord32", "sumatrapdf", "foxitpdfreader", "foxitreader", "pdfxedit", "pdfxcview", "okular", "evince" };
+
+    /// <summary>Starts noticing Ctrl+V and Shift+Insert. Call on the thread that runs the window.</summary>
+    public void WatchPasting() {
+        if (keyHook != IntPtr.Zero) return;
+        keyProc = OnKey;
+        keyHook = SetWindowsHookExW(13 /* WH_KEYBOARD_LL */, keyProc, GetModuleHandleW(null), 0);
+    }
+
+    IntPtr OnKey(int code, IntPtr w, IntPtr l) {
+        if (code >= 0 && (int)w == 0x100 /* WM_KEYDOWN */) {
+            int key = Marshal.ReadInt32(l);
+            if ((key == 0x56 && GetAsyncKeyState(0x11) < 0) || (key == 0x2D && GetAsyncKeyState(0x10) < 0)) Post(Pasted);
+        }
+        return CallNextHookEx(keyHook, code, w, l);
+    }
+
+    void Clipboard() {
+        uint now = GetClipboardSequenceNumber();
+        if (now == clipboard) return;
+        clipboard = now;
+        bool picture = IsClipboardFormatAvailable(2 /* CF_BITMAP */) || IsClipboardFormatAvailable(8 /* CF_DIB */);
+        bool text = IsClipboardFormatAvailable(13 /* CF_UNICODETEXT */) || IsClipboardFormatAvailable(15 /* CF_HDROP */);
+        Post(picture && !text ? Shot : Copied);
+    }
+
+    /// <summary>A PDF has been in front for twenty seconds: once, and then not again for ten minutes.</summary>
+    void Reading(long now) {
+        string process, title;
+        Native.Foreground(out process, out title);
+        bool pdf = Array.IndexOf(readers, process) >= 0 || title.IndexOf(".pdf", StringComparison.OrdinalIgnoreCase) >= 0;
+        if (!pdf) { pdfSince = -1; return; }
+        if (pdfSince < 0) pdfSince = now;
+        if (now - pdfSince >= 20000 && now >= pdfReady) { pdfReady = now + 600000; Post(Pdf); }
+    }
 
     /// <summary>The next thing that happened, or 0. Called about twice a second.</summary>
     public int Take(long now) {
         ReadSignals();
-        if (now >= nextLook) { nextLook = now + LookMs; Look(); }
+        Clipboard();
+        if (now >= nextLook) { nextLook = now + LookMs; Look(); Reading(now); }
         lock (queue) return queue.Count > 0 ? queue.Dequeue() : 0;
     }
 
@@ -124,9 +179,150 @@ sealed class Happenings : IDisposable {
         } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
-    public void Dispose() { if (downloads != null) downloads.Dispose(); }
+    public void Dispose() {
+        if (downloads != null) downloads.Dispose();
+        if (keyHook != IntPtr.Zero) { UnhookWindowsHookEx(keyHook); keyHook = IntPtr.Zero; }
+    }
 }
 
+/// <summary>
+/// League of Legends. While a match runs, the game itself serves a list of what has happened in it on
+/// this computer (Riot's "Live Client Data", https://127.0.0.1:2999). This reads that list once a
+/// second and passes on what concerns the player: the start, a death, a kill, a streak, the result.
+/// Nothing is read from the game's memory and nothing leaves the machine.
+/// </summary>
+sealed class Rift : IDisposable {
+    const string Address = "https://127.0.0.1:2999/liveclientdata/";
+    readonly Action<int> post;
+    readonly Thread thread;
+    readonly System.Web.Script.Serialization.JavaScriptSerializer json = new System.Web.Script.Serialization.JavaScriptSerializer();
+    volatile bool stop;
+    string me, myName, myOldName, myTeam;
+    int seen = -1, silent;
+
+    /// <summary>A match is running and its event list answers.</summary>
+    public volatile bool InGame;
+
+    public Rift(Action<int> post) {
+        this.post = post;
+        thread = new Thread(Run) { IsBackground = true, Name = "rift" };
+        thread.Start();
+    }
+
+    public void Dispose() { stop = true; }
+
+    public static bool GameRunning() {
+        var found = System.Diagnostics.Process.GetProcessesByName("League of Legends");
+        foreach (var p in found) p.Dispose();
+        return found.Length > 0;
+    }
+
+    void Run() {
+        while (!stop) {
+            bool running = false;
+            try { running = GameRunning(); } catch (Exception) { }
+            if (!running) { Forget(); Thread.Sleep(8000); continue; }
+            try { Step(); silent = 0; }
+            catch (Exception) { if (++silent > 6) Forget(); }      // loading screen, or the match is over: the list is not served
+            Thread.Sleep(1000);
+        }
+    }
+
+    void Forget() { InGame = false; me = myName = myOldName = myTeam = null; seen = -1; silent = 0; }
+
+    static string Get(string what) {
+        System.Net.ServicePointManager.SecurityProtocol |= (System.Net.SecurityProtocolType)3072;     // TLS 1.2
+        var request = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(Address + what);
+        request.Timeout = 1500; request.ReadWriteTimeout = 1500; request.Proxy = null;
+        // The game signs this local server itself; it is accepted for this one address on this computer only.
+        request.ServerCertificateValidationCallback = delegate { return true; };
+        using (var response = request.GetResponse())
+        using (var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8)) return reader.ReadToEnd();
+    }
+
+    static string Text(Dictionary<string, object> map, string key) {
+        object value;
+        return map.TryGetValue(key, out value) && value != null ? value.ToString() : "";
+    }
+
+    /// <summary>Who the player is: the name the game gives, and the forms of it that events may use.</summary>
+    void Learn() {
+        me = json.Deserialize<string>(Get("activeplayername")) ?? "";
+        int hash = me.IndexOf('#');
+        myName = hash > 0 ? me.Substring(0, hash) : me;
+        var players = json.DeserializeObject(Get("playerlist")) as object[];
+        if (players == null) return;
+        foreach (object entry in players) {
+            var player = entry as Dictionary<string, object>;
+            if (player == null) continue;
+            string id = Text(player, "riotId"), name = Text(player, "riotIdGameName"), old = Text(player, "summonerName");
+            bool mine = Same(id, me) || Same(name + "#" + Text(player, "riotIdTagLine"), me) || Same(old, me) || (id.Length == 0 && Same(name, myName));
+            if (!mine) continue;
+            if (name.Length > 0) myName = name;
+            myOldName = old; myTeam = Text(player, "team");
+            return;
+        }
+    }
+
+    static bool Same(string a, string b) { return a.Length > 0 && string.Equals(a, b, StringComparison.OrdinalIgnoreCase); }
+    bool Me(string name) { return me != null && me != "Spectator" && (Same(name, me) || Same(name, myName ?? "") || Same(name, myOldName ?? "")); }
+
+    void Step() {
+        var data = json.DeserializeObject(Get("eventdata")) as Dictionary<string, object>;
+        object list;
+        if (data == null || !data.TryGetValue("Events", out list)) throw new InvalidDataException();
+        var events = list as object[] ?? new object[0];
+        if (me == null) Learn();
+        bool joining = !InGame;
+        InGame = true;
+        if (joining) {      // first sight of this match: what already happened is not acted out again
+            double latest = 0;
+            foreach (object entry in events) {
+                var e = entry as Dictionary<string, object>;
+                if (e == null) continue;
+                seen = Math.Max(seen, Convert.ToInt32(e["EventID"], System.Globalization.CultureInfo.InvariantCulture));
+                latest = Math.Max(latest, Convert.ToDouble(e["EventTime"], System.Globalization.CultureInfo.InvariantCulture));
+            }
+            if (events.Length > 0 && latest < 90) post(Happenings.GameStart);       // ... unless it has only just begun
+            return;
+        }
+        foreach (object entry in events) {
+            var e = entry as Dictionary<string, object>;
+            if (e == null) continue;
+            int id = Convert.ToInt32(e["EventID"], System.Globalization.CultureInfo.InvariantCulture);
+            if (id <= seen) continue;
+            seen = id;
+            int what = Meaning(e);
+            if (what != 0) post(what);
+        }
+    }
+
+    int Meaning(Dictionary<string, object> e) {
+        switch (Text(e, "EventName")) {
+            case "GameStart": return Happenings.GameStart;
+            case "ChampionKill":
+                if (Me(Text(e, "VictimName"))) return Happenings.Died;
+                return Me(Text(e, "KillerName")) ? Happenings.Killed : 0;
+            case "Multikill": return Me(Text(e, "KillerName")) ? Happenings.Streak : 0;
+            case "Ace": return myTeam != null && Same(Text(e, "AcingTeam"), myTeam) ? Happenings.Streak : 0;
+            case "GameEnd":
+                string result = Text(e, "Result");
+                return Same(result, "Win") ? Happenings.Won : Same(result, "Lose") ? Happenings.Lost : 0;
+        }
+        return 0;
+    }
+
+    /// <summary>For "AzusaTest.exe lol": what can be read right now.</summary>
+    public static string Probe() {
+        if (!GameRunning()) return "League of Legends is not in a match (no game process).";
+        var text = new StringBuilder("game process found.");
+        foreach (string what in new[] { "activeplayername", "eventdata" }) {
+            try { string body = Get(what); text.Append("\n" + what + ": " + (body.Length > 600 ? body.Substring(0, 600) + " ..." : body)); }
+            catch (Exception error) { text.Append("\n" + what + ": " + error.Message); }
+        }
+        return text.ToString();
+    }
+}
 /// <summary>Days worth a special greeting.</summary>
 static class Occasions {
     /// <summary>The key of today's occasion ("birthday", "newyear", "eid", "ramadan") or null. "birthday" is "MM-dd".</summary>
@@ -290,6 +486,7 @@ static class ClaudeHook {
 /// <summary>Menu actions that belong to the events above.</summary>
 sealed partial class Azusa {
     readonly Happenings happenings = new Happenings(null, Path.Combine(dir, "signals.txt"));
+    Rift rift;      // League of Legends, when a match runs
     bool hook;                  // Claude Code tells her directly when it waits for permission
     string occasion;            // today's special greeting, said once after the hello
 

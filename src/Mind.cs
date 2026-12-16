@@ -5,9 +5,10 @@ using System.Globalization;
 static class Act {
     public const int Idle = 1, Work = 2, Think = 3, Celebrate = 4, Error = 5, Scold = 6, Heart = 7, Drag = 8,
         Bored = 9, Sleep = 10, Wake = 11, WalkRight = 12, Coffee = 13, Butterfly = 14, Sit = 15, Curious = 16,
-        Greet = 17, Dance = 18, WalkLeft = 19, Shy = 20, Joke = 21, Pat = 22, Watch = 23;
-    public const int Count = 23;
-    public static readonly string[] Names = ("|وقوف|عمل|تفكير|احتفال|خطأ|عتاب|قلب|سحب|ملل|نوم|استيقاظ|مشي يمين|قهوة|فراشة|جلوس|فضول|ترحيب|رقصة|مشي يسار|خجل|مزح|تربيت|مشاهدة").Split('|');
+        Greet = 17, Dance = 18, WalkLeft = 19, Shy = 20, Joke = 21, Pat = 22, Watch = 23, Cheer = 24,
+        Copy = 25, Paste = 26, Read = 27, Mirror = 28, Laugh = 29, Glad = 30;
+    public const int Count = 30;
+    public static readonly string[] Names = ("|وقوف|عمل|تفكير|احتفال|خطأ|عتاب|قلب|سحب|ملل|نوم|استيقاظ|مشي يمين|قهوة|فراشة|جلوس|فضول|ترحيب|رقصة|مشي يسار|خجل|مزح|تربيت|مشاهدة|تشجيع|نسخ|لصق|قراءة|مرآة|ضحك|فرحة").Split('|');
 
     public static bool IsWalk(int clip) { return clip == WalkRight || clip == WalkLeft; }
 
@@ -19,8 +20,8 @@ static class Act {
         else if (clip == Celebrate || clip == Heart) first = 22;
         else if (clip == Error) first = 20;
         else if (clip == Scold) first = 28;
-        else if (clip == Shy) first = 36;
         else if (clip == Pat) first = 8;
+        else if (clip == Cheer) end = Math.Min(160, count);      // after this the camera of the clip jumps closer and her feet leave the picture
         first = Math.Min(first, count - 1);
     }
 
@@ -35,7 +36,7 @@ static class Act {
     public static bool Swing(int clip, int count, out int from, out int to) {
         from = 0; to = 0;
         switch (clip) {
-            case Work: from = 55; to = 170; break;
+            case Work: from = 55; to = 465; break;
             case Sleep: from = 93; to = 145; break;
             case Drag: from = 40; to = 152; break;
             default: return false;
@@ -47,7 +48,7 @@ static class Act {
     /// <summary>The part that repeats while the clip is held (working, sleeping, being carried, dancing, watching).</summary>
     public static bool Loop(int clip, int count, out int from, out int to) {
         from = 0; to = count;
-        if (clip == Work) { from = 38; to = Math.Min(225, count); return true; }
+        if (clip == Work) { from = 38; to = Math.Min(465, count); return true; }
         if (clip == Sleep) { from = 73; to = Math.Min(151, count); return true; }
         if (clip == Dance) { from = 40; to = Math.Min(152, count); return true; }      // the dancing itself, without the standing at both ends
         return clip == Drag || clip == Watch;
@@ -73,10 +74,10 @@ sealed class Mind {
     static readonly double[] calm = { 1, 1.15, .8, 1, 1.05, 1.35, .65 };  // how slowly she gets bored
     // What she does on her own between two standing loops.
     static readonly int[][] repertoire = {
-        new[] { Act.Think, Act.Bored, Act.Coffee, Act.Butterfly, Act.Sit, Act.Curious, Act.Shy, Act.Joke, Act.WalkRight, Act.WalkLeft },
-        new[] { Act.Shy, Act.Curious, Act.Sit, Act.Butterfly },
-        new[] { Act.Joke, Act.Butterfly, Act.Dance, Act.WalkRight, Act.WalkLeft, Act.Greet },
-        new[] { Act.Heart, Act.Greet, Act.Shy, Act.Butterfly },
+        new[] { Act.Think, Act.Bored, Act.Coffee, Act.Butterfly, Act.Sit, Act.Curious, Act.Shy, Act.Joke, Act.WalkRight, Act.WalkLeft, Act.Mirror },
+        new[] { Act.Shy, Act.Curious, Act.Sit, Act.Butterfly, Act.Mirror },
+        new[] { Act.Joke, Act.Butterfly, Act.Dance, Act.WalkRight, Act.WalkLeft, Act.Greet, Act.Mirror },
+        new[] { Act.Heart, Act.Greet, Act.Shy, Act.Butterfly, Act.Mirror },
         new[] { Act.Scold, Act.Bored, Act.Joke, Act.Think },
         new[] { Act.Think, Act.Work, Act.Coffee },
         new[] { Act.Bored, Act.Sit, Act.Coffee } };
@@ -128,6 +129,10 @@ sealed class Mind {
             case Act.Heart: Change(0, 8, -6, 0, .6); break;
             case Act.Pat: Change(1, 5, -5, 0, .4); break;
             case Act.Watch: Change(2, 3, -3, 0); break;
+            case Act.Cheer: Change(-2, 6, -4, -2); break;
+            case Act.Laugh: Change(-1, 6, -6, 0); break;
+            case Act.Glad: Change(0, 5, -3, -2); break;
+            case Act.Mirror: Change(0, 2, -1, 0); break;
             case Act.Butterfly: case Act.Joke: Change(-2, 4, 0, -2); break;
             case Act.Drag: Change(0, 0, 3, 0); break;
             case Act.Sit: case Act.Coffee: Change(4, 1, -2, -3); break;
@@ -246,6 +251,18 @@ static class Lines {
         { "wake", new[] { "Yawn... I'm up.", "Was I asleep?" } },
         { "bored", new[] { "I'm bored...", "Nothing to do?" } },
         { "break", new[] { "An hour of work straight. Break time!", "Some water and a stretch would help." } },
+        { "game", new[] { "Go go go! You've got this!", "Good luck! I'm cheering for you!", "Win this one for me!" } },
+        { "held", new[] { "H-hey...", "You're making me blush...", "Eep!" } },
+        { "copy", new[] { "Noted!", "Copied. I wrote it down!" } },
+        { "paste", new[] { "And... pasted!", "Sticking it right here!" } },
+        { "read", new[] { "Ooh, let me read too.", "Study time!" } },
+        { "shot", new[] { "Wait, is my hair okay?!", "A screenshot? Let me fix my hair!" } },
+        { "caught", new[] { "Oh! You're back already?!", "I-I was just fixing my hair..." } },
+        { "died", new[] { "Hahaha! Sorry, sorry...", "Pfft... you'll get them next time!" } },
+        { "kill", new[] { "Nice one!", "Got them!" } },
+        { "streak", new[] { "You're on fire!", "Unstoppable!" } },
+        { "won", new[] { "Victory! \u266A", "We won!" } },
+        { "lost", new[] { "Aww... the next game is ours.", "GG... we'll get them next time." } },
         { "watch", new[] { "Movie time! \u2661", "Popcorn's ready!", "What are we watching?" } },
         { "music", new[] { "I love this song! \u266A", "Let's dance! \u266A" } },
         { "battery", new[] { "Battery is almost empty!" } },

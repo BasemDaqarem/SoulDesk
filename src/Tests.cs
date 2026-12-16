@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
@@ -17,13 +17,84 @@ static class Tests {
     static readonly StringBuilder report = new StringBuilder();
 
     static void Say(string text) { Console.WriteLine(text); report.AppendLine(text); }
+    /// <summary>The part of the clipboard watcher that decides, with a clock, a clipboard and keys made up here.</summary>
+    static void Copying() {
+        const int C = 0x43, X = 0x58, V = 0x56, Ins = 0x2D, Del = 0x2E;
+        Check(ClipWatch.Combo(C, ClipWatch.Ctrl) == ClipWatch.Copy && ClipWatch.Combo(C, ClipWatch.Ctrl | ClipWatch.Shift) == ClipWatch.Copy && ClipWatch.Combo(Ins, ClipWatch.Ctrl) == ClipWatch.Copy, "copy keys");
+        Check(ClipWatch.Combo(X, ClipWatch.Ctrl) == ClipWatch.Cut && ClipWatch.Combo(Del, ClipWatch.Shift) == ClipWatch.Cut, "cut keys");
+        Check(ClipWatch.Combo(V, ClipWatch.Ctrl) == ClipWatch.Paste && ClipWatch.Combo(Ins, ClipWatch.Shift) == ClipWatch.Paste, "paste keys");
+        Check(ClipWatch.Combo(V, 0) == 0 && ClipWatch.Combo(C, ClipWatch.Shift) == 0 && ClipWatch.Combo(V, ClipWatch.Ctrl | ClipWatch.Alt) == 0
+            && ClipWatch.Combo(V, ClipWatch.Win) == 0 && ClipWatch.Combo(Del, 0) == 0 && ClipWatch.Combo(Del, ClipWatch.Ctrl) == 0 && ClipWatch.Combo(0x41, ClipWatch.Ctrl) == 0, "everything else means nothing");
+
+        uint seq = 5, idle = 0; int kind = ClipWatch.Text; long now = 100000;
+        var watch = new ClipWatch(() => now, false, false);
+        watch.Pretend(() => seq, () => kind, () => idle);
+        Action<int, int> press = (key, with) => { watch.KeyEvent(true, key, with, now); watch.KeyEvent(false, key, with, now); };
+        ClipWatch.News n;
+
+        press(C, ClipWatch.Ctrl); now += 80; seq++; watch.Look(now); now += 300;
+        n = watch.Take(now);
+        Check(n.CopyAt == 100000 && !n.Cut && n.PasteAt < 0 && n.ShotAt < 0, "a copy is dated by its key press");
+        Check(watch.Take(now).CopyAt < 0, "and reported once");
+
+        // Ctrl+C and Ctrl+V in one breath, the clipboard changing only after the paste keys: still copy before paste.
+        now += 5000; long copyKey = now;
+        press(C, ClipWatch.Ctrl); now += 100; press(V, ClipWatch.Ctrl); now += 50; seq++; watch.Look(now);
+        n = watch.Take(now);
+        Check(n.CopyAt == copyKey && n.PasteAt == copyKey + 100, "a quick copy and paste keep their order");
+
+        now += 5000; press(X, ClipWatch.Ctrl); now += 60; seq++; watch.Look(now);
+        n = watch.Take(now);
+        Check(n.CopyAt >= 0 && n.Cut, "a cut is told from a copy");
+
+        now += 5000; press(C, ClipWatch.Ctrl); kind = ClipWatch.Empty; seq++; watch.Look(now);
+        Check(watch.Take(now).CopyAt < 0, "an emptied clipboard is not a copy");
+        kind = ClipWatch.Text;
+
+        now += 5000; press(V, ClipWatch.Ctrl); watch.Take(now); now += 200; seq++; watch.Look(now);
+        Check(watch.Take(now).CopyAt < 0, "a change made by the paste itself is not a copy");
+
+        now += 5000; idle = 60000; seq++; watch.Look(now);
+        Check(watch.Take(now).CopyAt < 0, "a change with nobody at the computer is not a copy");
+        idle = 0; now += 5000; seq++; watch.Look(now);
+        Check(watch.Take(now).CopyAt == now, "a copy from a menu, without keys, is one");
+
+        now += 5000; kind = ClipWatch.Picture; seq++; watch.Look(now);
+        n = watch.Take(now);
+        Check(n.ShotAt == now && n.CopyAt < 0, "a picture with no keys is a screenshot");
+        now += 5000; press(C, ClipWatch.Ctrl); seq++; watch.Look(now);
+        n = watch.Take(now);
+        Check(n.CopyAt == now && n.ShotAt < 0, "a picture copied with the keys is a copy");
+        kind = ClipWatch.Text;
+
+        now += 5000; int before = watch.Pastes;
+        for (int i = 0; i < 30; i++) watch.KeyEvent(true, V, ClipWatch.Ctrl, now + i * 33);
+        watch.KeyEvent(false, V, ClipWatch.Ctrl, now + 1000);
+        Check(watch.Pastes == before + 1, "a held key that repeats is one paste");
+
+        now += 5000; press(C, ClipWatch.Ctrl); seq++; watch.Look(now); now += 4000;
+        Check(watch.Take(now).CopyAt < 0, "old news is forgotten, not acted out late");
+
+        now += 5000; press(C, ClipWatch.Ctrl); now += 2000; idle = 60000; seq++; watch.Look(now);
+        Check(watch.Take(now).CopyAt < 0, "copy keys with no change (a terminal's Ctrl+C) do not claim a later change");
+
+        // Nothing in the program may be able to read what is copied or which keys are typed.
+        foreach (string file in Directory.GetFiles(Path.Combine(dir, "src"), "*.cs")) {
+            if (Path.GetFileName(file) == "Tests.cs") continue;
+            string text = File.ReadAllText(file);
+            foreach (string banned in new[] { "OpenClipboard", "GetClipboardData", "Clipboard.Get", "Clipboard.Contains", "GetKeyboardState", "ToUnicode", "MapVirtualKey", "GetKeyNameText" })
+                Check(text.IndexOf(banned, StringComparison.Ordinal) < 0, Path.GetFileName(file) + " must not use " + banned);
+        }
+        Say("copy, cut and paste ok");
+    }
+
     static void Check(bool pass, string what) { if (!pass) throw new Exception("FAILED: " + what); }
     static Clip Open(int k) { return new Clip(Path.Combine(dir, "assets", k.ToString("00") + ".az"), Path.Combine(dir, "layout.txt")); }
 
     public static bool Run(string[] args) {
         try {
             switch (args[0]) {
-                case "test": Clips(); Blending(); Moods(); Pulls(); Helpers(); Things(); SettingsFile(); Decoder(); Say("ALL OK"); break;
+                case "test": Clips(); Blending(); Moods(); Pulls(); Helpers(); Things(); Copying(); SettingsFile(); Decoder(); Say("ALL OK"); break;
                 case "hook": {      // AzusaTest.exe hook on|off|check : the Claude Code hook that points at Azusa.exe
                     if (args[1] == "check") {
                         string text = File.ReadAllText(ClaudeHook.SettingsPath), same = ClaudeHook.Apply(text, ClaudeHook.Installed(), Path.Combine(dir, "Azusa.exe"));
@@ -32,6 +103,18 @@ static class Tests {
                     }
                     string error = ClaudeHook.Set(args[1] == "on", Path.Combine(dir, "Azusa.exe"));
                     Say(error ?? "hook " + args[1] + ", installed: " + ClaudeHook.Installed());
+                    break;
+                }
+                case "clipwatch": {     // AzusaTest.exe clipwatch [seconds] : what the watcher makes of your copying, cutting and pasting, live
+                    int seconds = args.Length > 1 ? int.Parse(args[1]) : 60;
+                    var time = System.Diagnostics.Stopwatch.StartNew();
+                    using (var watch = new ClipWatch(() => time.ElapsedMilliseconds, true)) {
+                        watch.Trace = what => Console.WriteLine("+" + (time.ElapsedMilliseconds / 1000.0).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "  " + what);
+                        Say("keyboard hook installed: " + watch.Installed + ", clipboard listener: " + watch.ListenerOk);
+                        Say("Copy, cut and paste anywhere for " + seconds + " seconds. Only the kind of each event is shown; nothing copied or typed is read.");
+                        while (time.ElapsedMilliseconds < seconds * 1000L) { watch.Take(time.ElapsedMilliseconds); System.Threading.Thread.Sleep(200); }
+                        Say("copies " + watch.Copies + ", cuts " + watch.Cuts + ", pastes " + watch.Pastes);
+                    }
                     break;
                 }
                 case "lol": Say(Rift.Probe()); break;       // AzusaTest.exe lol : what League of Legends serves right now
@@ -156,7 +239,7 @@ static class Tests {
         Check(Azusa.Level(40, 0) && Azusa.Level(-40, 0) && Azusa.Level(40, 12) && Azusa.Level(-60, -20), "a level pull, either way, is walking");
         Check(!Azusa.Level(0, 40) && !Azusa.Level(0, -40) && !Azusa.Level(30, 30) && !Azusa.Level(-30, 25) && !Azusa.Level(40, -22), "up, down and diagonal pulls lift her");
         foreach (string key in new[] { "morning", "noon", "evening", "night", "late", "back", "start", "done", "done5", "fail", "waiting", "stroke", "heart", "annoyed", "shaken", "carry",
-            "sleep", "wake", "bored", "break", "music", "battery", "plugged", "unplugged", "charged", "typing", "curious", "sit", "held", "game", "watch", "copy", "paste", "read", "shot", "caught", "died", "kill", "streak", "won", "lost", "milestone",
+            "sleep", "wake", "bored", "break", "music", "battery", "plugged", "unplugged", "charged", "typing", "curious", "sit", "held", "game", "watch", "copy", "cut", "paste", "moved", "copy_line", "cut_line", "paste_pair", "paste_line", "burst", "read", "shot", "caught", "died", "kill", "streak", "won", "lost", "milestone",
             "offline", "online", "drive", "download", "headphones", "speakers", "birthday", "newyear", "eid", "ramadan", "missed" }) {
             string line = Lines.Pick(key, new Random(1));
             Check(line != null, "a line for \"" + key + "\"");

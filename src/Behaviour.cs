@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -20,8 +20,8 @@ sealed partial class Azusa {
     uint lastIdle;
     long nextTypingLine, nextLate = 10 * 60000, greetingUntil;
     bool wasTyping, wasMusic, wasWatching, wasBusy;
-    long cheerUntil, nextClipboard, nextShot, nextMirror;
-    const long ClipboardGapMs = 3 * 60000, ShotGapMs = 60000, MirrorGapMs = 10 * 60000;
+    long cheerUntil, nextShot, nextMirror;
+    const long ShotGapMs = 60000, MirrorGapMs = 10 * 60000;
     /// <summary>She is in the middle of saying something that matters: small things do not cut it short.</summary>
     bool Telling { get { return clip == Act.Celebrate || clip == Act.Error || clip == Act.Scold || clip == Act.Greet || clip == Act.Glad || clip == Act.Cheer || clip == Act.Laugh || clip == Act.Wake; } }
     /// <summary>The hello for someone who was away: a wave or a happy little sway.</summary>
@@ -94,6 +94,7 @@ sealed partial class Azusa {
         int power = ambient.TakePowerEvent();
         int session = System.Threading.Interlocked.Exchange(ref sessionEvent, 0);
         int thing = happenings.Take(now);
+        ClipWatch.News news = clipWatch != null ? clipWatch.Take(now) : ClipWatch.News.None;     // never kept for later: an old copy is no news
         if (trialDir != null) {                 // the trial supplies the events itself; only the hook's signal is real
             if (thing != Happenings.Asked) thing = 0;
             if (trialThing != 0) { thing = trialThing; trialThing = 0; }
@@ -101,7 +102,7 @@ sealed partial class Azusa {
         }
         if (thing == Happenings.Asked) { thing = 0; if (evt == 0) evt = Agents.Waiting; }      // Claude Code said so itself, through its hook
         if (session == 1) { locked = true; bubble.Dismiss(); }
-        else if (session == 2) locked = false;
+        else if (session == 2) { locked = false; if (clipWatch != null) clipWatch.Refresh(); }
 
         // Whatever happens while she is in the user's hand, or while the computer is locked, waits until
         // she is free again: a finished task is still celebrated, a plugged charger still noticed.
@@ -129,7 +130,7 @@ sealed partial class Azusa {
         }
         uint was = lastIdle;
         lastIdle = idle;
-        if (React(now, idle, power, session, thing)) return;
+        if (React(now, idle, power, session, thing, news)) return;
         // Back at the computer after a task finished unseen: she tells the good news.
         if (missed > 0 && !asleep && was > 60000 && idle < 1500 && !(link && agents.Busy)) {
             missed = 0; mind.IdleAction(0, now); taskEnd = now;
@@ -166,14 +167,17 @@ sealed partial class Azusa {
     /// Reactions to what happens on the computer. Each one starts the moment its event happens and
     /// replaces whatever she was doing, so what she shows always matches the latest event.
     /// </summary>
-    bool React(long now, uint idle, int power, int session, int thing) {
+    bool React(long now, uint idle, int power, int session, int thing, ClipWatch.News news) {
         bool watching = Watching, watchBegan = watching && !wasWatching;
         bool typing = events && ambient.Typing, sound = music && ambient.Music && !watching;      // the sound of a video is not music to dance to
         bool typingBegan = typing && !wasTyping, musicBegan = sound && !wasMusic;
         wasTyping = typing; wasMusic = sound; wasWatching = watching;
         bool helping = link && agents.Busy;
         int act = 0; string line = null;
-        if (events && session == 2) {                            // the computer was unlocked
+        int clipAct = 0; string clipLine = null;
+        if (events && session != 2 && power == 0 && thing == 0) Clipboard(now, news, out clipAct, out clipLine);
+        if (clipAct != 0) { act = clipAct; line = clipLine; }
+        else if (events && session == 2) {                            // the computer was unlocked
             greetAfterWake = false;
             act = Welcome(); line = BackLine();
         }
@@ -192,11 +196,6 @@ sealed partial class Azusa {
         else if (events && thing == Happenings.Streak) { act = Act.Cheer; line = "streak"; }
         else if (events && thing == Happenings.Won) { act = Act.Dance; line = "won"; }
         else if (events && thing == Happenings.Lost) { act = Act.Error; line = "lost"; }
-        else if (events && thing == Happenings.Shot && now >= nextShot && !Telling) { nextShot = now + ShotGapMs; act = Act.Mirror; line = "shot"; }
-        else if (events && (thing == Happenings.Copied || thing == Happenings.Pasted) && now >= nextClipboard && !Telling) {
-            nextClipboard = now + ClipboardGapMs;       // a programmer copies and pastes all day: she answers one in a while
-            act = thing == Happenings.Copied ? Act.Copy : Act.Paste; line = thing == Happenings.Copied ? "copy" : "paste";
-        }
         else if (events && thing == Happenings.Pdf && !Telling) { act = Act.Read; line = "read"; }
         else if (ambient.BatteryLow && now >= nextBattery) { nextBattery = now + BatteryGapMs; act = Act.Error; line = "battery"; }
         else if (typingBegan && !helping) {                       // ten seconds of typing: she works alongside, for as long as it lasts
@@ -220,6 +219,7 @@ sealed partial class Azusa {
     int Next(long now, out string line) {
         line = null;
         if (down) return Act.Idle;              // held or led by the hand: she just stands
+        if (clip == Act.Copy && pasteNext) { pasteNext = false; storyAt = -1; line = storyCut ? "moved" : "paste"; return Act.Paste; }     // written down, now stuck
         if (Hello && occasion != null) {        // a special day: said once, right after the hello
             line = occasion;
             int special = occasion == "ramadan" ? Act.Heart : Act.Celebrate;
@@ -239,6 +239,82 @@ sealed partial class Azusa {
         int next = mind.Pick(now, mind.Repertoire);
         if (Act.IsWalk(next)) next = WalkWhere();
         return next;
+    }
+
+    // ------------------------------------------------------------------ copy, cut, paste
+    // A programmer copies and pastes all day, so the clips are a little story told now and then: she
+    // writes the copy down, and the paste that follows is the note being stuck. In between, and
+    // whenever she is at her laptop or the film, a short line is the whole answer.
+
+    const long StoryGapMs = 2 * 60000, StoryOpenMs = 90000, ClipLineGapMs = 2 * 60000, AnyClipLineGapMs = 45000,
+        BurstMs = 60000, BurstQuietMs = 2 * 60000, BurstLineGapMs = 20 * 60000;
+    static readonly double[] storyPace = { 1, 1.5, 2.5 };
+    long storyAt = -1, nextStory, nextAnyClipLine, burstUntil, nextBurstLine;
+    int storyLevel;                         // how the copy was answered: 2 with the clip, 1 with a line, 0 not at all
+    bool storyCut, pasteNext;               // pasteNext: the paste came while she was still writing; it follows the writing
+    readonly long[] nextClipLine = new long[3], clipTimes = new long[6];
+    int clipTimeAt;
+
+    /// <summary>The option "reacts to the computer": the watching starts and stops with it, at once.</summary>
+    void SetEvents(bool on) {
+        events = on;
+        bool trial = Environment.GetEnvironmentVariable("AZUSA_TRIAL") != null;
+        if (on) {
+            if (clipWatch == null) clipWatch = new ClipWatch(() => clock.ElapsedMilliseconds, !trial);
+            if (rift == null && !trial) rift = new Rift(happenings.Post);
+        } else {
+            if (clipWatch != null) { clipWatch.Dispose(); clipWatch = null; }
+            if (rift != null) { rift.Dispose(); rift = null; }
+        }
+    }
+
+    bool ClipLine(int kind, string key, long now) {
+        if (now < nextClipLine[kind] || now < nextAnyClipLine || bubble.Active) return false;
+        nextClipLine[kind] = now + ClipLineGapMs; nextAnyClipLine = now + AnyClipLineGapMs;
+        said = key; Say(Lines.Pick(key, random));
+        return true;
+    }
+
+    /// <summary>Answers a copy, a cut, a paste or a screenshot: with a clip (act), with a line, or not at all.</summary>
+    void Clipboard(long now, ClipWatch.News n, out int act, out string line) {
+        act = 0; line = null;
+        bool copied = n.CopyAt >= 0, pasted = n.PasteAt >= 0;
+        // Not now: nobody sees her, she is saying something that matters, or she is in the middle of an answer to the user.
+        bool not = hiddenByQuiet || asleep || Telling || now < greetingUntil || tapDue != 0 || menu.Visible || (rift != null && rift.InGame)
+            || clip == Act.Pat || clip == Act.Shy || clip == Act.Mirror || clip == Act.Read || clip == Act.Heart || clip == Act.Coffee || clip == Act.Paste || Act.IsWalk(clip);
+        if (n.ShotAt >= 0 && !copied && !not && now >= nextShot) { nextShot = now + ShotGapMs; act = Act.Mirror; line = "shot"; return; }
+        if (!copied && !pasted) return;
+        clipTimes[clipTimeAt] = now; clipTimeAt = (clipTimeAt + 1) % clipTimes.Length;
+        if (not) { if (copied) storyAt = -1; return; }
+
+        // Six in a minute: she stops answering each one for a while.
+        long oldest = clipTimes[clipTimeAt];
+        if (now >= burstUntil && oldest > 0 && now - oldest <= BurstMs) {
+            burstUntil = now + BurstQuietMs; storyAt = -1;
+            if (now >= nextBurstLine) { nextBurstLine = now + BurstLineGapMs; said = "burst"; Say(Lines.Pick("burst", random)); }
+        }
+        bool after = pasted && (!copied || n.PasteAt >= n.CopyAt);
+        if (clip == Act.Copy) { if (after) pasteNext = true; return; }      // still writing: the paste waits for the pen
+        if (now < burstUntil) return;
+
+        bool seated = clip == Act.Work || clip == Act.Watch || clip == Act.Dance || Working || Watching;
+        if (copied) {
+            storyAt = now; storyCut = n.Cut;
+            if (!seated && now >= nextStory) {
+                nextStory = now + (long)(StoryGapMs * storyPace[pace]);
+                storyLevel = 2; pasteNext = after;
+                act = Act.Copy; line = n.Cut ? "cut" : "copy";
+                return;
+            }
+            storyLevel = ClipLine(n.Cut ? 1 : 0, n.Cut ? "cut_line" : "copy_line", now) ? 1 : 0;
+            if (!after) return;
+        }
+        bool open = storyAt >= 0 && now - storyAt <= StoryOpenMs;
+        int level = storyLevel;
+        storyAt = -1;
+        if (!open) { ClipLine(2, "paste_line", now); return; }                // a paste on its own never gets the clip
+        if (level == 2 && !seated) { act = Act.Paste; line = storyCut ? "moved" : "paste"; }
+        else if (level >= 1 && !copied) { said = storyCut ? "moved" : "paste_pair"; Say(Lines.Pick(said, random)); }
     }
 
     // ------------------------------------------------------------------ walking
@@ -314,7 +390,7 @@ sealed partial class Azusa {
         Option("تذكّر بالاستراحة كل " + BreakMinutes + " دقيقة", () => breaks, v => breaks = v);
         Option("تختفي مع ملء الشاشة", () => quiet, v => quiet = v);
         Option("حركة أخف على البطارية", () => saver, v => saver = v);
-        Option("تتفاعل مع أحداث الجهاز", () => events, v => events = v);
+        Option("تتفاعل مع أحداث الجهاز", () => events, SetEvents);
         Option("إشعار فوري من Claude Code عند طلب الموافقة", () => hook, SetHook);
         Option("تشتغل مع ويندوز", Autostart, SetAutostart);
         menu.Items.Add("عيد ميلادي…", null, delegate { AskBirthday(); });

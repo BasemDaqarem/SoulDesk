@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Globalization;
 
 /// <summary>The clips, by what they show. The numbers are the asset file names.</summary>
@@ -253,8 +253,15 @@ static class Lines {
         { "break", new[] { "An hour of work straight. Break time!", "Some water and a stretch would help." } },
         { "game", new[] { "Go go go! You've got this!", "Good luck! I'm cheering for you!", "Win this one for me!" } },
         { "held", new[] { "H-hey...", "You're making me blush...", "Eep!" } },
-        { "copy", new[] { "Noted!", "Copied. I wrote it down!" } },
-        { "paste", new[] { "And... pasted!", "Sticking it right here!" } },
+        { "copy", new[] { "Noted!", "Copied. I wrote it down!", "Let me write that down.", "Got it, word for word!" } },
+        { "cut", new[] { "Snip! I'll keep it safe.", "Cut it out? I'm holding it!", "Snip, snip. It's with me now." } },
+        { "paste", new[] { "And... pasted!", "Sticking it right here!", "There! Right where it belongs." } },
+        { "moved", new[] { "Moved it! Right here.", "And down it goes. Moved!", "New home for that one!" } },
+        { "copy_line", new[] { "Noted!", "Mm-hm, got it.", "Copied~", "Another one for the notebook." } },
+        { "cut_line", new[] { "Snip!", "Holding it for you.", "Cut. Where to?" } },
+        { "paste_pair", new[] { "And there it goes!", "Pasted~", "Perfect fit!" } },
+        { "paste_line", new[] { "That one again?", "Paste, paste~", "It's a popular one!", "There it is again." } },
+        { "burst", new[] { "So much copying! I can't keep up!", "Copy, paste, copy, paste... you're on fire!", "My notebook is full! I'll just watch." } },
         { "read", new[] { "Ooh, let me read too.", "Study time!" } },
         { "shot", new[] { "Wait, is my hair okay?!", "A screenshot? Let me fix my hair!" } },
         { "caught", new[] { "Oh! You're back already?!", "I-I was just fixing my hair..." } },

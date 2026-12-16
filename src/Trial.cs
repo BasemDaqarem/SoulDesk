@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -20,6 +20,16 @@ sealed partial class Azusa {
     long trialDue, trialLog;
     int trialIdle = -1, trialThing, trialPower, trialChecks, trialFails;
     bool trialScreen, trialTyping;
+    uint trialSeq, trialClipIdle; int trialKind;    // the pretended clipboard: its change counter, what it holds, how long nobody touched anything
+
+    /// <summary>One of the watched keys goes down and up, through the same door the keyboard hook uses.</summary>
+    void Keys(int key, int with) { long t = clock.ElapsedMilliseconds; clipWatch.KeyEvent(true, key, with, t); clipWatch.KeyEvent(false, key, with, t); }
+    void Changed(int kind) { trialKind = kind; trialSeq++; clipWatch.Look(clock.ElapsedMilliseconds); }
+    void ClipFresh() {
+        nextStory = nextAnyClipLine = burstUntil = nextBurstLine = 0; storyAt = -1;
+        Array.Clear(nextClipLine, 0, nextClipLine.Length); Array.Clear(clipTimes, 0, clipTimes.Length);
+        bubble.Dismiss();
+    }
     string said, trialSession;
     Point hand;                                     // the scripted pointer, in screen pixels
     readonly StringBuilder trialReport = new StringBuilder();
@@ -301,14 +311,80 @@ sealed partial class Azusa {
         }
         Play(Act.Idle, null); yield return 300;
 
+        // ------------------------------------------------------------ copy, cut, paste
+        Section("copy, cut and paste");
+        SetEvents(false);
+        Expect("with the option off nothing watches the clipboard or the keyboard", clipWatch == null);
+        SetEvents(true);
+        Expect("with it on, the watcher is installed on its own thread (and ignores the real keyboard during a trial)",
+            clipWatch != null && clipWatch.Installed && clipWatch.ListenerOk && !clipWatch.Live);
+        clipWatch.Pretend(() => trialSeq, () => trialKind, () => trialClipIdle);
+        const int C = 0x43, X = 0x58, V = 0x56;
+        ClipFresh(); Play(Act.Idle, null); yield return 300; said = null;
+        Keys(C, ClipWatch.Ctrl); Changed(ClipWatch.Text);
+        foreach (int w in Wait("Ctrl+C and the clipboard changes: she writes it down", () => clip == Act.Copy && said == "copy", 1500)) yield return w;
+        yield return 1000;
+        Keys(V, ClipWatch.Ctrl);
+        foreach (int w in Stay("a paste while she writes does not cut the writing short", () => clip == Act.Copy, 2000)) yield return w;
+        foreach (int w in Wait("the note is stuck when the writing is done: paste follows copy", () => clip == Act.Paste && said == "paste", 12000)) yield return w;
+        foreach (int w in Wait("and she stands again", () => clip == Act.Idle, 14000)) yield return w;
+        said = null; bubble.Dismiss();
+        Keys(C, ClipWatch.Ctrl); Changed(ClipWatch.Text);
+        foreach (int w in Stay("a copy soon after the story does not start the clip again", () => clip != Act.Copy, 1200)) yield return w;
+        Expect("it gets a short line", said == "copy_line");
+        Keys(V, ClipWatch.Ctrl); yield return 700;
+        Expect("and its paste a line too, not the clip", said == "paste_pair" && clip != Act.Paste);
+        said = null; bubble.Dismiss(); nextAnyClipLine = 0;
+        Keys(V, ClipWatch.Ctrl); yield return 700;
+        Expect("a paste with no copy before it never gets the clip", clip != Act.Paste && said == "paste_line");
+
+        ClipFresh(); Play(Act.Idle, null); yield return 300; said = null;
+        Keys(X, ClipWatch.Ctrl); Changed(ClipWatch.Text);
+        foreach (int w in Wait("Ctrl+X: written down as a cut", () => clip == Act.Copy && said == "cut", 1500)) yield return w;
+        Play(Act.Idle, null); yield return 300;
+        Keys(V, ClipWatch.Ctrl);
+        foreach (int w in Wait("the paste that follows a cut: moved", () => clip == Act.Paste && said == "moved", 1500)) yield return w;
+        Play(Act.Idle, null); yield return 700;
+
+        int pastes = clipWatch.Pastes;
+        for (int i = 0; i < 20; i++) clipWatch.KeyEvent(true, V, ClipWatch.Ctrl, clock.ElapsedMilliseconds);
+        clipWatch.KeyEvent(false, V, ClipWatch.Ctrl, clock.ElapsedMilliseconds);
+        Keys(V, ClipWatch.Ctrl | ClipWatch.Alt); Keys(V, ClipWatch.Win); Keys(C, 0); Keys(V, 0);
+        Expect("a held Ctrl+V counts once; AltGr+V, Win+V and plain letters not at all", clipWatch.Pastes == pastes + 1);
+        yield return 700;
+
+        ClipFresh(); Play(Act.Idle, null); yield return 300; said = null;
+        Keys(C, ClipWatch.Ctrl); Changed(ClipWatch.Empty); yield return 1700;
+        trialClipIdle = 60000; Changed(ClipWatch.Text); yield return 700; trialClipIdle = 0;
+        Expect("an emptied clipboard, or a change with nobody at the computer, is not a copy", clip != Act.Copy && said == null);
+        Changed(ClipWatch.Text);
+        foreach (int w in Wait("a copy from a menu, without keys, is seen too", () => clip == Act.Copy && said == "copy", 1500)) yield return w;
+
+        Play(Act.Work, null); ClipFresh(); yield return 300; said = null;
+        Keys(C, ClipWatch.Ctrl); Changed(ClipWatch.Text);
+        foreach (int w in Stay("a copy while she works never takes her off the laptop", () => clip == Act.Work, 1500)) yield return w;
+        Expect("it gets a word instead", said == "copy_line");
+
+        Play(Act.Idle, null); ClipFresh(); nextShot = 0; yield return 300; said = null;
+        Changed(ClipWatch.Picture);
+        foreach (int w in Wait("a picture with no keys is a screenshot: the mirror", () => clip == Act.Mirror && said == "shot", 1500)) yield return w;
+
+        Play(Act.Idle, null); ClipFresh(); yield return 300; said = null;
+        for (int i = 0; i < 6; i++) { Keys(C, ClipWatch.Ctrl); Changed(ClipWatch.Text); yield return 500; }
+        Expect("six in a minute: she says she cannot keep up", said == "burst");
+        Play(Act.Idle, null); yield return 300; said = null; bubble.Dismiss();
+        Keys(C, ClipWatch.Ctrl); Changed(ClipWatch.Text);
+        foreach (int w in Stay("and stops answering each one for a while", () => clip != Act.Copy && said == null, 1200)) yield return w;
+        ClipFresh(); Play(Act.Idle, null); yield return 300;
+
         // ------------------------------------------------------------ device events
         Section("events on the computer");
         int[] things = { Happenings.Offline, Happenings.Online, Happenings.Drive, Happenings.Downloaded, Happenings.Headphones, Happenings.Speakers,
-            Happenings.Copied, Happenings.Pdf, Happenings.Shot, Happenings.GameStart, Happenings.Died, Happenings.Killed, Happenings.Won, Happenings.Lost };
+            Happenings.Pdf, Happenings.GameStart, Happenings.Died, Happenings.Killed, Happenings.Won, Happenings.Lost };
         int[] answers = { Act.Error, Act.Celebrate, Act.Curious, Act.Heart, Act.Curious, Act.Curious,
-            Act.Copy, Act.Read, Act.Mirror, Act.Cheer, Act.Laugh, Act.Celebrate, Act.Dance, Act.Error };
+            Act.Read, Act.Cheer, Act.Laugh, Act.Celebrate, Act.Dance, Act.Error };
         string[] words = { "offline", "online", "drive", "download", "headphones", "speakers",
-            "copy", "read", "shot", "game", "died", "kill", "won", "lost" };
+            "read", "game", "died", "kill", "won", "lost" };
         for (int i = 0; i < things.Length; i++) {
             int k = i;
             said = null; trialThing = things[k];

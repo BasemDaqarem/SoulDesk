@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -68,7 +68,7 @@ sealed partial class Azusa : Form {
         Play(Act.Greet, null);
         Say(Lines.Greeting(random));
         greetingUntil = clock.ElapsedMilliseconds + 5000;
-        if (events && Environment.GetEnvironmentVariable("AZUSA_TRIAL") == null) { happenings.WatchPasting(); rift = new Rift(happenings.Post); }      // only with "reacts to the computer" switched on
+        SetEvents(events);
         StartTrial();
     }
 
@@ -191,6 +191,7 @@ sealed partial class Azusa : Form {
             fadeFrom = now;
         }
         clip = next; begin = now; painted = -1; swingDir = 0;
+        if (next != Act.Copy) pasteNext = false;     // whatever cut the writing short, the note is not stuck afterwards
         asleep = next == Act.Sleep; walkBlocked = false; walkOrigin = Left;
         if (next == Act.Dance) danceUntil = now + 3L * clips[next].Count * 1000 / Clip.Fps - 300;
         mind.Record(next, now);
@@ -436,7 +437,7 @@ sealed partial class Azusa : Form {
         settings.Save();
         if (tray != null) { tray.Visible = false; tray.Dispose(); }
         if (player != null) player.Dispose();
-        agents.Dispose(); happenings.Dispose(); if (rift != null) rift.Dispose(); bubble.Dispose(); scratch.Dispose();
+        agents.Dispose(); happenings.Dispose(); if (rift != null) rift.Dispose(); if (clipWatch != null) clipWatch.Dispose(); bubble.Dispose(); scratch.Dispose();
         if (surface != null) surface.Dispose();
         foreach (Clip c in clips) if (c != null) c.Dispose();
     }

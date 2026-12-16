@@ -222,8 +222,19 @@ static class Tests {
                 Check(wait() == Agents.Stopped && !agents.Busy, "an interrupted task stops at once");
                 File.AppendAllText(session, head + "\"type\":\"user\",\"message\":{}}\n");
                 Check(wait() == Agents.Started, "claude third task");
+                agents.Alive = () => true;
                 agents.Poll(now += 6 * 60 * 1000);
                 Check(!agents.Busy, "a silent claude session stops counting as busy");
+                // A long tool says nothing for many minutes: still busy while Claude Code runs, over when it is gone.
+                File.AppendAllText(session, head + "\"type\":\"user\",\"message\":{}}\n");
+                Check(wait() == Agents.Started, "claude fourth task");
+                File.AppendAllText(session, head + "\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Agent\"}],\"stop_reason\":\"tool_use\"},\"type\":\"assistant\"}\n");
+                Thread.Sleep(300); agents.Poll(now += 1000);
+                for (int i = 0; i < 5; i++) agents.Poll(now += 6 * 60 * 1000);
+                Check(agents.Busy, "a long-running tool keeps the session busy");
+                agents.Alive = () => false;
+                agents.Poll(now += 6 * 60 * 1000);
+                Check(!agents.Busy, "until Claude Code is no longer running");
             }
         } finally { try { Directory.Delete(root, true); } catch (IOException) { } }
         Say("helpers ok");

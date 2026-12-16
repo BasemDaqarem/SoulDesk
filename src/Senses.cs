@@ -29,6 +29,17 @@ sealed class Agents : IDisposable {
     readonly Dictionary<string, long> asked = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);    // file -> time of an unanswered tool request
 
     public bool Busy { get { return active.Count > 0; } }
+
+    // A tool that Claude Code started and that has not answered yet. It can run for a long time without
+    // a word in the session file (a build, an upload), so the session stays busy for as long as
+    // Claude Code itself is still running.
+    readonly HashSet<string> running = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Is Claude Code running on this computer? Replaceable in the checks.</summary>
+    public Func<bool> Alive = () => {
+        var found = System.Diagnostics.Process.GetProcessesByName("claude");
+        foreach (var p in found) p.Dispose();
+        return found.Length > 0;
+    };
     /// <summary>Guess that Claude Code waits for permission from a tool request left unanswered. Off when its hook tells her directly.</summary>
     public bool Infer = true;
 
@@ -113,7 +124,11 @@ sealed class Agents : IDisposable {
         if (active.Count > 0) {
             var silent = new List<string>();
             foreach (var pair in active) if (now - pair.Value > StaleMs && pair.Key.StartsWith(claudeRoot, StringComparison.OrdinalIgnoreCase)) silent.Add(pair.Key);
-            foreach (string path in silent) { active.Remove(path); asked.Remove(path); }
+            bool alive = silent.Count > 0 && running.Count > 0 && Alive();
+            foreach (string path in silent) {
+                if (alive && running.Contains(path)) { active[path] = now - StaleMs + 30000; continue; }      // a long tool: look again in half a minute
+                active.Remove(path); asked.Remove(path); running.Remove(path);
+            }
         }
         return result;
     }
@@ -164,16 +179,17 @@ sealed class Agents : IDisposable {
             Array.Clear(slowAt, 0, slowAt.Length);
             // Conversation entries of the main thread carry "isSidechain":false near the start.
             if (text.IndexOf("\"isSidechain\":false", StringComparison.Ordinal) < 0) return 0;
-            if (text.IndexOf("\"isApiErrorMessage\":true", StringComparison.Ordinal) >= 0) { active.Remove(path); return Failed; }
-            if (wasEnd) { asked.Remove(path); return active.Remove(path) ? Finished : 0; }
+            if (text.IndexOf("\"isApiErrorMessage\":true", StringComparison.Ordinal) >= 0) { active.Remove(path); running.Remove(path); return Failed; }
+            if (wasEnd) { asked.Remove(path); running.Remove(path); return active.Remove(path) ? Finished : 0; }
             bool user = text.IndexOf("\"type\":\"user\"", StringComparison.Ordinal) >= 0;
             if (user && text.IndexOf("[Request interrupted by user", StringComparison.Ordinal) >= 0) {     // Esc in the middle of a task
-                asked.Remove(path);
+                asked.Remove(path); running.Remove(path);
                 return active.Remove(path) ? Stopped : 0;
             }
             if (wasTool || user) {
                 bool fresh = !active.ContainsKey(path);
                 active[path] = now;
+                if (wasTool) running.Add(path); else running.Remove(path);
                 // A tool was requested: if no result follows for a while, the helper is waiting for a yes or no.
                 if (wasTool && !wasSlow && Infer) asked[path] = now; else if (user) asked.Remove(path);
                 return fresh ? Started : 0;

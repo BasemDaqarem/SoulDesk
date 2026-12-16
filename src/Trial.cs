@@ -78,6 +78,16 @@ sealed partial class Azusa {
     }
 
     bool In(params int[] set) { return Array.IndexOf(set, clip) >= 0; }
+    /// <summary>The clips she played were the story's steps, in order (a walk is left out where there is no room).</summary>
+    bool ToldInOrder(Scene s) {
+        int n = 0;
+        foreach (Step step in s.Steps) {
+            bool walk = step.Clip == Scenes.Walk;
+            if (n < sceneTrace.Count && (walk ? Act.IsWalk(sceneTrace[n]) : sceneTrace[n] == step.Clip)) n++;
+            else if (!walk) return false;
+        }
+        return n == sceneTrace.Count;
+    }
     bool Drawn(int k) { return painted >= 0 && painted >> 16 == k; }
     bool Inside() { Rectangle a = Screen.FromRectangle(Bounds).WorkingArea; return Left >= a.Left && Top >= a.Top && Right <= a.Right && Bottom <= a.Bottom; }
     void Section(string name) { trialReport.AppendLine().AppendLine("== " + name); }
@@ -543,11 +553,43 @@ sealed partial class Azusa {
 
         // ------------------------------------------------------------ on her own
         Section("on her own");
+        trialSure = true; Hush(); said = null;
+        mind.Select(Mind.Dynamic); mind.Settle(); mind.Put(Mind.Bond, 20);
         auto = true; SetPace(0, clock.ElapsedMilliseconds);
-        foreach (int w in Wait("lively: she does something by herself", () => clip != Act.Idle, 26000)) yield return w;
+        foreach (int w in Wait("lively: after one standing loop she begins a little story", () => scene != null, 12000)) yield return w;
+        Scene story = scene;
+        Expect("at rest it is a calm one", story != null && story.Family == Mind.Family.Calm && mind.Leaning(clock.ElapsedMilliseconds, true) >= 0);
+        foreach (int w in Wait("she tells it to its end", () => scene == null, 45000)) yield return w;
+        Expect("every step of it, in order, and nothing else", sceneDone && story != null && ToldInOrder(story));
+        long toldAt = clock.ElapsedMilliseconds;
+        foreach (int w in Wait("then she stands, and the next story begins", () => scene != null, 12000)) yield return w;
+        Expect("another one, after a standing loop", scene != null && scene != story && clock.ElapsedMilliseconds - toldAt >= 5000);
+        trialThing = Happenings.Drive;
+        foreach (int w in Wait("something happens on the computer: she answers at once and the story is dropped", () => clip == Act.Curious && said == "drive" && scene == null && !sceneDone, 2500)) yield return w;
+        foreach (int w in Wait("it is not taken up again: after the answer she just stands", () => clip == Act.Idle && scene == null, 12000)) yield return w;
+
+        string storyWords;
+        mind.Select(Mind.Diligent); mind.Settle();
+        Play(SceneStart(Scenes.Find("focus_laptop"), clock.ElapsedMilliseconds, out storyWords), storyWords);
+        Expect("the diligent one pours a coffee before her own little project", clip == Act.Coffee && scene != null);
+        foreach (int w in Wait("then sits down to it by herself", () => clip == Act.Work && scene != null, 14000)) yield return w;
+        trialTyping = true;
+        foreach (int w in Wait("the user starts typing meanwhile: now it is work, and her story is over", () => scene == null && clip == Act.Work && Working, 14000)) yield return w;
+        trialTyping = false;
+        foreach (int w in Wait("the typing stops: she closes up and stands", () => clip == Act.Idle && scene == null, 20000)) yield return w;
+
+        mind.Select(Mind.Dynamic); mind.Settle(); mind.Put(Mind.Bond, 20); mind.Put(Mind.Joy, 80); Hush(); said = null;
+        Play(SceneBegin(clock.ElapsedMilliseconds, out storyWords), storyWords);
+        Expect("merry: a playful story", scene != null && scene.Family == Mind.Family.Playful);
+        foreach (int w in Wait("with one line of her own", () => said != null && said.StartsWith("self_") && scene != null, 12000)) yield return w;
+        Expect("and no more of them for a good while", chatNext.ContainsKey("scene") && chatNext["scene"] - clock.ElapsedMilliseconds >= 11 * 60000);
+        trialIdle = 35000; taskEnd = clock.ElapsedMilliseconds - 3600000;
+        foreach (int w in Wait("the user leaves: the step on screen plays out, then the story stops", () => scene == null && !sceneDone, 14000)) yield return w;
+        foreach (int w in Wait("and being left alone takes over", () => In(Act.Bored, Act.Coffee, Act.Sit, Act.Butterfly), 6000)) yield return w;
+        trialIdle = 0; yield return 300;
         SetPace(2, clock.ElapsedMilliseconds); Play(Act.Idle, null);
-        foreach (int w in Stay("calm: she stays quiet for a good while", () => clip == Act.Idle, 24000)) yield return w;
-        auto = false; SetPace(0, clock.ElapsedMilliseconds);
+        foreach (int w in Stay("calm: she stays quiet for a good while", () => clip == Act.Idle && scene == null, 16000)) yield return w;
+        auto = false; SetPace(0, clock.ElapsedMilliseconds); trialSure = false;
         Centre(); x0 = Left;
         Play(Act.WalkRight, null);
         foreach (int w in Wait("a walk by herself ends", () => !Act.IsWalk(clip), 10000)) yield return w;

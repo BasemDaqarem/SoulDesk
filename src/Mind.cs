@@ -134,17 +134,6 @@ sealed class Mind {
         new[] { Act.Sit, Act.Coffee, Act.Bored },
         new[] { Act.Bored, Act.Sit },
         new[] { Act.Read, Act.Work, Act.Coffee } };
-    // What she does on her own between two standing loops. Not the wave, the pondering or the scolding:
-    // by herself those would look like "a helper needs you", "a task started" and "you did something wrong".
-    static readonly int[][] repertoire = {
-        new[] { Act.Butterfly, Act.Read, Act.Bored, Act.Coffee, Act.Sit, Act.Curious, Act.Shy, Act.Joke, Act.WalkRight, Act.WalkLeft, Act.Mirror },
-        new[] { Act.Shy, Act.Curious, Act.Sit, Act.Butterfly, Act.Mirror, Act.Read },
-        new[] { Act.Joke, Act.Butterfly, Act.Dance, Act.WalkRight, Act.WalkLeft, Act.Glad, Act.Mirror },
-        new[] { Act.Heart, Act.Glad, Act.Shy, Act.Butterfly, Act.Mirror },
-        new[] { Act.Bored, Act.Sit, Act.Joke, Act.Read, Act.Mirror },
-        new[] { Act.Read, Act.Work, Act.Coffee, Act.Curious },
-        new[] { Act.Bored, Act.Sit, Act.Coffee, Act.Butterfly, Act.Read } };
-
     /// <summary>One thing that moved her, for the panel.</summary>
     public struct Cause { public DateTime At; public int Ev, Field, Count; public double Delta; }
 
@@ -164,9 +153,8 @@ sealed class Mind {
     /// <summary>The local time. Replaced by the trial and the simulation, so results do not depend on when they run.</summary>
     public Func<DateTime> Clock = () => DateTime.Now;
 
-    public Mind(Random random) { this.random = random; }
+    public Mind(Random random) { this.random = random; ForgetStories(); }
     public int Personality { get { return personality; } }
-    public int[] Repertoire { get { return repertoire[personality]; } }
     double T(int column) { return trait[personality, column]; }
     static double Clamp(double v, double low, double high) { return v < low ? low : v > high ? high : v; }
 
@@ -197,6 +185,7 @@ sealed class Mind {
     public void Settle() {
         joy = irk = heat = wins = 0; mood = T(TBase); fatigue = 25; company = 30; boredom = 20; band = 0; stage = 0; failedLately = false;
         causeCount = 0; Array.Clear(recent, 0, recent.Length); Array.Clear(readyAt, 0, readyAt.Length);
+        ForgetStories();
     }
 
     /// <summary>For the checks: sets one level directly (Energy is set through tiredness).</summary>
@@ -342,24 +331,27 @@ sealed class Mind {
     public string Tone { get { return Band.Tone[Feeling]; } }
 
     /// <summary>How well a kind of self-chosen behaviour fits her now, 0 to 1.</summary>
-    public double Fit(int family, bool working) {
+    public double Fit(int family, bool working) { return Clamp(Rank(family, working), 0, 1); }
+
+    /// <summary>The same before it is cut off at 1: a personality's leaning still tells two full fits apart.</summary>
+    double Rank(int family, bool working) {
         double e = Level(Energy), j = Level(Joy), v;
         switch (family) {
             case Family.Tired: v = (45 - e) / 30; break;
             case Family.Sulky: v = Math.Max((irk - 20) / 40, (35 - j) / 25); break;
             case Family.Restless: v = e < 25 ? 0 : (boredom - 35) / 40; break;
             case Family.Affectionate: v = Math.Max(0, (company - 40) / 40) * .8 + bond / 250; break;
-            case Family.Playful: v = Clamp((j - 50) / 25, 0, 1) * Clamp((e - 35) / 30, 0, 1); break;
+            case Family.Playful: v = Clamp((j - 50) / 25, 0, 1) * Clamp((e - 35) / 30, 0, 1) * Clamp((45 - irk) / 25, 0, 1); break;      // nobody plays while cross
             case Family.Focused: v = working && irk < 40 ? 1.2 : .25; break;
             default: v = .35; break;
         }
-        return Clamp(Clamp(v, 0, 1) * lean[personality, family], 0, 1);
+        return Clamp(v, 0, 1) * lean[personality, family];
     }
 
     /// <summary>The kind of behaviour that fits her best now.</summary>
     public int Best(bool working) {
         int best = 0; double top = -1;
-        for (int f = 0; f < Family.Count; f++) { double fit = Fit(f, working); if (fit > top + 1e-9) { top = fit; best = f; } }
+        for (int f = 0; f < Family.Count; f++) { double fit = Rank(f, working); if (fit > top + 1e-9) { top = fit; best = f; } }
         return best;
     }
 
@@ -374,10 +366,14 @@ sealed class Mind {
     /// Notes that a clip started, so it is not repeated at once. What she does by herself changes neither how she feels
     /// about the user nor her boredom: fidgeting shows boredom, it does not cure it. Things happening do.
     /// </summary>
-    public void Record(int action, long now) {
+    public void Record(int action, long now) { Record(action, now, false); }
+
+    /// <summary>"own": a step of a story she tells by herself. Her own cup of coffee shows that she is tired; it does not rest her.</summary>
+    public void Record(int action, long now, bool own) {
         if (action == Act.Idle) return;
         Array.Copy(recent, 0, recent, 1, recent.Length - 1); recent[0] = action;
         readyAt[action] = now + (action == Act.Curious ? 45000 : 20000);
+        if (own) return;
         switch (action) {
             case Act.Sit: case Act.Coffee: fatigue = Clamp(fatigue - 2, 0, 100); break;
             case Act.Drag: boredom = Clamp(boredom - 10, 0, 100); break;
@@ -460,11 +456,86 @@ sealed class Mind {
         return choice == 0 ? Act.Idle : choice;
     }
 
-    /// <summary>What she does by herself now, from her personality's repertoire and by her feelings.</summary>
-    public int Self(long now) {
-        int[] pool = (int[])repertoire[personality].Clone();
-        if (bond < 50) for (int i = 0; i < pool.Length; i++) if (pool[i] == Act.Heart) pool[i] = 0;       // a heart out of nowhere is for a friend
-        return Pick(now, pool);
+    // ------------------------------------------------------------------ the little stories she tells by herself
+
+    const long LongAgo = long.MinValue / 2;
+    const long AgainMs = 3 * 60000, MetGapMs = 30 * 60000;
+    int lastScene, runFamily, runLength, toldDay;
+    readonly long[] toldAt = new long[Scenes.All.Length], clipFree = new long[Act.Count + 2], metAt = new long[Family.Count];
+    readonly int[] toldToday = new int[Scenes.All.Length];
+
+    void ForgetStories() {
+        lastScene = runFamily = -1; runLength = 0; toldDay = 0;
+        for (int i = 0; i < toldAt.Length; i++) toldAt[i] = LongAgo;
+        for (int i = 0; i < metAt.Length; i++) metAt[i] = LongAgo;
+        Array.Clear(clipFree, 0, clipFree.Length); Array.Clear(toldToday, 0, toldToday.Length);
+    }
+
+    /// <summary>This story can be told now: not the one just told, nor one told minutes ago, and it suits who she is.</summary>
+    bool CanTell(int i, long now, bool room) {
+        Scene s = Scenes.All[i];
+        if (i == lastScene || now - toldAt[i] < AgainMs) return false;
+        if ((s.Only != 0 && (s.Only & 1 << personality) == 0) || (s.Never & 1 << personality) != 0) return false;
+        if (bond < s.MinBond || Level(Energy) < s.MinEnergy) return false;
+        foreach (Step step in s.Steps) {
+            if (step.Clip == Scenes.Walk && !room) return false;
+            if (now < clipFree[step.Clip + 1]) return false;
+        }
+        return true;
+    }
+
+    bool AnyOf(int family, long now, bool room) {
+        for (int i = 0; i < Scenes.All.Length; i++) if (Scenes.All[i].Family == family && CanTell(i, now, room)) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// The kind of story she will tell next (-1: none, she just stands). It is the kind that fits her feeling best;
+    /// after a few of one kind in a row the runner-up gets a turn, so that a quiet afternoon is not all of one colour.
+    /// "room": there is space beside her to walk.
+    /// </summary>
+    public int Leaning(long now, bool room) {
+        var score = new double[Family.Count];
+        int top = 0, second = -1;
+        for (int f = 0; f < Family.Count; f++) score[f] = Rank(f, false);
+        for (int f = 1; f < Family.Count; f++) if (score[f] > score[top] + 1e-9) top = f;
+        for (int f = 0; f < Family.Count; f++) if (f != top && (second < 0 || score[f] > score[second] + 1e-9)) second = f;
+        bool near = score[second] >= .5 * score[top] && score[second] >= .15;
+        bool turn = near && runFamily == top && runLength >= (top == Family.Tired || top == Family.Sulky ? 4 : 3);
+        if (turn && AnyOf(second, now, room)) return second;
+        if (AnyOf(top, now, room)) return top;
+        if (near && AnyOf(second, now, room)) return second;
+        return top != Family.Tired && top != Family.Sulky && AnyOf(Family.Calm, now, room) ? Family.Calm : -1;      // worn out or sulking, she would rather just stand
+    }
+
+    /// <summary>The story she tells now, as an index into Scenes.All: of the kind she leans to, the one told least today. -1: none.</summary>
+    public int Plan(long now, bool room) {
+        int family = Leaning(now, room);
+        if (family < 0) return -1;
+        DateTime today = Clock().Date;
+        int day = today.Year * 10000 + today.Month * 100 + today.Day;
+        if (day != toldDay) { toldDay = day; Array.Clear(toldToday, 0, toldToday.Length); }
+        int least = int.MaxValue, count = 0, choice = -1;
+        for (int i = 0; i < Scenes.All.Length; i++) if (Scenes.All[i].Family == family && CanTell(i, now, room)) least = Math.Min(least, toldToday[i]);
+        for (int i = 0; i < Scenes.All.Length; i++)
+            if (Scenes.All[i].Family == family && toldToday[i] == least && CanTell(i, now, room) && random.Next(++count) == 0) choice = i;
+        return choice;
+    }
+
+    /// <summary>She begins this story.</summary>
+    public void Begin(int scene, long now) {
+        Scene s = Scenes.All[scene];
+        lastScene = scene; toldAt[scene] = now; toldToday[scene]++;
+        if (runFamily == s.Family) runLength++; else { runFamily = s.Family; runLength = 1; }
+        foreach (Step step in s.Steps) { long rest = Scenes.Rest(step.Clip); if (rest > 0) clipFree[step.Clip + 1] = now + rest; }
+    }
+
+    /// <summary>She told it to its end: the need behind it is met a little, but not by telling one story after another.</summary>
+    public void Told(int scene, long now) {
+        int family = Scenes.All[scene].Family;
+        if (now - metAt[family] < MetGapMs) return;
+        metAt[family] = now;
+        Satisfied(family, false);
     }
 
     /// <summary>How long (ms) until being left alone leads to fidgeting (0), sitting down (1) and sleep (2): sooner when tired or bored.</summary>
@@ -611,6 +682,29 @@ static class Lines {
         { "typing", new[] { "You're on a roll! I'll work too.", "So much typing... let me help." } },
         { "curious", new[] { "What's up?", "Hmm?" } },
         { "sit", new[] { "Let me rest a little." } },
+        { "self_book", new[] { "Just one more chapter.", "Where was I...?", "Tea and a book. Perfect." } },
+        { "self_look", new[] { "Hm? ...Oh, nothing.", "Thought I saw something.", "What was that?" } },
+        { "self_stroll", new[] { "Nice spot.", "A change of view~", "Let's see it from here." } },
+        { "self_butterfly", new[] { "Oh! A butterfly!", "Look, a butterfly!", "Wait, is that...?" } },
+        { "self_chase", new[] { "Aww, it got away!", "Next time, butterfly!", "So close!" } },
+        { "self_giggle", new[] { "Pfft... I just remembered something.", "Hehe... nothing, nothing!", "Oh, that was a good one." } },
+        { "self_hum", new[] { "\u266A La la la... \u266A", "\u266A Hm hm hmm~ \u266A", "This tune is stuck in my head!" } },
+        { "self_cute", new[] { "Cute? Cute.", "Looking good today~", "There. All tidy!" } },
+        { "self_glance", new[] { "...Oh! I wasn't staring.", "Just checking on you~", "You look busy. Hehe." } },
+        { "self_glance.lonely", new[] { "...Are you still there?", "I keep looking over. Sorry!" } },
+        { "self_near", new[] { "I'll just be right here.", "It's nice having you around.", "I'm glad you're here." } },
+        { "self_near.lonely", new[] { "Good... you're still here.", "I missed having you around." } },
+        { "self_heart", new[] { "\u2661", "I like having you here \u2661", "This one's for you \u2661" } },
+        { "self_pretty", new[] { "Better? \u2661", "All fixed up~", "How do I look?" } },
+        { "self_restless", new[] { "So... what now?", "Is there anything to do?", "Hmm... now what?" } },
+        { "self_snack", new[] { "Snack break? Snack break.", "A little break won't hurt.", "Something warm, I think." } },
+        { "self_fidget", new[] { "Fine, I'll entertain myself. \u266A", "If nothing happens, I'll dance!", "Okay, moving a little!" } },
+        { "self_tired", new[] { "Coffee. Coffee will fix this.", "Need... caffeine...", "Just a little rest." } },
+        { "self_doze", new[] { "Mm... the words are swimming.", "Reading... reading... zz...", "My eyes keep closing..." } },
+        { "self_sigh", new[] { "Haah...", "One of those days...", "I'll just sit here a while." } },
+        { "self_study", new[] { "Next page, then a break.", "Let's study a little.", "I want to finish this chapter." } },
+        { "self_lookup", new[] { "Hmm, let me look that up.", "Wait, I read about this...", "Now where was that page?" } },
+        { "self_project", new[] { "Just a little side project.", "Let me finish my notes.", "Coffee first, then work!" } },
         { "offline", new[] { "We're offline...", "The internet is gone!" } },
         { "online", new[] { "Back online!", "The internet is back!" } },
         { "drive", new[] { "Ooh, a new drive!", "What's on that drive?" } },
@@ -638,6 +732,7 @@ static class Lines {
     }
 
     public static System.Collections.Generic.IEnumerable<string> Keys { get { return all.Keys; } }
+    public static string[] All(string key) { return all[key]; }
 
     public static string Greeting(Random random) {
         int hour = DateTime.Now.Hour;

@@ -23,7 +23,7 @@ sealed partial class Azusa {
     long cheerUntil, nextShot, nextMirror;
     const long ShotGapMs = 60000, MirrorGapMs = 10 * 60000;
     /// <summary>She is in the middle of saying something that matters: small things do not cut it short.</summary>
-    bool Telling { get { return clip == Act.Celebrate || clip == Act.Error || clip == Act.Scold || clip == Act.Greet || clip == Act.Glad || clip == Act.Cheer || clip == Act.Laugh || clip == Act.Wake; } }
+    bool Telling { get { return scene == null && (clip == Act.Celebrate || clip == Act.Error || clip == Act.Scold || clip == Act.Greet || clip == Act.Glad || clip == Act.Cheer || clip == Act.Laugh || clip == Act.Wake); } }
     /// <summary>The hello for someone who was away: a wave, or open arms when she missed them.</summary>
     int Welcome() { return mind.Welcome(); }
     bool Hello { get { return helloShown && (clip == Act.Greet || clip == Act.Glad); } }
@@ -64,7 +64,7 @@ sealed partial class Azusa {
     DateTime moodAt = DateTime.MinValue;
     long lockedAt, nextSulk, nextSave = 300000;
     string saidTone;                        // the colour of the last line, when it had one
-    static readonly System.Collections.Generic.Dictionary<string, int> feltBy = new System.Collections.Generic.Dictionary<string, int> {
+    internal static readonly System.Collections.Generic.Dictionary<string, int> feltBy = new System.Collections.Generic.Dictionary<string, int> {
         { "back", Mind.Ev.Back }, { "missed", Mind.Ev.Back }, { "held", Mind.Ev.Held }, { "waiting", Mind.Ev.Waiting }, { "music", Mind.Ev.Music }, { "watch", Mind.Ev.Video },
         { "drive", Mind.Ev.Small }, { "headphones", Mind.Ev.Small }, { "speakers", Mind.Ev.Small }, { "read", Mind.Ev.Small }, { "copy", Mind.Ev.Small }, { "cut", Mind.Ev.Small }, { "shot", Mind.Ev.Small },
         { "download", Mind.Ev.Good }, { "plugged", Mind.Ev.Good }, { "charged", Mind.Ev.Good }, { "online", Mind.Ev.Good }, { "offline", Mind.Ev.Bad }, { "unplugged", Mind.Ev.Bad }, { "battery", Mind.Ev.Battery },
@@ -99,8 +99,107 @@ sealed partial class Azusa {
         Say(string.Format(Lines.Pick(key, random), agents.Helpers));
     }
 
-    /// <summary>What she does by herself now.</summary>
-    int SelfAct(long now) { int next = mind.Self(now); return Act.IsWalk(next) ? WalkWhere() : next; }
+    // ------------------------------------------------------------------ the stories she tells by herself
+    // When nothing is happening she does not play one clip after another at random: she tells a little story
+    // of two to four clips that belong together, of the kind her feeling leans to (Mind.Plan). The pace option
+    // sets the standing between two stories, never between the steps of one. Whatever else starts a clip (an
+    // event, a tap, a helper, the menu) ends the story at once, and it is not taken up again.
+
+    Scene scene;                            // the story being told, or null
+    int sceneIndex, sceneStep;
+    long pauseUntil;                        // she stands for a moment between two steps
+    bool sceneOwn;                          // the Play that follows is the story's own next step
+    bool sceneDone;                         // the last story was told to its end
+    string sceneName;                       // the last story begun
+    readonly System.Collections.Generic.List<int> sceneTrace = new System.Collections.Generic.List<int>();
+    static readonly long[] sceneLineGap = { 15 * 60000, 20 * 60000, 30 * 60000 };
+
+    /// <summary>Begins the story that fits her now. Returns its first clip, or Idle when there is none to tell.</summary>
+    int SceneBegin(long now, out string line) {
+        line = null;
+        int index = mind.Plan(now, WalkWhere() != Act.Idle);
+        return index < 0 ? Act.Idle : SceneStart(index, now, out line);
+    }
+
+    int SceneStart(int index, long now, out string line) {
+        scene = Scenes.All[index]; sceneIndex = index; sceneName = scene.Name; sceneDone = false; pauseUntil = 0;
+        sceneTrace.Clear();
+        mind.Begin(index, now);
+        return SceneStep(0, now, out line);
+    }
+
+    /// <summary>The step from "from" on that can be played; when none is left the story is told.</summary>
+    int SceneStep(int from, long now, out string line) {
+        line = null;
+        for (int i = from; i < scene.Steps.Length; i++) {
+            Step step = scene.Steps[i];
+            int next = step.Clip == Scenes.Walk ? WalkWhere() : step.Clip;
+            if (next == Act.Idle) continue;                 // no room to walk any more: the story goes on without it
+            sceneStep = i; sceneOwn = true;
+            sceneTrace.Add(next);
+            // One line a story at most, and not in every story: she is seen all day.
+            if (step.Line != null && (step.Line != "sulk" || now >= nextSulk)
+                && Chats("scene", 1, (long)(sceneLineGap[pace] * (.8 + .6 * random.NextDouble())), true, now)) {
+                line = step.Line;
+                if (line == "sulk") nextSulk = now + 30 * 60000;
+            }
+            return next;
+        }
+        mind.Told(sceneIndex, now);
+        sceneDone = true;
+        EndScene(now);
+        return Act.Idle;
+    }
+
+    /// <summary>What follows the step or the pause that just ended.</summary>
+    int SceneNext(long now, out string line) {
+        line = null;
+        if (!auto || menu.Visible || Idle() > PresentMs) { EndScene(now); return Act.Idle; }      // nobody is there any more: being left alone takes over
+        if (clip == Act.Idle) { if (now < pauseUntil) return Act.Idle; }
+        else {
+            int pause = scene.Steps[sceneStep].PauseMs;
+            if (pause > 0 && sceneStep + 1 < scene.Steps.Length) { pauseUntil = now + pause; sceneOwn = true; return Act.Idle; }
+        }
+        pauseUntil = 0;
+        return SceneStep(sceneStep + 1, now, out line);
+    }
+
+    /// <summary>The story is over or was cut: the standing that the pace option asks for starts now.</summary>
+    void EndScene(long now) {
+        if (scene == null) return;
+        int family = scene.Family;
+        scene = null; pauseUntil = 0; sceneOwn = false;
+        double gap = paceGap[pace] * (.7 + .6 * random.NextDouble());
+        if (family == Mind.Family.Tired || family == Mind.Family.Sulky) gap = gap * 1.5 + 8000;       // worn out or sulking, she does less
+        nextSelf = now + (long)gap;
+    }
+
+    // ------------------------------------------------------------------ how much she talks
+    // Words she adds by herself (a comment, a line of a story) are rationed: never over another bubble, never
+    // within three minutes of anything she said, each kind with its own gap, and only so many an hour, by the pace
+    // option. News (a task finished, a kill, the battery) is not rationed: it is said when it happens.
+
+    static readonly int[] chatsPerHour = { 6, 4, 2 };
+    readonly long[] chatTimes = { long.MinValue / 2, long.MinValue / 2, long.MinValue / 2, long.MinValue / 2, long.MinValue / 2, long.MinValue / 2, long.MinValue / 2, long.MinValue / 2 };
+    readonly System.Collections.Generic.Dictionary<string, long> chatNext = new System.Collections.Generic.Dictionary<string, long>();
+    int chatAt;
+    long shownEnd = long.MinValue / 2;      // when the last bubble has been read
+    bool trialSure;                         // the trial: every chance comes up
+    const long QuietMs = 3 * 60000;
+
+    bool Chats(string key, double odds, long gapMs, bool capped, long now) {
+        if (!speech || hiddenByQuiet || locked || bubble.Active || now - shownEnd < QuietMs) return false;
+        long next;
+        if (chatNext.TryGetValue(key, out next) && now < next) return false;
+        if (capped) { int n = 0; foreach (long t in chatTimes) if (now - t < 3600000) n++; if (n >= chatsPerHour[pace]) return false; }
+        if (!trialSure && random.NextDouble() >= odds) return false;
+        if (capped) { chatTimes[chatAt] = now; chatAt = (chatAt + 1) % chatTimes.Length; }
+        chatNext[key] = now + gapMs;
+        return true;
+    }
+
+    /// <summary>For the trial: as if she had said nothing for a long time.</summary>
+    void Hush() { chatNext.Clear(); shownEnd = long.MinValue / 2; for (int i = 0; i < chatTimes.Length; i++) chatTimes[i] = long.MinValue / 2; bubble.Dismiss(); }
 
     void SetPace(int level, long now) { pace = level; nextSelf = now + paceGap[pace]; }
 
@@ -166,6 +265,9 @@ sealed partial class Azusa {
         if (thing == Happenings.Asked) { thing = 0; if (evt == 0) evt = Agents.Waiting; }      // Claude Code said so itself, through its hook
         if (session == 1) { locked = true; bubble.Dismiss(); SaveState(); }
         else if (session == 2) { locked = false; if (clipWatch != null) clipWatch.Refresh(); }
+        // Her own story stops when there is work, a film or a match, and when nobody can see her. This also covers the
+        // step in which she sits at her laptop by herself: typing that begins then starts no clip, so nothing else would end it.
+        if (scene != null && (Working || Watching || Playing || hiddenByQuiet || locked || asleep)) EndScene(now);
 
         // Whatever happens while she is in the user's hand, or while the computer is locked, waits until
         // she is free again: a finished task is still celebrated, a plugged charger still noticed.
@@ -215,7 +317,7 @@ sealed partial class Azusa {
             return;
         }
         if (Playing) return;                    // no boredom, sleep or mirror while the player is in a match
-        int bored = mind.IdleAction(away, now);
+        int bored = scene != null && clip != Act.Idle ? 0 : mind.IdleAction(away, now);       // a step on screen plays out first
         if (bored != 0) {
             if (bored == Act.Sleep) sleptAt = now;
             Play(bored, bored == Act.Sleep ? "sleep" : bored == Act.Bored ? "bored" : null);
@@ -331,11 +433,9 @@ sealed partial class Azusa {
         }
         if (Working) return Act.Work;
         if (Watching) return Act.Watch;         // back to the film after whatever interrupted it
+        if (scene != null) return SceneNext(now, out line);
         if (!auto || clip != Act.Idle || menu.Visible || Idle() > PresentMs || now < nextSelf) return Act.Idle;
-        nextSelf = now + (long)(paceGap[pace] * (.7 + .6 * random.NextDouble()));
-        int family = mind.Best(false);
-        if ((family == Mind.Family.Tired || family == Mind.Family.Sulky) && random.Next(2) == 0) return Act.Idle;     // worn out or sulking, she does less
-        return SelfAct(now);
+        return SceneBegin(now, out line);
     }
 
     // ------------------------------------------------------------------ copy, cut, paste
@@ -378,7 +478,8 @@ sealed partial class Azusa {
         bool copied = n.CopyAt >= 0, pasted = n.PasteAt >= 0;
         // Not now: nobody sees her, she is saying something that matters, or she is in the middle of an answer to the user.
         bool not = hiddenByQuiet || asleep || Telling || now < greetingUntil || tapDue != 0 || menu.Visible || (rift != null && rift.InGame)
-            || clip == Act.Pat || clip == Act.Shy || clip == Act.Mirror || clip == Act.Read || clip == Act.Heart || clip == Act.Coffee || clip == Act.Paste || Act.IsWalk(clip);
+            || clip == Act.Pat || clip == Act.Paste || Act.IsWalk(clip)
+            || (scene == null && (clip == Act.Shy || clip == Act.Mirror || clip == Act.Read || clip == Act.Heart || clip == Act.Coffee));       // those are answers to the user; inside her own story they are only pastime
         if (n.ShotAt >= 0 && !copied && !not && now >= nextShot) { nextShot = now + ShotGapMs; act = Act.Mirror; line = "shot"; return; }
         if (!copied && !pasted) return;
         clipTimes[clipTimeAt] = now; clipTimeAt = (clipTimeAt + 1) % clipTimes.Length;
@@ -460,7 +561,7 @@ sealed partial class Azusa {
         var kinds = new ToolStripMenuItem("الشخصية");
         for (int i = 0; i < Mind.Personalities.Length; i++) {
             int k = i;
-            kinds.DropDownItems.Add(Mind.Personalities[k], null, delegate { mind.Select(k); Play(SelfAct(clock.ElapsedMilliseconds), null); });
+            kinds.DropDownItems.Add(Mind.Personalities[k], null, delegate { mind.Select(k); long t = clock.ElapsedMilliseconds; EndScene(t); string words; int first = SceneBegin(t, out words); Play(first, words); });
         }
         kinds.DropDownOpening += delegate { for (int j = 0; j < kinds.DropDownItems.Count; j++) ((ToolStripMenuItem)kinds.DropDownItems[j]).Checked = j == mind.Personality; };
         menu.Items.Add(kinds);
@@ -519,7 +620,15 @@ sealed partial class Azusa {
         panel.Show(this);
     }
 
-    void RefreshPanel() { if (panel != null && !panel.IsDisposed) { panel.Working = Working; panel.Asleep = asleep; panel.Invalidate(); } }
+    void RefreshPanel() {
+        if (panel == null || panel.IsDisposed) return;
+        panel.Working = Working; panel.Asleep = asleep;
+        // What the panel says she leans to is what she then does: the story on screen, or the kind the next one will be.
+        int leaning = scene != null ? scene.Family : Working ? mind.Best(true) : mind.Leaning(clock.ElapsedMilliseconds, WalkWhere() != Act.Idle);
+        panel.Leaning = leaning < 0 ? mind.Best(false) : leaning;
+        panel.Story = scene != null ? scene.Arabic : null;
+        panel.Invalidate();
+    }
 
     /// <summary>A tray icon made from her own face, with the same menu.</summary>
     void MakeTrayIcon() {

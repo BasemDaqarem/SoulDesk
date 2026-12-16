@@ -86,7 +86,7 @@ sealed partial class Azusa : Form {
     long Tick() {
         long now = clock.ElapsedMilliseconds;
         if (paused) { if (frozenAt < 0) frozenAt = now; return now + 250; }
-        if (frozenAt >= 0) { long slept = now - frozenAt; begin += slept; swingAt += slept; danceUntil += slept; fightHoldUntil += slept; frozenAt = -1; }      // the pause is taken out of every clock a clip runs on
+        if (frozenAt >= 0) { long slept = now - frozenAt; begin += slept; swingAt += slept; danceUntil += slept; fightHoldUntil += slept; nextSelf += slept; if (pauseUntil > 0) pauseUntil += slept; frozenAt = -1; }      // the pause is taken out of every clock a clip runs on
         Demo(now);
         RunTrial(now);
         Think(now);
@@ -96,6 +96,7 @@ sealed partial class Azusa : Form {
 
         bool ended;
         int frame = Playhead(now, out ended);
+        if (!ended && scene != null && clip == Act.Idle && pauseUntil > 0 && now >= pauseUntil) ended = true;     // the pause inside a story is over
         if (ended) {
             string line;
             int next = Next(now, out line);
@@ -103,6 +104,7 @@ sealed partial class Azusa : Form {
             // straight on into its first frame, with no fade.
             if (next == Act.Idle && clip == Act.Idle && line == null && !walkBlocked) begin = FrameTime(clips[clip].Count);
             else Play(next, line);
+            sceneOwn = false;
             frame = Playhead(now, out ended);
         }
         if (Act.IsWalk(clip) && !down) Walk(frame);
@@ -193,6 +195,9 @@ sealed partial class Azusa : Form {
     /// <summary>Starts a clip, cross-fading from whatever is on screen. "line" is a key of Lines or null.</summary>
     unsafe void Play(int next, string line) {
         long now = clock.ElapsedMilliseconds;
+        bool own = sceneOwn;                    // the next step of the story she is telling; anything else ends the story
+        sceneOwn = false;
+        if (scene != null && !own) EndScene(now);
         if (hasImage && surface != null) {
             Marshal.Copy((IntPtr)surface.Bits, previous, 0, previous.Length);
             fadeFrom = now;
@@ -209,17 +214,22 @@ sealed partial class Azusa : Form {
             fightHoldUntil = fightHigh == 0 ? 0 : begin + fightHigh * 1000L / Clip.Fps + (trialDir != null ? 2500 : 2500 + random.Next(3500));
             fightCutAt = 0;
         }
-        helloShown = (next == Act.Greet || next == Act.Glad) && (line == null || line == "back" || line == "missed");
+        helloShown = !own && (next == Act.Greet || next == Act.Glad) && (line == null || line == "back" || line == "missed");
         if (next != Act.Copy) pasteNext = false;     // whatever cut the writing short, the note is not stuck afterwards
         asleep = next == Act.Sleep; walkBlocked = false; walkOrigin = Left;
         if (next == Act.Dance) danceUntil = now + 3L * clips[next].Count * 1000 / Clip.Fps - 300;
-        mind.Record(next, now);
+        mind.Record(next, now, own);
         RefreshPanel();
         if (line != null) Tell(line);
         if (pacer != null) pacer.Now();
     }
 
-    void Say(string text) { if (speech && text != null && !hiddenByQuiet) bubble.Say(text, clock.ElapsedMilliseconds); }
+    void Say(string text) {
+        if (!speech || text == null || hiddenByQuiet) return;
+        long now = clock.ElapsedMilliseconds;
+        shownEnd = now + 1700 + 60 * text.Length;
+        bubble.Say(text, now);
+    }
 
     /// <summary>Tells the decoder which frames come next, following loops and the likely next clip.</summary>
     void Request(long now, int frame) {

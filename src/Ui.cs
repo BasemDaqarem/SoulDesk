@@ -115,6 +115,8 @@ sealed class MoodPanel : Form {
     readonly int days;
     readonly float scale = Look.Scale();
     public bool Working, Asleep;        // set by the window before each repaint
+    public int Leaning;                 // the kind of thing she does by herself now
+    public string Story;                // the little story she is telling, if any
 
     public MoodPanel(Mind mind, int days) {
         this.mind = mind; this.days = days;
@@ -157,7 +159,7 @@ sealed class MoodPanel : Form {
             for (int i = 0; i < Math.Min(4, mind.CauseCount); i++)
                 g.DrawString(mind.CauseText(i), tiny, dim, new RectangleF(left, top + (22 + i * 19) * s, width, 17 * s), rtl);
             if (mind.CauseCount == 0) g.DrawString("لا شيء بعد", tiny, dim, new RectangleF(left, top + 22 * s, width, 17 * s), rtl);
-            g.DrawString("تميل الآن إلى: " + Mind.Family.Names[mind.Best(Working)], small, white, new RectangleF(left, top + 104 * s, width, 18 * s), rtl);
+            g.DrawString("تميل الآن إلى: " + Mind.Family.Names[Leaning] + (Story != null ? " · " + Story : ""), small, white, new RectangleF(left, top + 104 * s, width, 18 * s), rtl);
         }
     }
 }

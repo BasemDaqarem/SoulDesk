@@ -169,7 +169,7 @@ static class Tests {
     public static bool Run(string[] args) {
         try {
             switch (args[0]) {
-                case "test": Clips(); Blending(); Moods(); Pulls(); Helpers(); Things(); Copying(); League(); SettingsFile(); Decoder(); Say("ALL OK"); break;
+                case "test": Clips(); Blending(); Moods(); Stories(); Pulls(); Helpers(); Things(); Copying(); League(); SettingsFile(); Decoder(); Say("ALL OK"); break;
                 case "hook": {      // AzusaTest.exe hook on|off|check : the Claude Code hook that points at Azusa.exe
                     if (args[1] == "check") {
                         string text = File.ReadAllText(ClaudeHook.SettingsPath), same = ClaudeHook.Apply(text, ClaudeHook.Installed(), Path.Combine(dir, "Azusa.exe"));
@@ -192,7 +192,7 @@ static class Tests {
                     }
                     break;
                 }
-                case "moods": listing = true; Moods(); break;       // AzusaTest.exe moods : the mood checks alone, listing every failure
+                case "moods": listing = true; Moods(); Stories(); break;       // AzusaTest.exe moods : the mood checks alone, listing every failure
                 case "mood": MoodDay(args.Length > 1 ? args[1] : "0", args.Length > 2 ? args[2] : "productive"); break;      // AzusaTest.exe mood [0-6|all] [scenario] : her levels over a scripted day
                 case "lol": Say(Rift.Probe()); break;       // AzusaTest.exe lol : what League of Legends serves right now
                 case "screen": {    // AzusaTest.exe screen : is the "a program keeps the screen on" reading alive?
@@ -291,6 +291,128 @@ static class Tests {
         return true;
     }
 
+    static int Frames(int clip) {
+        using (Clip c = Open(clip == Scenes.Walk ? Act.WalkRight : clip)) { int first, end; Act.Range(c.Id, c.Count, out first, out end); return end - first; }
+    }
+
+    /// <summary>The stories she tells by herself: the catalogue keeps its rules, and the choice follows her feeling without repeating itself.</summary>
+    static void Stories() {
+        int[] allowed = { Act.Bored, Act.Coffee, Act.Butterfly, Act.Sit, Act.Curious, Act.Dance, Act.Shy, Act.Joke, Act.Read, Act.Mirror, Act.Glad, Act.Heart, Act.Laugh, Act.Work, Scenes.Walk };
+        var perFamily = new int[Mind.Family.Count]; var open = new int[Mind.Family.Count];
+        var names = new System.Collections.Generic.HashSet<string>();
+        var length = new System.Collections.Generic.Dictionary<int, int>();
+        foreach (int k in allowed) length[k] = Frames(k);
+        foreach (Scene s in Scenes.All) {
+            string n = "story " + s.Name + ": ";
+            Check(names.Add(s.Name) && s.Arabic.Length > 0, n + "has a name of its own");
+            Check(s.Steps.Length >= 2 && s.Steps.Length <= 4, n + "two to four steps");
+            int ms = 0, lines = 0, walks = 0; bool special = s.Only != 0 || s.Never != 0 || s.MinBond > 0 || s.MinEnergy > 0;
+            for (int i = 0; i < s.Steps.Length; i++) {
+                Step step = s.Steps[i]; int c = step.Clip; bool last = i == s.Steps.Length - 1;
+                Check(Array.IndexOf(allowed, c) >= 0, n + "only clips that mean nothing else");
+                ms += length[c] * 1000 / Clip.Fps + (last ? 0 : step.PauseMs);
+                Check(step.PauseMs >= 0 && step.PauseMs <= Scenes.MaxPauseMs, n + "short pauses");
+                Check(i == 0 || s.Steps[i - 1].Clip != c, n + "no clip twice in a row");
+                if (c == Scenes.Walk) walks++;
+                if (Scenes.Rest(c) > 0) special = true;
+                if (step.Line != null) {
+                    lines++;
+                    Check((step.Line.StartsWith("self_") || step.Line == "sulk") && Lines.Pick(step.Line, new Random(1)) != null, n + "its line exists and is a line of her own: " + step.Line);
+                }
+                if (c == Act.Sit) Check(last, n + "sitting down is how a story ends");
+                if (c == Act.Bored) Check(last || step.PauseMs >= 2000, n + "after the stool she stands a moment");
+                if (c == Act.Laugh) Check(i > 0 && s.Steps[i - 1].Clip == Act.Joke, n + "she laughs only at her own joke");
+                if (c == Act.Glad) Check(i > 0, n + "open arms never come first");
+                if (c == Act.Mirror && !last) Check(Array.IndexOf(new[] { Act.Joke, Act.Glad, Act.Heart }, s.Steps[i + 1].Clip) >= 0, n + "after the mirror comes something glad");
+                if (c == Act.Heart) Check(s.MinBond >= 50, n + "a heart out of nowhere only for a friend");
+                if (c == Act.Work) Check(s.Only == 1 << Mind.Diligent && last, n + "only the diligent one sits down to work by herself, and last");
+                if (s.Family == Mind.Family.Tired || s.Family == Mind.Family.Sulky) Check(Array.IndexOf(new[] { Act.Joke, Act.Dance, Act.Glad, Act.Heart, Act.Laugh }, c) < 0, n + "nothing merry when worn out or sulking");
+                if (s.Family == Mind.Family.Playful || s.Family == Mind.Family.Affectionate) Check(c != Act.Bored, n + "no boredom in a merry story");
+            }
+            Check(ms <= Scenes.MaxMs, n + "not longer than " + Scenes.MaxMs / 1000 + " s (" + ms / 1000 + ")");
+            Check(lines <= 1 && walks <= 1, n + "one line and one walk at most");
+            perFamily[s.Family]++; if (!special) open[s.Family]++;
+        }
+        for (int f = 0; f < Mind.Family.Count; f++) Check(perFamily[f] >= 3 && open[f] >= 2, "every kind has three stories, two of them for everyone and any time: " + Mind.Family.English[f]);
+        foreach (string key in Lines.Keys) if (key.StartsWith("self_")) Check(!Azusa.feltBy.ContainsKey(key), "her own pastime does not move her mood: " + key);
+
+        var time = new[] { new DateTime(2026, 1, 5, 14, 0, 0) };
+        // The same seed tells the same stories.
+        Mind one = NewMind(0, time), two = NewMind(0, time);
+        for (int i = 0; i < 50; i++) {
+            long now = i * 40000L; int a = one.Plan(now, true), b = two.Plan(now, true);
+            Check(a == b && a >= 0, "the choice is repeatable");
+            one.Begin(a, now); two.Begin(b, now);
+        }
+        // What she feels decides the kind; every kind can be reached.
+        Func<int, Mind> fresh = k => NewMind(k, time);
+        Mind m = fresh(0);
+        Check(m.Leaning(0, true) == Mind.Family.Calm, "at rest: calm stories");
+        m.Put(Mind.Joy, 80); Check(m.Leaning(0, true) == Mind.Family.Playful, "merry: playful stories");
+        m = fresh(0); m.Put(Mind.Company, 85); m.Put(Mind.Bond, 60); Check(m.Leaning(0, true) == Mind.Family.Affectionate, "missing the user: stories about being near");
+        m = fresh(0); m.Put(Mind.Boredom, 80); Check(m.Leaning(0, true) == Mind.Family.Restless, "bored: restless stories");
+        m = fresh(0); m.Put(Mind.Energy, 95); Check(m.Leaning(0, true) == Mind.Family.Tired, "worn out: tired stories");
+        Check(fresh(Mind.Diligent).Leaning(0, true) == Mind.Family.Focused && fresh(Mind.Cheerful).Leaning(0, true) == Mind.Family.Playful, "temperament shows in the stories");
+        for (int k = 0; k < Mind.Personalities.Length; k++) {
+            m = fresh(k); m.Put(Mind.Joy, 85); m.Put(Mind.Irk, 70);
+            Check(m.Leaning(0, true) == Mind.Family.Sulky, "cross: she sulks and never plays, however merry she was (personality " + k + ")");
+        }
+        // Over a long quiet afternoon, for every personality and state.
+        for (int k = 0; k < Mind.Personalities.Length; k++)
+            for (int state = 0; state < 5; state++) {
+                m = fresh(k);
+                if (state == 1) m.Put(Mind.Joy, 80); else if (state == 2) m.Put(Mind.Boredom, 80); else if (state == 3) m.Put(Mind.Energy, 95); else if (state == 4) m.Put(Mind.Irk, 70);
+                m.Put(Mind.Bond, state == 1 ? 70 : 20);
+                int previous = -1, told = 0; var at = new long[Scenes.All.Length]; var free = new System.Collections.Generic.Dictionary<int, long>();
+                var count = new int[Scenes.All.Length]; var kinds = new System.Collections.Generic.HashSet<int>();
+                for (int i = 0; i < at.Length; i++) at[i] = long.MinValue / 2;
+                for (int i = 0; i < 300; i++) {
+                    long now = i * 37000L;
+                    int leaning = m.Leaning(now, true), a = m.Plan(now, true);
+                    Check((a < 0) == (leaning < 0), "she leans to nothing exactly when there is no story to tell");
+                    if (a < 0) continue;
+                    Scene s = Scenes.All[a];
+                    Check(s.Family == leaning, "the story is of the kind she leans to");
+                    Check(a != previous && now - at[a] >= 180000, "never the same story twice in a row, nor within three minutes");
+                    Check((s.Only == 0 || (s.Only & 1 << k) != 0) && (s.Never & 1 << k) == 0 && m.Get(Mind.Bond) >= s.MinBond, "a story suits who she is (" + s.Name + ", personality " + k + ")");
+                    foreach (Step step in s.Steps) {
+                        long until;
+                        Check(!free.TryGetValue(step.Clip, out until) || now >= until, "the special clips do not come round too often (" + s.Name + ")");
+                        if (Scenes.Rest(step.Clip) > 0) free[step.Clip] = now + Scenes.Rest(step.Clip);
+                    }
+                    m.Begin(a, now); m.Told(a, now);
+                    previous = a; at[a] = now; count[a]++; told++; kinds.Add(s.Family);
+                }
+                Check(told >= 60, "there is something to tell most of the time (personality " + k + ", state " + state + ": " + told + ")");
+                if (state == 0) Check(kinds.Count >= 2, "a quiet afternoon is not all of one colour (personality " + k + ")");
+                if (state == 4) Check(!kinds.Contains(Mind.Family.Playful) && !kinds.Contains(Mind.Family.Affectionate), "nothing merry while she is cross (personality " + k + ")");
+            }
+        // No room beside her: no story with a walk.
+        m = fresh(0);
+        for (int i = 0; i < 80; i++) {
+            int a = m.Plan(i * 200000L, false);
+            if (a < 0) continue;
+            foreach (Step step in Scenes.All[a].Steps) Check(step.Clip != Scenes.Walk, "no walk where there is no room");
+            m.Begin(a, i * 200000L);
+        }
+        // A new day starts the count again; her own coffee does not rest her; a need is met once in a while only.
+        m = fresh(0); m.Put(Mind.Energy, 95);
+        int energy = m.Get(Mind.Energy);
+        m.Record(Act.Coffee, 0, true); m.Record(Act.Sit, 1, true);
+        Check(m.Get(Mind.Energy) == energy, "her own cup of coffee shows she is tired; it does not rest her");
+        m.Record(Act.Coffee, 100000, false);
+        Check(m.Get(Mind.Energy) > energy, "a break the user is reminded of does");
+        m = fresh(0); m.Put(Mind.Boredom, 80);
+        int index = Scenes.Find("rest_snack"); int bored = m.Get(Mind.Boredom);
+        m.Begin(index, 0); m.Told(index, 0);
+        int after = m.Get(Mind.Boredom);
+        m.Told(index, 600000);
+        Check(after < bored && m.Get(Mind.Boredom) == after, "a story eases the need behind it, but not one story after another");
+        m.Told(index, 1900000);
+        Check(m.Get(Mind.Boredom) < after, "half an hour later it does again");
+        Say("stories ok: " + Scenes.All.Length);
+    }
+
     /// <summary>The mood model keeps its promises for every personality.</summary>
     static void Moods() {
         var time = new[] { new DateTime(2026, 1, 5, 14, 0, 0) };
@@ -305,14 +427,6 @@ static class Tests {
                 if (action == Act.Sleep) sleep = (int)t;
             }
             Check(sleep > 20000 && steps == 3, "bored, then sits, then sleeps (personality " + k + ")");
-            int previous = 0;
-            for (int i = 1; i < 300; i++) {
-                int a = mind.Self(i * 1000);
-                Check(a >= 1 && a <= Act.Count && (a != previous || a == Act.Idle), "never the same clip twice in a row");
-                Check(a != Act.Greet && a != Act.Think && a != Act.Scold && a != Act.Celebrate && a != Act.Error, "by herself she never does what means something else (personality " + k + ")");
-                Check(a != Act.Heart || mind.Get(Mind.Bond) >= 50, "a heart out of nowhere only for a friend");
-                mind.Record(a, i * 1000); previous = a;
-            }
             foreach (Zone zone in new[] { Zone.Head, Zone.Body, Zone.Legs })
                 for (int n = 1; n <= 8; n++) { int a = mind.Tap(n, zone, 900000 + n); Check(a >= 1 && a <= Act.Count && a != Act.Drag, "tap answer"); }
         }
@@ -462,11 +576,11 @@ static class Tests {
         // Words.
         foreach (string key in Lines.Keys) {
             int dot = key.IndexOf('.');
+            foreach (string line in Lines.All(key)) foreach (char c in line) Check(c < 0x0590 || c > 0x06FF, "lines are in English: " + key);
             if (dot < 0) continue;
             bool found = false;
             foreach (string k in Lines.Keys) if (k == key.Substring(0, dot)) found = true;
             Check(found && Array.IndexOf(new[] { "up", "low", "lonely", "sleepy", "cross" }, key.Substring(dot + 1)) >= 0, "a line in a tone has its plain line: " + key);
-            foreach (string line in new[] { Lines.Pick(key, new Random(1)), Lines.Pick(key, new Random(2)) }) foreach (char c in line) Check(c < 0x0590 || c > 0x06FF, "lines are in English: " + key);
         }
         bool toned;
         Check(Lines.Pick("back", "lonely", new Random(1), out toned) != null && toned && Lines.Pick("stroke", "lonely", new Random(1), out toned) != null && toned, "a lonely line, or failing that a low one");

@@ -382,7 +382,7 @@ sealed partial class Azusa {
         int[] things = { Happenings.Offline, Happenings.Online, Happenings.Drive, Happenings.Downloaded, Happenings.Headphones, Happenings.Speakers,
             Happenings.Pdf, Happenings.GameStart, Happenings.Died, Happenings.Killed, Happenings.Streak, Happenings.Won, Happenings.Lost };
         int[] answers = { Act.Error, Act.Glad, Act.Curious, Act.Heart, Act.Curious, Act.Curious,
-            Act.Read, Act.Cheer, Act.Laugh, Act.Celebrate, Act.Cheer, Act.Dance, Act.Error };
+            Act.Read, Act.Cheer, Act.Error, Act.Dance, Act.Cheer, Act.Dance, Act.Error };
         string[] words = { "offline", "online", "drive", "download", "headphones", "speakers",
             "read", "game", "died", "kill", "streak", "won", "lost" };
         for (int i = 0; i < things.Length; i++) {
@@ -424,7 +424,7 @@ sealed partial class Azusa {
         Section("a League of Legends match");
         var league = new FakeLeague();
         rift = new Rift(happenings.Post, league.Fetch, () => league.Running, false);
-        Play(Act.Idle, null); cheerUntil = nextKillClip = nextDeathClip = nextAssist = nextObjective = 0; yield return 300; said = null;
+        Play(Act.Idle, null); cheerUntil = nextKillClip = nextDeathClip = nextAssist = nextObjective = nextAllyClip = nextTeamLine = 0; yield return 300; said = null;
         league.Add("GameStart", null); rift.Poll();
         foreach (int w in Wait("the match starts: she cheers the player on", () => clip == Act.Cheer && said == "game", 2000)) yield return w;
         Expect("clicks pass through her to the game", Playing && Native.IsClickThrough(Handle));
@@ -449,11 +449,19 @@ sealed partial class Azusa {
         yield return 100;
         Expect("picked up standing at ease, not from the opening strokes again", shown >= 209);
         said = null; league.Kill("Foe", "Azu", null); rift.Poll();
-        foreach (int w in Wait("the player dies: she laughs", () => clip == Act.Laugh && said == "died", 2000)) yield return w;
+        foreach (int w in Wait("the player dies: she is sad", () => clip == Act.Error && said == "died", 2000)) yield return w;
         said = null; league.Kill("Friend", "Foe", "Azu"); rift.Poll(); yield return 700;
-        Expect("an assist gets a word and no clip", said == "assist" && clip == Act.Laugh);
+        Expect("an assist gets a word and no clip", said == "assist" && clip == Act.Error);
         said = null; league.Kill("Foe", "Azu", null); rift.Poll(); yield return 700;
-        Expect("dying again so soon: a word, not the whole laugh again", said == "died" && clip == Act.Laugh);
+        Expect("dying again so soon: a word, not the whole clip again", said == "died" && clip == Act.Error);
+        said = null; league.Kill("Foe", "Azu", null); rift.Poll();
+        foreach (int w in Wait("the third death: she cannot help laughing", () => clip == Act.Laugh && said == "died_funny", 2000)) yield return w;
+        said = null; league.Kill("Friend", "Foe", null); rift.Poll();
+        foreach (int w in Wait("a teammate's kill: a small gladness", () => clip == Act.Glad && said == "ally_kill", 2000)) yield return w;
+        nextTeamLine = 0; said = null; league.Kill("Foe", "Friend", null); rift.Poll(); yield return 700;
+        Expect("a teammate's death: a word", said == "ally_died" && clip == Act.Glad);
+        nextKillClip = 0; said = null; league.Kill("Azu", "Foe", null); rift.Poll();
+        foreach (int w in Wait("the player's own kill: she dances", () => clip == Act.Dance && said == "kill", 2000)) yield return w;
         league.Add("BaronKill", "\"Stolen\":\"False\",\"KillerName\":\"Friend\",\"Assisters\":[]"); rift.Poll();
         foreach (int w in Wait("the baron for the player's side: she is glad", () => clip == Act.Glad && said == "objective_big", 2000)) yield return w;
         league.Time = 1500; league.Add("GameEnd", "\"Result\":\"Win\""); rift.Poll();

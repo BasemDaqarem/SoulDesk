@@ -33,7 +33,7 @@ sealed partial class Azusa {
     /// <summary>A match is running (League of Legends says so itself): her place is sword practice beside the player.</summary>
     bool Playing { get { return events && rift != null && rift.InGame; } }
     bool clickThrough;                      // during a match clicks pass through her to the game
-    long nextKillClip, nextDeathClip, nextAssist, nextObjective;
+    long nextKillClip, nextDeathClip, nextAssist, nextObjective, nextAllyClip, nextTeamLine;
     int milestone;                          // a round number of days together, celebrated after the greeting
     int sessionEvent;                       // set by Windows when the session is locked (1) or unlocked (2)
 
@@ -191,6 +191,13 @@ sealed partial class Azusa {
         // In a match the small things get a word, not a clip: the sword goes on.
         if (events && thing == Happenings.Assist) { thing = 0; if (now >= nextAssist) { nextAssist = now + 90000; said = "assist"; Say(Lines.Pick("assist", random)); } }
         else if (events && thing == Happenings.Objective) { thing = 0; if (now >= nextObjective) { nextObjective = now + 60000; said = "objective"; Say(Lines.Pick("objective", random)); } }
+        else if (events && (thing == Happenings.AllyDied || thing == Happenings.TheirObjective || thing == Happenings.Turret || thing == Happenings.TurretLost
+            || (thing == Happenings.AllyKill && now < nextAllyClip))) {
+            string words = thing == Happenings.AllyDied ? "ally_died" : thing == Happenings.TheirObjective ? "their_objective" : thing == Happenings.Turret ? "turret"
+                : thing == Happenings.TurretLost ? "turret_lost" : "ally_kill";
+            thing = 0;
+            if (now >= nextTeamLine) { nextTeamLine = now + 20000; said = words; Say(Lines.Pick(words, random)); }
+        }
         else if (events && thing == Happenings.Killed && now < nextKillClip) { thing = 0; said = "kill"; Say(Lines.Pick("kill", random)); }
         else if (events && thing == Happenings.Died && now < nextDeathClip) { thing = 0; said = "died"; Say(Lines.Pick("died", random)); }
         if (clipAct != 0) { act = clipAct; line = clipLine; }
@@ -208,8 +215,11 @@ sealed partial class Azusa {
         else if (events && thing == Happenings.Headphones) { act = Act.Curious; line = "headphones"; }
         else if (events && thing == Happenings.Speakers) { act = Act.Curious; line = "speakers"; }
         else if (events && thing == Happenings.GameStart && now >= cheerUntil) { cheerUntil = now + 160L * 1000 / Clip.Fps; act = Act.Cheer; line = "game"; }
-        else if (events && thing == Happenings.Died) { nextDeathClip = now + 45000; act = Act.Laugh; line = "died"; }
-        else if (events && thing == Happenings.Killed) { nextKillClip = now + 30000; act = Act.Celebrate; line = "kill"; }
+        else if (events && thing == Happenings.Died) { nextDeathClip = now + 45000; act = Act.Error; line = "died"; }
+        else if (events && thing == Happenings.DiedFunny) { nextDeathClip = now + 45000; act = Act.Laugh; line = "died_funny"; }
+        else if (events && thing == Happenings.Killed) { nextKillClip = now + 30000; act = Act.Dance; line = "kill"; }
+        else if (events && thing == Happenings.AllyKill) { nextAllyClip = now + 40000; nextTeamLine = now + 20000; act = Act.Glad; line = "ally_kill"; }
+        else if (events && thing == Happenings.Aced) { act = Act.Error; line = "aced"; }
         else if (events && thing == Happenings.Streak) { act = Act.Cheer; line = "streak"; }
         else if (events && thing == Happenings.Ace) { act = Act.Cheer; line = "ace"; }
         else if (events && thing == Happenings.BigObjective) { act = Act.Glad; line = "objective_big"; }

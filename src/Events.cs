@@ -16,7 +16,8 @@ using System.Threading;
 sealed class Happenings : IDisposable {
     public const int Drive = 1, Offline = 2, Online = 3, Downloaded = 4, Headphones = 5, Speakers = 6, Asked = 7,
         Pdf = 11, GameStart = 12, Died = 13, Killed = 14, Streak = 15, Won = 16, Lost = 17,
-        Assist = 18, Objective = 19, BigObjective = 20, Ace = 21, Ended = 22;
+        Assist = 18, Objective = 19, BigObjective = 20, Ace = 21, Ended = 22,
+        AllyKill = 23, AllyDied = 24, TheirObjective = 25, Aced = 26, Turret = 27, TurretLost = 28, DiedFunny = 29;
     const int LookMs = 2000;
     static readonly string[] partial = { ".crdownload", ".part", ".partial", ".download", ".opdownload", ".tmp" };
 
@@ -387,7 +388,7 @@ sealed class Rift : IDisposable {
     readonly Dictionary<string, string> teams = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     volatile bool stop;
     string me, myName, myOldName, myTeam;
-    int seen = -1, silent, looks;
+    int seen = -1, silent, looks, deaths;
     bool over;              // the result has been told: nothing more comes from this match
     double latest;          // game time of the newest event, in seconds
 
@@ -433,7 +434,7 @@ sealed class Rift : IDisposable {
     /// <summary>The match is gone. If it was a real match and nobody said how it ended, that is still worth a word.</summary>
     void Leave() {
         if (InGame && latest >= 600) post(Happenings.Ended);
-        InGame = false; over = false; me = myName = myOldName = myTeam = null; teams.Clear(); seen = -1; silent = 0; looks = 0; latest = 0;
+        InGame = false; over = false; me = myName = myOldName = myTeam = null; teams.Clear(); seen = -1; silent = 0; looks = 0; latest = 0; deaths = 0;
     }
 
     static string Get(string what) {
@@ -479,6 +480,11 @@ sealed class Rift : IDisposable {
         string team;
         return Me(name) || (myTeam != null && teams.TryGetValue(name, out team) && Same(team, myTeam));
     }
+    /// <summary>Someone known to be on the other side.</summary>
+    bool Theirs(string name) {
+        string team;
+        return myTeam != null && !Me(name) && teams.TryGetValue(name, out team) && team.Length > 0 && !Same(team, myTeam);
+    }
     static bool Number(Dictionary<string, object> e, string key, out double value) {
         object o; value = 0;
         if (!e.TryGetValue(key, out o) || o == null) return false;
@@ -491,10 +497,11 @@ sealed class Rift : IDisposable {
         switch (what) {
             case Happenings.Won: case Happenings.Lost: return 6;
             case Happenings.GameStart: case Happenings.Ace: return 5;
-            case Happenings.Streak: return 4;
-            case Happenings.Died: case Happenings.BigObjective: return 3;
+            case Happenings.Streak: case Happenings.Aced: return 4;
+            case Happenings.Died: case Happenings.DiedFunny: case Happenings.BigObjective: return 3;
             case Happenings.Killed: return 2;
-            case Happenings.Objective: case Happenings.Assist: return 1;
+            case Happenings.Objective: case Happenings.Assist: case Happenings.AllyKill: case Happenings.AllyDied:
+            case Happenings.TheirObjective: case Happenings.Turret: case Happenings.TurretLost: return 1;
         }
         return 0;
     }
@@ -535,17 +542,21 @@ sealed class Rift : IDisposable {
         switch (Text(e, "EventName")) {
             case "GameStart": return Happenings.GameStart;
             case "ChampionKill":
-                if (Me(Text(e, "VictimName"))) return Happenings.Died;
+                string victim = Text(e, "VictimName");
+                // Dying is sad; but the third time, and the sixth, she cannot help laughing.
+                if (Me(victim)) return ++deaths % 3 == 0 ? Happenings.DiedFunny : Happenings.Died;
                 if (Me(killer)) return Happenings.Killed;
                 object helpers;
                 if (e.TryGetValue("Assisters", out helpers) && helpers is object[])
                     foreach (object helper in (object[])helpers) if (helper != null && Me(helper.ToString())) return Happenings.Assist;
-                return 0;
+                if (Ours(killer) && Theirs(victim)) return Happenings.AllyKill;
+                return Ours(victim) && Theirs(killer) ? Happenings.AllyDied : 0;
             case "Multikill": return Me(killer) ? Happenings.Streak : 0;
-            case "Ace": return myTeam != null && Same(Text(e, "AcingTeam"), myTeam) ? Happenings.Ace : 0;
-            case "BaronKill": return Ours(killer) ? Happenings.BigObjective : 0;
-            case "DragonKill": return !Ours(killer) ? 0 : stolen || Same(Text(e, "DragonType"), "Elder") ? Happenings.BigObjective : Happenings.Objective;
-            case "HeraldKill": case "HordeKill": case "AtakhanKill": return !Ours(killer) ? 0 : stolen ? Happenings.BigObjective : Happenings.Objective;
+            case "Ace": return myTeam == null || Text(e, "AcingTeam").Length == 0 ? 0 : Same(Text(e, "AcingTeam"), myTeam) ? Happenings.Ace : Happenings.Aced;
+            case "BaronKill": return Ours(killer) ? Happenings.BigObjective : Theirs(killer) ? Happenings.TheirObjective : 0;
+            case "DragonKill": return !Ours(killer) ? (Theirs(killer) ? Happenings.TheirObjective : 0) : stolen || Same(Text(e, "DragonType"), "Elder") ? Happenings.BigObjective : Happenings.Objective;
+            case "HeraldKill": case "HordeKill": case "AtakhanKill": return !Ours(killer) ? (Theirs(killer) ? Happenings.TheirObjective : 0) : stolen ? Happenings.BigObjective : Happenings.Objective;
+            case "TurretKilled": case "InhibKilled": return Ours(killer) ? Happenings.Turret : Theirs(killer) ? Happenings.TurretLost : 0;
             case "GameEnd":
                 string result = Text(e, "Result");
                 return Same(result, "Win") ? Happenings.Won : Same(result, "Lose") ? Happenings.Lost : 0;

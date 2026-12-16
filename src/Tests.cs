@@ -114,7 +114,10 @@ static class Tests {
         game.Kill("Friend", "Foe", "Azu"); rift.Poll();
         game.Kill("Friend", "Foe", null); rift.Poll();
         game.Kill("Foe", "Friend", null); rift.Poll();
-        Check(got.Count == 2 && got[0] == Happenings.Died && got[1] == Happenings.Assist, "a death and an assist are the player's; other people's fights are not");
+        Check(got.Count == 4 && got[0] == Happenings.Died && got[1] == Happenings.Assist && got[2] == Happenings.AllyKill && got[3] == Happenings.AllyDied, "the player's death and assist, a teammate's kill and a teammate's death are told apart");
+        got.Clear();
+        game.Kill("Foe", "Azu", null); rift.Poll(); game.Kill("Foe", "Azu", null); rift.Poll(); game.Kill("Foe", "Azu", null); rift.Poll();
+        Check(got.Count == 3 && got[0] == Happenings.Died && got[1] == Happenings.DiedFunny && got[2] == Happenings.Died, "the third death is the one she laughs at");
         got.Clear();
         game.Kill("azu", "Foe", null); game.Add("Multikill", "\"KillerName\":\"Azu\",\"KillStreak\":2"); rift.Poll();
         Check(got.Count == 1 && got[0] == Happenings.Streak, "a kill and its double kill in one second are one thing, the bigger one");
@@ -126,8 +129,8 @@ static class Tests {
         game.Add("Ace", "\"Acer\":\"Foe\",\"AcingTeam\":\"CHAOS\""); rift.Poll();
         game.Add("Ace", "\"Acer\":\"Friend\",\"AcingTeam\":\"ORDER\""); rift.Poll();
         game.Add("TurretKilled", "\"TurretKilled\":\"Turret_T2_L_03_A\",\"KillerName\":\"Azu\",\"Assisters\":[]"); rift.Poll();
-        Check(got.Count == 4 && got[0] == Happenings.Objective && got[1] == Happenings.BigObjective && got[2] == Happenings.BigObjective && got[3] == Happenings.Ace,
-            "objectives and aces count when they are the player's side's");
+        Check(got.Count == 7 && got[0] == Happenings.Objective && got[1] == Happenings.BigObjective && got[2] == Happenings.TheirObjective && got[3] == Happenings.BigObjective
+            && got[4] == Happenings.Aced && got[5] == Happenings.Ace && got[6] == Happenings.Turret, "objectives, aces and towers are told by side");
         got.Clear();
         game.AddRaw("{\"EventName\":\"ChampionKill\",\"KillerName\":\"Azu\"}"); game.AddRaw("7"); rift.Poll();
         Check(got.Count == 0 && rift.InGame, "a broken entry is skipped, not fatal");
@@ -310,7 +313,7 @@ static class Tests {
         Check(Azusa.Level(40, 0) && Azusa.Level(-40, 0) && Azusa.Level(40, 12) && Azusa.Level(-60, -20), "a level pull, either way, is walking");
         Check(!Azusa.Level(0, 40) && !Azusa.Level(0, -40) && !Azusa.Level(30, 30) && !Azusa.Level(-30, 25) && !Azusa.Level(40, -22), "up, down and diagonal pulls lift her");
         foreach (string key in new[] { "morning", "noon", "evening", "night", "late", "back", "start", "done", "done5", "fail", "fail_cross", "waiting", "stroke", "heart", "annoyed", "shaken", "carry",
-            "sleep", "wake", "bored", "break", "music", "battery", "plugged", "unplugged", "charged", "typing", "curious", "sit", "held", "game", "watch", "copy", "cut", "paste", "moved", "copy_line", "cut_line", "paste_pair", "paste_line", "burst", "read", "shot", "caught", "died", "kill", "streak", "ace", "assist", "objective", "objective_big", "gg", "won", "lost", "milestone",
+            "sleep", "wake", "bored", "break", "music", "battery", "plugged", "unplugged", "charged", "typing", "curious", "sit", "held", "game", "watch", "copy", "cut", "paste", "moved", "copy_line", "cut_line", "paste_pair", "paste_line", "burst", "read", "shot", "caught", "died", "died_funny", "ally_kill", "ally_died", "their_objective", "turret", "turret_lost", "aced", "kill", "streak", "ace", "assist", "objective", "objective_big", "gg", "won", "lost", "milestone",
             "offline", "online", "drive", "download", "headphones", "speakers", "birthday", "newyear", "eid", "ramadan", "missed" }) {
             string line = Lines.Pick(key, new Random(1));
             Check(line != null, "a line for \"" + key + "\"");

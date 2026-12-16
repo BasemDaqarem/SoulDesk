@@ -150,7 +150,7 @@ sealed partial class Azusa {
         // ------------------------------------------------------------ taps
         Section("taps");
         TapOn(Zone.Head, 1);
-        foreach (int w in Wait("one tap on the head: shy or joking", () => In(Act.Shy, Act.Joke), 1500)) yield return w;
+        foreach (int w in Wait("one tap on the head: she enjoys the pat (or is shy)", () => In(Act.Pat, Act.Shy), 1500)) yield return w;
         yield return 500; Play(Act.Idle, null);
         TapOn(Zone.Legs, 1);
         foreach (int w in Wait("one tap on the legs: playful", () => In(Act.Joke, Act.Butterfly, Act.Dance), 1500)) yield return w;

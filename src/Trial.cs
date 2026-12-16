@@ -603,6 +603,40 @@ sealed partial class Azusa {
             yield return 400; Play(Act.Idle, null); yield return 200;
         }
 
+        // ------------------------------------------------------------ helpers in the background
+        Section("helpers working on in the background");
+        string bgDir = Path.GetDirectoryName(trialSession), bg = Path.Combine(bgDir, "bg.jsonl"), bgSub = Path.Combine(bgDir, "bg", "subagents");
+        Directory.CreateDirectory(bgSub);
+        string bgHead = "{\"parentUuid\":\"x\",\"isSidechain\":false,";
+        mind.Select(Mind.Dynamic); mind.Settle(); finished = 0; Play(Act.Idle, null); yield return 300;
+        File.AppendAllText(bg, bgHead + UserEntry + "\n");
+        foreach (int w in Wait("a task that will hand work to helpers starts", () => agents.Busy && clip == Act.Think, 4000)) yield return w;
+        File.AppendAllText(bg, bgHead + "\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Agent\"}],\"stop_reason\":\"tool_use\"},\"type\":\"assistant\"}\n");
+        foreach (string id in new[] { "t1", "t2" }) {
+            File.WriteAllText(Path.Combine(bgSub, "agent-" + id + ".meta.json"), "{\"agentType\":\"general-purpose\"}");
+            File.WriteAllText(Path.Combine(bgSub, "agent-" + id + ".jsonl"), "{}\n");
+        }
+        File.AppendAllText(bg, bgHead + "\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"tool_result\"}]}}\n");
+        foreach (int w in Wait("she works alongside", () => clip == Act.Work, 16000)) yield return w;
+        said = null;
+        File.AppendAllText(bg, bgHead + EndEntry + "\n");
+        foreach (int w in Wait("the session's turn ends but its helpers work on: she says so", () => said == "team_on", 9000)) yield return w;
+        Expect("and stays at her laptop, with nothing celebrated", clip == Act.Work && agents.Busy && agents.Helpers == 2 && finished == 0);
+        auto = true; trialIdle = 150000; taskEnd = clock.ElapsedMilliseconds - 3600000;
+        foreach (int w in Stay("left alone meanwhile she keeps working: no boredom, no sleep", () => clip == Act.Work && !asleep, 6000)) yield return w;
+        trialIdle = 0; auto = false; nextTeamNews = 0; said = null;
+        File.WriteAllText(Path.Combine(bgSub, "agent-t1.meta.json"), "{\"agentType\":\"general-purpose\",\"finished\":true}");
+        foreach (int w in Wait("one helper finishes: a word about it, and she works on", () => said == "team_one" && clip == Act.Work, 9000)) yield return w;
+        File.WriteAllText(Path.Combine(bgSub, "agent-t2.meta.json"), "{\"agentType\":\"general-purpose\",\"finished\":true}");
+        said = null; yield return 4500;
+        Expect("the last helper finishes: she waits for the session's closing words", clip == Act.Work && agents.Busy && agents.Helpers == 0 && finished == 0);
+        File.AppendAllText(bg, bgHead + "\"message\":{\"role\":\"user\",\"content\":\"" + new string('n', 900) + "\"},\"origin\":{\"kind\":\"task-notification\"},\"type\":\"user\"}\n");
+        yield return 1200;
+        Expect("the session wakes to sum up: no new start", clip == Act.Work && said == null);
+        File.AppendAllText(bg, bgHead + EndEntry + "\n");
+        foreach (int w in Wait("it ends: one celebration for the whole job", () => clip == Act.Celebrate && said == "team_done" && finished == 1, 9000)) yield return w;
+        foreach (int w in Wait("and then she stands", () => clip == Act.Idle && !agents.Busy, 16000)) yield return w;
+
         // ------------------------------------------------------------ her feelings
         Section("her feelings");
         mind.Select(Mind.Dynamic); mind.Settle(); Play(Act.Idle, null); yield return 300;

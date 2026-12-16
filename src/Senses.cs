@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -12,7 +12,9 @@ using System.Windows.Forms;
 /// arguments are never kept, and nothing leaves the machine.
 /// </summary>
 sealed class Agents : IDisposable {
-    public const int Started = 3, Finished = 4, Failed = 5, Waiting = 6, Stopped = 7;
+    public const int Started = 3, Finished = 4, Failed = 5, Waiting = 6, Stopped = 7,
+        Handed = 8,         // the session's turn ended, but helpers it started go on working in the background
+        Progress = 9;       // one of several helpers finished
     const long AskMs = 25000;                    // a tool request left unanswered this long: the helper is waiting for the user
     const long StaleMs = 5 * 60 * 1000;          // a silent Claude session stops counting as busy
 
@@ -28,7 +30,122 @@ sealed class Agents : IDisposable {
     static readonly byte[][] slowTools = { Encoding.ASCII.GetBytes("\"name\":\"Agent\""), Encoding.ASCII.GetBytes("\"name\":\"Task\""), Encoding.ASCII.GetBytes("\"name\":\"Workflow\"") };
     readonly Dictionary<string, long> asked = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);    // file -> time of an unanswered tool request
 
-    public bool Busy { get { return active.Count > 0; } }
+    /// <summary>A task is running: in a session itself, or in helpers a session left working in the background.</summary>
+    public bool Busy { get { return active.Count > 0 || teams.Count > 0 || hold.Count > 0; } }
+
+    // ------------------------------------------------------------------ helpers in the background
+    // Claude Code can end its turn while agents and workflows it started keep working, and only says
+    // more when they report back. They are followed through marker files Claude Code writes beside
+    // the session: "finished" in an agent's small meta file, and a workflow run's closing file.
+    // Nothing a helper wrote is ever read; of its transcript only the size is looked at.
+    sealed class Team {
+        public int Live; public bool Told, Lost; public long SettleFrom = -1;
+        public readonly HashSet<string> Done = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, long> Size = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase), Grew = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+    }
+    readonly Dictionary<string, Team> teams = new Dictionary<string, Team>(StringComparer.OrdinalIgnoreCase), past = new Dictionary<string, Team>(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The session's team, or a new one that still knows which of its earlier helpers are over.</summary>
+    Team Recall(string path) {
+        Team team;
+        if (teams.TryGetValue(path, out team)) return team;
+        if (!past.TryGetValue(path, out team)) team = new Team();
+        team.Told = team.Lost = false; team.Live = 0; team.SettleFrom = -1;
+        return team;
+    }
+    void Drop(string path, Team team) { teams.Remove(path); past[path] = team; }
+    readonly Dictionary<string, long> hold = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);        // a turn ended that used helpers: decided a moment later
+    readonly Dictionary<string, long> settled = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);     // the helpers' end was already celebrated
+    readonly HashSet<string> spawned = new HashSet<string>(StringComparer.OrdinalIgnoreCase), quiet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    static readonly byte[] notice = Encoding.ASCII.GetBytes("\"kind\":\"task-notification\"");
+    static readonly byte[] finishedMark = Encoding.ASCII.GetBytes("\"finished\":true");
+    /// <summary>A helper silent this long is given up; the wait for the session's closing words; the wait for a new helper's files; how often the files are looked at.</summary>
+    public long StallMs = 10 * 60000, SettleMs = 45000, GraceMs = 2500, LookMs = 3000;
+    long nextLook;
+    /// <summary>Helpers at work in the background right now.</summary>
+    public int Helpers { get; private set; }
+    /// <summary>The task that just finished was carried by helpers in the background.</summary>
+    public bool WithHelpers { get; private set; }
+
+    static bool MetaFinished(string meta) {
+        try {
+            using (var f = File.Open(meta, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+                var buffer = new byte[4096]; int n = f.Read(buffer, 0, buffer.Length), at = 0;
+                for (int i = 0; i < n; i++) {
+                    at = buffer[i] == finishedMark[at] ? at + 1 : buffer[i] == finishedMark[0] ? 1 : 0;
+                    if (at == finishedMark.Length) return true;
+                }
+            }
+        } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        return false;
+    }
+
+    /// <summary>Is this helper still writing? Sizes and dates only.</summary>
+    bool Moving(Team team, string key, string[] files, DateTime created, long now) {
+        long size = 0; DateTime newest = created;
+        foreach (string file in files)
+            try { var info = new FileInfo(file); size += info.Length + 1; if (info.LastWriteTimeUtc > newest) newest = info.LastWriteTimeUtc; } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        long before;
+        if (!team.Size.TryGetValue(key, out before)) {      // first sight: it may have been silent for a while already
+            team.Size[key] = size;
+            team.Grew[key] = now - (long)Math.Max(0, Math.Min(1e12, (DateTime.UtcNow - newest).TotalMilliseconds));
+        } else if (size != before) { team.Size[key] = size; team.Grew[key] = now; }
+        if (now - team.Grew[key] <= StallMs) return true;
+        team.Done.Add(key); team.Lost = true;               // killed, or its program closed: nobody will mark it finished
+        return false;
+    }
+
+    /// <summary>How many helpers of this session are still at work.</summary>
+    int Live(string path, Team team, long now) {
+        string session = path.Substring(0, path.Length - ".jsonl".Length), sub = Path.Combine(session, "subagents");
+        int live = 0;
+        try {
+            if (!Directory.Exists(sub)) return 0;
+            foreach (string meta in Directory.GetFiles(sub, "agent-*.meta.json")) {
+                if (team.Done.Contains(meta)) continue;
+                if (MetaFinished(meta)) { team.Done.Add(meta); continue; }
+                if (Moving(team, meta, new[] { meta.Substring(0, meta.Length - ".meta.json".Length) + ".jsonl" }, File.GetCreationTimeUtc(meta), now)) live++;
+            }
+            string runs = Path.Combine(sub, "workflows");
+            if (Directory.Exists(runs))
+                foreach (string run in Directory.GetDirectories(runs)) {
+                    if (team.Done.Contains(run)) continue;
+                    if (File.Exists(Path.Combine(session, "workflows", Path.GetFileName(run) + ".json"))) { team.Done.Add(run); continue; }     // written when the run is over
+                    if (Moving(team, run, Directory.GetFiles(run, "*.jsonl"), Directory.GetCreationTimeUtc(run), now)) live++;
+                }
+        } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        return live;
+    }
+
+    /// <summary>Follows the helpers. Returns Handed, Progress, Finished or 0.</summary>
+    int Look(long now) {
+        int news = 0;
+        foreach (string path in new List<string>(hold.Keys)) {
+            if (now < hold[path]) continue;
+            hold.Remove(path); spawned.Remove(path);
+            Team team = Recall(path);
+            int before = team.Live, live = Live(path, team, now);
+            if (live > 0) {
+                team.Live = live; team.SettleFrom = -1; teams[path] = team;
+                if (!team.Told) { team.Told = true; news = Handed; } else if (live < before && news == 0) news = Progress;
+            } else { WithHelpers = team.Told; Drop(path, team); news = Finished; }       // the one celebration of the whole job
+        }
+        foreach (string path in new List<string>(teams.Keys)) {
+            if (hold.ContainsKey(path)) continue;
+            Team team = teams[path];
+            int live = Live(path, team, now);
+            if (live > 0 && live < team.Live && news == 0) news = Progress;
+            team.Live = live;
+            if (live > 0 || active.ContainsKey(path)) { team.SettleFrom = -1; continue; }
+            if (team.Lost) { Drop(path, team); continue; }                 // they went silent: she simply stops, there is nothing to celebrate
+            // All done. The session normally wakes to sum up; if it does not, this is the end.
+            if (team.SettleFrom < 0) team.SettleFrom = now;
+            else if (now - team.SettleFrom >= SettleMs) { Drop(path, team); settled[path] = now; WithHelpers = true; news = Finished; }
+        }
+        int sum = 0;
+        foreach (Team team in teams.Values) sum += team.Live;
+        Helpers = sum;
+        return news;
+    }
 
     // A tool that Claude Code started and that has not answered yet. It can run for a long time without
     // a word in the session file (a build, an upload), so the session stays busy for as long as
@@ -65,7 +182,10 @@ sealed class Agents : IDisposable {
         } catch (IOException) { } catch (UnauthorizedAccessException) { } catch (ArgumentException) { }
     }
 
-    void Mark(object sender, FileSystemEventArgs e) { lock (pending) pending.Add(e.FullPath); }
+    void Mark(object sender, FileSystemEventArgs e) {
+        if (e.FullPath.IndexOf("\\subagents\\", StringComparison.OrdinalIgnoreCase) >= 0) return;     // helpers' own transcripts are never read
+        lock (pending) pending.Add(e.FullPath);
+    }
 
     // Windows often does not announce growth of a file that another program keeps open (a running
     // session does exactly that), so the files in use are also looked at directly once a second.
@@ -84,22 +204,40 @@ sealed class Agents : IDisposable {
             foreach (string root in new[] { codexRoot, claudeRoot })
                 try {
                     if (!Directory.Exists(root)) continue;
-                    foreach (var file in new DirectoryInfo(root).EnumerateFiles("*.jsonl", SearchOption.AllDirectories)) {
-                        if (file.FullName.IndexOf(Path.DirectorySeparatorChar + "subagents" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) >= 0) continue;   // side threads never start or end a task
+                    foreach (var file in Sessions(root)) {
                         // Unknown at the first look: history, skip to its end. Unknown later: created since, all of it is new.
                         if (!offsets.ContainsKey(file.FullName)) offsets[file.FullName] = started ? 0 : file.Length;
                         if (file.LastWriteTimeUtc >= since) recent.Add(new KeyValuePair<DateTime, string>(file.LastWriteTimeUtc, file.FullName));
                     }
                 } catch (IOException) { } catch (UnauthorizedAccessException) { }
-            started = true;
-            recent.Sort((a, b) => b.Key.CompareTo(a.Key));
+                recent.Sort((a, b) => b.Key.CompareTo(a.Key));
             live = new string[Math.Min(MaxLive, recent.Count)];
             for (int i = 0; i < live.Length; i++) live[i] = recent[i].Value;
+            if (!started)           // helpers already at work when she appears: she joins them, without a word
+                foreach (string path in live) {
+                    if (!path.StartsWith(claudeRoot, StringComparison.OrdinalIgnoreCase)) continue;
+                    var team = new Team { Told = true };
+                    team.Live = Live(path, team, now);
+                    if (team.Live > 0) teams[path] = team;
+                }
+            started = true;
         }
         lock (pending) foreach (string path in live) pending.Add(path);
     }
 
-    /// <summary>Reads what was appended since the last call. Returns Started, Finished, Failed or 0.</summary>
+    /// <summary>The session files: Codex keeps them in dated folders; Claude Code one folder per project, with helpers' files deeper down, which are left alone.</summary>
+    IEnumerable<FileInfo> Sessions(string root) {
+        var top = new DirectoryInfo(root);
+        if (root != claudeRoot) { foreach (var file in top.EnumerateFiles("*.jsonl", SearchOption.AllDirectories)) yield return file; yield break; }
+        foreach (var file in top.EnumerateFiles("*.jsonl")) yield return file;
+        foreach (var project in top.EnumerateDirectories()) {
+            FileInfo[] files;
+            try { files = project.GetFiles("*.jsonl"); } catch (IOException) { continue; } catch (UnauthorizedAccessException) { continue; }
+            foreach (var file in files) yield return file;
+        }
+    }
+
+    /// <summary>Reads what was appended since the last call. Returns Started, Finished, Failed, Waiting, Stopped, Handed, Progress or 0.</summary>
     public int Poll(long now) {
         Probe(now);
         string[] files;
@@ -116,6 +254,11 @@ sealed class Agents : IDisposable {
                     if (found != 0) result = found;
                 }
             } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        if ((teams.Count > 0 || hold.Count > 0) && now >= nextLook) {
+            nextLook = now + LookMs;
+            int news = Look(now);
+            if (news != 0 && (result == 0 || news == Finished)) result = news;
+        }
         if (asked.Count > 0) {
             string waited = null;
             foreach (var pair in asked) if (now - pair.Value > AskMs) waited = pair.Key;
@@ -162,7 +305,7 @@ sealed class Agents : IDisposable {
     }
 
     int ReadClaude(FileStream f, string path, long now) {
-        int result = 0, endAt = 0, toolAt = 0; bool ended = false, tool = false, slow = false;
+        int result = 0, endAt = 0, toolAt = 0, noteAt = 0; bool ended = false, tool = false, slow = false, note = false;
         var slowAt = new int[slowTools.Length];
         Scan(f, path, b => {
             for (int i = 0; i < slowTools.Length; i++) {
@@ -173,22 +316,35 @@ sealed class Agents : IDisposable {
             if (endAt == endTurn.Length) { ended = true; endAt = 0; }
             toolAt = b == toolUse[toolAt] ? toolAt + 1 : b == toolUse[0] ? 1 : 0;
             if (toolAt == toolUse.Length) { tool = true; toolAt = 0; }
+            noteAt = b == notice[noteAt] ? noteAt + 1 : b == notice[0] ? 1 : 0;
+            if (noteAt == notice.Length) { note = true; noteAt = 0; }
         }, text => {
-            bool wasEnd = ended, wasTool = tool, wasSlow = slow;
-            ended = tool = slow = false; endAt = toolAt = 0;
+            bool wasEnd = ended, wasTool = tool, wasSlow = slow, wasNote = note;
+            ended = tool = slow = note = false; endAt = toolAt = noteAt = 0;
             Array.Clear(slowAt, 0, slowAt.Length);
             // Conversation entries of the main thread carry "isSidechain":false near the start.
             if (text.IndexOf("\"isSidechain\":false", StringComparison.Ordinal) < 0) return 0;
             if (text.IndexOf("\"isApiErrorMessage\":true", StringComparison.Ordinal) >= 0) { active.Remove(path); running.Remove(path); return Failed; }
-            if (wasEnd) { asked.Remove(path); running.Remove(path); return active.Remove(path) ? Finished : 0; }
+            if (wasEnd) {
+                asked.Remove(path); running.Remove(path);
+                if (!active.Remove(path)) return 0;
+                if (quiet.Remove(path)) return 0;                                 // the closing words for helpers already celebrated
+                // Helpers were started, or are still at work: whether this is the end is decided from their files, in a moment.
+                if (spawned.Contains(path) || teams.ContainsKey(path)) { hold[path] = now + GraceMs; return 0; }
+                return Finished;
+            }
             bool user = text.IndexOf("\"type\":\"user\"", StringComparison.Ordinal) >= 0;
             if (user && text.IndexOf("[Request interrupted by user", StringComparison.Ordinal) >= 0) {     // Esc in the middle of a task
-                asked.Remove(path); running.Remove(path);
-                return active.Remove(path) ? Stopped : 0;
+                asked.Remove(path); running.Remove(path); hold.Remove(path); quiet.Remove(path); spawned.Remove(path);
+                return active.Remove(path) ? Stopped : 0;     // helpers in the background are not stopped by it
             }
-            if (wasTool || user) {
-                bool fresh = !active.ContainsKey(path);
+            if (wasTool || user || wasNote) {
+                bool fresh = !active.ContainsKey(path), held = hold.Remove(path), team = held || teams.ContainsKey(path);     // a turn goes on: its end is decided when it comes
                 active[path] = now;
+                if (wasSlow) spawned.Add(path);
+                long at;
+                if (fresh && !team && wasNote && settled.TryGetValue(path, out at) && now - at < 600000) { quiet.Add(path); fresh = false; }
+                if (team) fresh = false;                      // a word from the helpers, or a new prompt while they work: she is at it already
                 if (wasTool) running.Add(path); else running.Remove(path);
                 // A tool was requested: if no result follows for a while, the helper is waiting for a yes or no.
                 if (wasTool && !wasSlow && Infer) asked[path] = now; else if (user) asked.Remove(path);

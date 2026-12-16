@@ -82,6 +82,23 @@ sealed partial class Azusa {
         if (feltBy.TryGetValue(key, out felt)) mind.Feel(felt);
     }
 
+    long nextTeamNews;
+
+    /// <summary>
+    /// The session's turn is over but its helpers work on in the background, or one of them finished:
+    /// she stays at her laptop (the helpers keep her "working") and only says a word, to someone who is there.
+    /// </summary>
+    void HelperNews(int evt, long now, uint idle) {
+        if (Playing || asleep) return;
+        if ((clip == Act.Idle || clip == Act.Think) && tapDue == 0 && !menu.Visible) Play(Act.Work, null);
+        string key = evt == Agents.Handed ? "team_on" : "team_one";
+        if (evt == Agents.Progress && agents.Helpers == 0) return;
+        if (idle >= PresentMs || now < nextTeamNews) return;
+        nextTeamNews = now + 45000;
+        said = key; saidTone = null;
+        Say(string.Format(Lines.Pick(key, random), agents.Helpers));
+    }
+
     /// <summary>What she does by herself now.</summary>
     int SelfAct(long now) { int next = mind.Self(now); return Act.IsWalk(next) ? WalkWhere() : next; }
 
@@ -165,13 +182,14 @@ sealed partial class Azusa {
 
         if (link && evt != 0) {
             taskEnd = now; lastIdle = idle;
+            if (evt == Agents.Handed || evt == Agents.Progress) { HelperNews(evt, now, idle); return; }
             if (evt == Agents.Waiting) { Play(Act.Greet, "waiting"); return; }      // she waves: the helper needs an answer
-            if (evt == Agents.Stopped) { Play(Rest(), null); return; }
+            if (evt == Agents.Stopped) { if (clip != Rest()) Play(Rest(), null); return; }     // helpers may still be at work in the background: then she stays at hers
             if (evt == Agents.Finished) { finished++; if (idle > 60000) missed++; }
             int answer = mind.TaskEvent(evt, finished, now);
             // A task that was already running when she appeared does not cut her hello short.
             if (evt == Agents.Started && now < greetingUntil) return;
-            Play(answer, evt == Agents.Started ? "start" : evt == Agents.Failed ? (answer == Act.Scold ? "fail_cross" : "fail") : finished % 5 == 0 ? "done5" : answer == Act.Glad ? "relief" : "done");
+            Play(answer, evt == Agents.Started ? "start" : evt == Agents.Failed ? (answer == Act.Scold ? "fail_cross" : "fail") : finished % 5 == 0 ? "done5" : answer == Act.Glad ? "relief" : agents.WithHelpers ? "team_done" : "done");
             return;
         }
         uint was = lastIdle;

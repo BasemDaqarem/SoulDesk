@@ -540,7 +540,7 @@ static class Tests {
         Check(!Azusa.Level(0, 40) && !Azusa.Level(0, -40) && !Azusa.Level(30, 30) && !Azusa.Level(-30, 25) && !Azusa.Level(40, -22), "up, down and diagonal pulls lift her");
         foreach (string key in new[] { "morning", "noon", "evening", "night", "late", "back", "start", "done", "done5", "fail", "fail_cross", "waiting", "stroke", "heart", "annoyed", "shaken", "carry",
             "sleep", "wake", "bored", "break", "music", "battery", "plugged", "unplugged", "charged", "typing", "curious", "sit", "held", "game", "watch", "copy", "cut", "paste", "moved", "copy_line", "cut_line", "paste_pair", "paste_line", "burst", "read", "shot", "caught", "died", "died_funny", "ally_kill", "ally_died", "their_objective", "turret", "turret_lost", "aced", "kill", "streak", "ace", "assist", "objective", "objective_big", "gg", "won", "lost", "milestone",
-            "offline", "online", "drive", "download", "headphones", "speakers", "birthday", "newyear", "eid", "ramadan", "missed", "relief", "sulk" }) {
+            "offline", "online", "drive", "download", "headphones", "speakers", "birthday", "newyear", "eid", "ramadan", "missed", "relief", "sulk", "team_on", "team_one", "team_done" }) {
             string line = Lines.Pick(key, new Random(1));
             Check(line != null, "a line for \"" + key + "\"");
             foreach (char c in line) Check(c < 0x0590 || c > 0x06FF, "lines are in English: " + key);
@@ -638,6 +638,103 @@ static class Tests {
                 agents.Alive = () => false;
                 agents.Poll(now += 6 * 60 * 1000);
                 Check(!agents.Busy, "until Claude Code is no longer running");
+
+                // ---- helpers left working in the background
+                string team = Path.Combine(claude, "team.jsonl"), sub = Path.Combine(claude, "team", "subagents"), closing = Path.Combine(claude, "team", "workflows");
+                Directory.CreateDirectory(Path.Combine(sub, "workflows")); Directory.CreateDirectory(closing);
+                string agentTool = head + "\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Agent\"}],\"stop_reason\":\"tool_use\"},\"type\":\"assistant\"}\n";
+                string result = head + "\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"tool_result\"}]}}\n", prompt = head + "\"type\":\"user\",\"message\":{}}\n";
+                string end = head + "\"message\":{\"stop_reason\":\"end_turn\"},\"type\":\"assistant\"}\n";
+                string wake = head + "\"message\":{\"role\":\"user\",\"content\":\"" + new string('n', 900) + "\"},\"origin\":{\"kind\":\"task-notification\"},\"type\":\"user\"}\n";
+                Func<int, int> until = want => { int got = 0; for (int i = 0; i < 80 && got != want; i++) { Thread.Sleep(50); int g = agents.Poll(now += 400); if (g != 0) got = g; } return got; };
+                agents.Alive = () => true;
+                File.AppendAllText(team, prompt);
+                Check(wait() == Agents.Started, "a task that will use helpers starts");
+                File.AppendAllText(team, agentTool);
+                File.WriteAllText(Path.Combine(sub, "agent-a1.meta.json"), "{\"agentType\":\"general-purpose\",\"description\":\"x\"}");
+                File.WriteAllText(Path.Combine(sub, "agent-a1.jsonl"), "{\"isSidechain\":true,\"type\":\"user\"}\n");
+                File.WriteAllText(Path.Combine(sub, "agent-a2.meta.json"), "{\"agentType\":\"general-purpose\",\"description\":\"y\"}");
+                File.WriteAllText(Path.Combine(sub, "agent-a2.jsonl"), "{\"isSidechain\":true,\"type\":\"user\"}\n");
+                Directory.CreateDirectory(Path.Combine(sub, "workflows", "wf_t"));
+                File.WriteAllText(Path.Combine(sub, "workflows", "wf_t", "journal.jsonl"), "{\"type\":\"started\"}\n");
+                File.AppendAllText(team, result);
+                File.AppendAllText(team, end);
+                Check(until(Agents.Handed) == Agents.Handed && agents.Busy && agents.Helpers == 3, "its turn ends while three helpers work on: handed over, not finished (" + agents.Helpers + ")");
+                // A helper's own transcript, however much is written to it, is never read and ends nothing.
+                File.AppendAllText(Path.Combine(sub, "agent-a1.jsonl"), "{\"isSidechain\":false,\"message\":{\"stop_reason\":\"end_turn\"},\"type\":\"assistant\"}\n" + head + "\"isApiErrorMessage\":true}\n");
+                Thread.Sleep(300);
+                Check(agents.Poll(now += 4000) == 0 && agents.Busy, "what a helper writes in its own file neither ends nor fails the task");
+                File.WriteAllText(Path.Combine(sub, "agent-a1.meta.json"), "{\"agentType\":\"general-purpose\",\"description\":\"x\",\"finished\":true}");
+                Check(until(Agents.Progress) == Agents.Progress && agents.Busy && agents.Helpers == 2, "one helper finishes: progress, two left");
+                // The session wakes to hear it, and ends that turn: still at work, no start, no finish.
+                File.AppendAllText(team, wake); File.AppendAllText(team, end);
+                int heard = 0; for (int i = 0; i < 30; i++) { Thread.Sleep(50); int g = agents.Poll(now += 400); if (g != 0) heard = g; }
+                Check(heard == 0 && agents.Busy, "the session hears from a helper and ends its turn: nothing new, still at work (" + heard + ")");
+                File.AppendAllText(team, prompt);
+                Thread.Sleep(300);
+                Check(agents.Poll(now += 400) == 0 && agents.Busy, "a new prompt while helpers work starts nothing new");
+                File.AppendAllText(team, head + "\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"[Request interrupted by user]\"}]}}\n");
+                Check(until(Agents.Stopped) == Agents.Stopped && agents.Busy, "Esc stops the session's own turn; the helpers work on");
+                File.WriteAllText(Path.Combine(sub, "agent-a2.meta.json"), "{\"agentType\":\"general-purpose\",\"description\":\"y\",\"finished\":true}");
+                Check(until(Agents.Progress) == Agents.Progress && agents.Helpers == 1, "the second helper finishes: the workflow is left");
+                File.WriteAllText(Path.Combine(closing, "wf_t.json"), "{\"status\":\"completed\"}");
+                Thread.Sleep(100);
+                Check(agents.Poll(now += 4000) == 0 && agents.Busy && agents.Helpers == 0, "the workflow closes: all done, waiting for the session's closing words");
+                File.AppendAllText(team, wake); File.AppendAllText(team, end);
+                Check(until(Agents.Finished) == Agents.Finished && agents.WithHelpers && !agents.Busy, "the closing turn ends: finished, once, with the helpers");
+                heard = 0; for (int i = 0; i < 20; i++) { Thread.Sleep(50); int g = agents.Poll(now += 400); if (g != 0) heard = g; }
+                Check(heard == 0, "and nothing after it");
+                // No closing words (the session was busy elsewhere or said nothing): finished after a wait, and a late word stays silent.
+                File.AppendAllText(team, prompt);
+                Check(wait() == Agents.Started, "another task with a helper");
+                File.AppendAllText(team, agentTool);
+                File.WriteAllText(Path.Combine(sub, "agent-b1.meta.json"), "{\"agentType\":\"general-purpose\"}");
+                File.WriteAllText(Path.Combine(sub, "agent-b1.jsonl"), "{}\n");
+                File.AppendAllText(team, result); File.AppendAllText(team, end);
+                Check(until(Agents.Handed) == Agents.Handed && agents.Helpers == 1, "handed over again");
+                File.WriteAllText(Path.Combine(sub, "agent-b1.meta.json"), "{\"agentType\":\"general-purpose\",\"finished\":true}");
+                Thread.Sleep(100);
+                Check(agents.Poll(now += 4000) == 0 && agents.Busy, "the last helper is done: she waits a little for the closing words");
+                agents.Poll(now += 30000);
+                Check(agents.Poll(now += 30000) == Agents.Finished && agents.WithHelpers && !agents.Busy, "none come: finished all the same");
+                File.AppendAllText(team, wake); File.AppendAllText(team, end);
+                heard = 0; for (int i = 0; i < 30; i++) { Thread.Sleep(50); int g = agents.Poll(now += 400); if (g != 0) heard = g; }
+                Check(heard == 0 && !agents.Busy, "closing words that come late are not celebrated a second time (" + heard + ")");
+                // A helper that goes silent (killed, or Claude Code closed) is given up without a celebration.
+                agents.Poll(now += 11 * 60000);
+                File.AppendAllText(team, prompt);
+                Check(wait() == Agents.Started, "a task whose helper will die");
+                File.AppendAllText(team, agentTool);
+                File.WriteAllText(Path.Combine(sub, "agent-c1.meta.json"), "{\"agentType\":\"general-purpose\"}");
+                File.WriteAllText(Path.Combine(sub, "agent-c1.jsonl"), "{}\n");
+                File.AppendAllText(team, result); File.AppendAllText(team, end);
+                Check(until(Agents.Handed) == Agents.Handed, "handed over a third time");
+                File.AppendAllText(Path.Combine(sub, "agent-c1.jsonl"), "{}\n");
+                agents.Poll(now += 4000);
+                agents.Poll(now += 7 * 60000);
+                Check(agents.Busy, "seven quiet minutes: she still waits for it");
+                heard = agents.Poll(now += 4 * 60000);
+                Check(heard == 0 && !agents.Busy, "over ten minutes of silence: given up, and not celebrated (" + heard + ")");
+                // A plain task that used a helper in the foreground ends as before, a moment later.
+                File.AppendAllText(team, prompt);
+                Check(wait() == Agents.Started, "a task with a helper in the foreground");
+                File.AppendAllText(team, agentTool);
+                File.WriteAllText(Path.Combine(sub, "agent-d1.meta.json"), "{\"agentType\":\"general-purpose\",\"finished\":true}");
+                File.WriteAllText(Path.Combine(sub, "agent-d1.jsonl"), "{}\n");
+                File.AppendAllText(team, result); File.AppendAllText(team, end);
+                Check(until(Agents.Finished) == Agents.Finished && !agents.WithHelpers && !agents.Busy, "its helper is done when the turn ends: an ordinary finish");
+            }
+            // Helpers already at work when she is started: she joins them silently. Deep files are never opened.
+            string late = Path.Combine(claude, "late.jsonl"), lateSub = Path.Combine(claude, "late", "subagents");
+            Directory.CreateDirectory(lateSub);
+            File.WriteAllText(late, "{\"parentUuid\":null,\"isSidechain\":false,\"type\":\"user\",\"message\":{}}\n");
+            File.WriteAllText(Path.Combine(lateSub, "agent-e1.meta.json"), "{\"agentType\":\"general-purpose\"}");
+            File.WriteAllText(Path.Combine(lateSub, "agent-e1.jsonl"), "{\"parentUuid\":\"x\",\"isSidechain\":false,\"type\":\"user\",\"message\":{}}\n");
+            using (var agents = new Agents()) {
+                Check(agents.Busy && agents.Poll(1000) == 0 && agents.Busy, "helpers already at work when she starts: she joins them without a word");
+                File.AppendAllText(Path.Combine(lateSub, "agent-e1.jsonl"), "{\"parentUuid\":\"x\",\"isSidechain\":false,\"type\":\"user\",\"message\":{}}\n");
+                Thread.Sleep(300);
+                Check(agents.Poll(30000) == 0, "a helper's own file starts nothing, however it looks");
             }
         } finally { try { Directory.Delete(root, true); } catch (IOException) { } }
         Say("helpers ok");

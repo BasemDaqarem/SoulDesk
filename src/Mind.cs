@@ -13,7 +13,14 @@ static class Act {
 
     /// <summary>The part of a clip that is played (walking clips have a run-up that is skipped).</summary>
     public static void Range(int clip, int count, out int first, out int end) {
-        if (IsWalk(clip)) { first = 41; end = Math.Min(205, count); } else { first = 0; end = count; }
+        first = 0; end = count;
+        if (IsWalk(clip)) { first = 41; end = Math.Min(205, count); }
+        // These stand still before they begin: they start a quarter of a second before the first movement.
+        else if (clip == Celebrate || clip == Heart) first = 22;
+        else if (clip == Error) first = 20;
+        else if (clip == Scold) first = 28;
+        else if (clip == Shy) first = 36;
+        first = Math.Min(first, count - 1);
     }
 
     /// <summary>One full stride of the walking clips, in frames: after this many the pose is the same again.</summary>

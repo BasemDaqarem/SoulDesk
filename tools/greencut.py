@@ -1,10 +1,13 @@
 """Cuts a clip filmed on flat chroma-key green and writes it as an .az clip for Azusa.
 
-    python greencut.py video.mp4 out.az [check.jpg]
+    python greencut.py video.mp4 out.az [check.jpg] [--match reference.png]
 
 For every pixel the colour of the figure behind the green is estimated from the solid figure next
 to it, the opacity is how far the pixel lies from the green towards that colour, and the green is
 taken back out of the colour. check.jpg gets a few frames on black and on white for inspection.
+With --match the colours are brought to those of a reference still on the same green (the picture the
+clip was generated from): the first frame gets the reference's average colour, and the slow colour
+drift of generated video (the balance of red and blue against green) is held at that of the first frame.
 Needs numpy and opencv-python.
 """
 import struct, sys
@@ -93,7 +96,29 @@ def over(colour, alpha, shade):
     return (colour * a + shade * (1 - a)).astype(np.uint8)
 
 
+def tone(colour, alpha):
+    """Average colour of the solid figure."""
+    return colour[alpha > 250].reshape(-1, 3).mean(0)
+
+
+def gains(cuts, reference):
+    """Per frame and channel: what brings the first frame to the reference and keeps the later ones in its balance."""
+    means = np.array([tone(c, a) for c, a in cuts])                       # frames x BGR
+    width = 8.0; reach = int(3 * width)
+    kernel = np.exp(-.5 * (np.arange(-reach, reach + 1) / width) ** 2); kernel /= kernel.sum()
+    padded = np.concatenate([means[-reach:], means, means[:reach]]) if np.abs(means[0] - means[-1]).max() < 2 else np.pad(means, ((reach, reach), (0, 0)), mode='edge')
+    smooth = np.stack([np.convolve(padded[:, c], kernel, mode='valid') for c in range(3)], 1)
+    balance = smooth / smooth[:, 1:2]                                     # against green
+    drift = np.clip(balance[0] / balance, .93, 1.07)
+    level = np.clip(reference / means[0], .94, 1.08)
+    return drift * level, means
+
+
 def main():
+    args = [a for a in sys.argv[1:] if a != '--match']
+    match = sys.argv[sys.argv.index('--match') + 1] if '--match' in sys.argv else None
+    if match: args.remove(match)
+    sys.argv = sys.argv[:1] + args
     video, out = Path(sys.argv[1]), Path(sys.argv[2])
     frames = read(video); n = len(frames); key = backdrop(frames)
     print(f'{n} frames {frames[0].shape[1]}x{frames[0].shape[0]}, green BGR {key.round().tolist()}')
@@ -101,8 +126,16 @@ def main():
     cover = []
     with open(tmp, 'wb') as f:
         f.write(struct.pack('<i', n))
-        for i, frame in enumerate(frames):
-            colour, alpha = cut(frame, key)
+        cuts = [cut(frame, key) for frame in frames]
+        if match:
+            still = cv.imread(match)
+            edge = np.concatenate([still[:24].reshape(-1, 3), still[:, :24].reshape(-1, 3), still[:, -24:].reshape(-1, 3)])
+            gain, means = gains(cuts, tone(*cut(still, np.median(edge, 0).astype(np.float32))))
+            print(f'colour gains BGR: first frame {gain[0].round(3).tolist()}, range {gain.min(0).round(3).tolist()} .. {gain.max(0).round(3).tolist()}')
+            cuts = [(np.clip(c * g, 0, 255).astype(np.uint8), a) for (c, a), g in zip(cuts, gain)]
+            after = np.array([tone(c, a) for c, a in cuts])
+            print(f'figure colour RGB: before {means.mean(0)[::-1].round(1).tolist()} (blue {means[:, 0].min():.0f}-{means[:, 0].max():.0f}), after {after.mean(0)[::-1].round(1).tolist()} (blue {after[:, 0].min():.0f}-{after[:, 0].max():.0f})')
+        for i, (colour, alpha) in enumerate(cuts):
             ok1, jpg = cv.imencode('.jpg', colour, [cv.IMWRITE_JPEG_QUALITY, 97, cv.IMWRITE_JPEG_SAMPLING_FACTOR, cv.IMWRITE_JPEG_SAMPLING_FACTOR_444])
             ok2, png = cv.imencode('.png', alpha, [cv.IMWRITE_PNG_COMPRESSION, 1])
             assert ok1 and ok2

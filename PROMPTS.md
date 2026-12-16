@@ -89,6 +89,31 @@ Steady repeating rhythm, same move cycle throughout. The last frame is identical
 
 ---
 
+### 31. الاحتفال بانتهاء المهمة (بديل 04)، 4 ث
+
+الصورة المرجعية `neutral-green.png` كإطار بداية ونهاية. الحركة تبدأ من أول إطار، بلا وقوف ساكن في البداية.
+
+```
+She starts standing facing the camera and immediately lights up with a big delighted smile. She
+does one small happy hop in place, landing on the same spot, throwing both fists up in a cute
+"yay!" cheer, then claps her hands quickly three times in front of her chest with a little bounce,
+eyes bright and open, looking at the viewer. She finishes by lowering her arms back to her sides and
+settling into the same relaxed standing pose as the start. Movement starts in the first frame, no
+pause at the beginning. No confetti, no sparkles, no props, no effects. The last frame is identical
+to the first frame.
+```
+
+نسخة أهدأ (إن خرجت القفزة مبالغاً فيها أو تشوّهت اليدان عند التصفيق):
+
+```
+She starts standing facing the camera and immediately breaks into a big delighted smile. She raises
+both hands beside her face in a small cute double fist-pump with a tiny bounce on her toes, then
+gives a proud little nod and a thumbs-up toward the viewer with one hand, eyes bright and open. She
+lowers her arms back to her sides into the same relaxed standing pose as the start. Feet stay on the
+same spot. Movement starts in the first frame. No confetti, no props, no effects. The last frame is
+identical to the first frame.
+```
+
 ## الأولوية 2 — تفاعلات جديدة
 
 ### 5. سقوط — حلقة، 2 ث

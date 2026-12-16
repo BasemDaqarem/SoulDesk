@@ -26,13 +26,17 @@ Full body visible head to toe with empty margin on all sides, centered, same siz
 Solid flat chroma-key green background (#00B140), perfectly uniform, no gradient, no floor line,
 no shadow on the floor or background, no props unless stated. Flat even studio lighting.
 Locked-off static camera, no zoom, no pan, no camera shake. Feet stay on the same spot.
+Mood: sweet, cute and endearing, like a gentle anime mascot. Soft warm smile, bright lively eyes,
+light bouncy movements with small charming gestures, playful and innocent. Never stiff, never
+seductive, never exaggerated.
 ```
 
 ## البرومت السلبي (إن كان متاحاً)
 
 ```
 shadow, floor shadow, gradient background, white background, scenery, room, camera movement, zoom,
-cropped body, cut-off feet, motion blur, outfit change, different hairstyle, extra limbs, text, watermark
+cropped body, cut-off feet, motion blur, outfit change, different hairstyle, extra limbs, text, watermark,
+stiff pose, blank expression, serious face, seductive pose, exaggerated cartoon motion
 ```
 
 ---
@@ -42,9 +46,19 @@ cropped body, cut-off feet, motion blur, outfit change, different hairstyle, ext
 ### 1. الوقوف — حلقة (بديل 01)، 6–8 ث
 
 ```
-Seamless loop. She stands relaxed facing the camera, arms at her sides, soft smile.
-Only subtle idle motion: gentle breathing, two slow blinks, a very slight weight shift and back.
-No steps, no arm gestures, no head turn. The last frame is identical to the first frame.
+Seamless loop. She stands facing the camera with a sweet, warm smile, looking at the viewer as if
+happy to see them. Gentle breathing and soft blinks. She sways very lightly from side to side,
+tilts her head cutely to one side with a brighter smile, rocks once on her heels with her hands
+clasped in front of her, then lets her arms relax back to her sides and her head return upright.
+Small, soft, unhurried movements. No steps. The last frame is identical to the first frame.
+```
+
+إن خرجت الحلقة غير متطابقة الطرفين بسبب الحركات الإضافية، هذه نسخة أهدأ تبقي اللطافة في الوجه فقط:
+
+```
+Seamless loop. She stands facing the camera, arms at her sides, with a sweet warm smile and bright
+eyes. Gentle breathing, soft blinks, one small cute head tilt and back, a tiny happy bounce of the
+shoulders. No steps, no arm gestures. The last frame is identical to the first frame.
 ```
 
 ### 2. الطفو/محمولة — حلقة (بديل 08)، 4–6 ث
@@ -52,7 +66,7 @@ No steps, no arm gestures, no head turn. The last frame is identical to the firs
 ```
 Seamless loop. She is lifted in the air as if held up by the back of her collar: body hanging,
 feet off the ground with toes pointing down, legs dangling and swaying slightly, arms loose and a
-little raised, hair and skirt drifting gently, surprised amused expression.
+little raised, hair and skirt drifting gently, cute surprised expression with puffed cheeks, then a giggle.
 She stays at the same height and position. The last frame is identical to the first frame.
 ```
 
@@ -68,7 +82,8 @@ then straightens back to the exact starting pose.
 
 ```
 Seamless loop. She dances on the spot to an upbeat rhythm: bouncing knees, hips swaying left and
-right, arms swinging in a simple repeating two-beat pattern, happy smile. Feet stay in place.
+right, arms swinging in a simple repeating two-beat pattern, a cute cheerful idol-style dance with
+a big happy smile. Feet stay in place.
 Steady repeating rhythm, same move cycle throughout. The last frame is identical to the first frame.
 ```
 

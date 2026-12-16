@@ -1,0 +1,417 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows.Forms;
+
+/// <summary>
+/// The desktop window: it plays the clip the behaviour asks for and turns mouse input into events.
+/// Playback (this file), behaviour (Behaviour.cs) and input (Input.cs) are kept apart.
+/// </summary>
+sealed partial class Azusa : Form {
+    const int FadeMs = 165;                 // cross-fade between two clips
+    const int Lookahead = 6;                // frames prepared ahead of the playhead
+    const int MinHeight = 200, MaxHeight = 1152, DefaultHeight = 564;
+    const long CacheBytes = 128L << 20;
+    static readonly string dir = AppDomain.CurrentDomain.BaseDirectory;
+
+    readonly Clip[] clips = new Clip[Act.Count + 1];
+    readonly Stopwatch clock = Stopwatch.StartNew();
+    readonly Random random = new Random();
+    readonly Settings settings = new Settings(Path.Combine(dir, "settings.txt"));
+    readonly Mind mind;
+    readonly Agents agents = new Agents();
+    readonly Ambient ambient = new Ambient();
+    readonly Bubble bubble = new Bubble();
+    readonly Scratch scratch = new Scratch();       // for the one frame decoded on this thread after a resize
+    readonly int[] want = new int[Lookahead + 1];
+    Player player; Pacer pacer; Native.Surface surface;
+
+    // Playback state.
+    int clip = Act.Idle;        // what is playing
+    long begin;                 // clock time of its first frame
+    int painted = -1;           // key of the frame held in "current"
+    byte[] current = new byte[0], previous = new byte[0];
+    long fadeFrom = -1;         // start of the cross-fade from "previous", or -1
+    bool dirty, hasImage, paused, hiddenByQuiet;
+    long frozenAt = -1, danceUntil;
+    int top, headX;             // where her head is in the window, from the shown frame
+
+    public Azusa() {
+        Text = "Azusa"; FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.Manual;
+        ShowInTaskbar = false; TopMost = true;
+        for (int i = 1; i <= Act.Count; i++) clips[i] = new Clip(Path.Combine(dir, "assets", i.ToString("00") + ".az"), Path.Combine(dir, "layout.txt"));
+        mind = new Mind(random);
+        LoadState();
+        BuildMenu();
+        HookInput();
+        FormClosing += delegate { Shutdown(); };
+    }
+
+    protected override CreateParams CreateParams {
+        get {   // layered (per-pixel alpha), no taskbar button, and a click on her never takes focus from your work
+            CreateParams cp = base.CreateParams;
+            cp.ExStyle |= Native.WS_EX_LAYERED | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE;
+            return cp;
+        }
+    }
+    protected override bool ShowWithoutActivation { get { return true; } }
+
+    protected override void OnShown(EventArgs e) {
+        base.OnShown(e);
+        pacer = new Pacer(Handle, clock);
+        player = new Player(clips, CacheBytes, clock, delegate { Pacer p = pacer; if (p != null) p.Now(); });
+        ApplySize();
+        MakeTrayIcon();
+        Play(Act.Greet, null);
+        Say(Lines.Greeting(random));
+        greetingUntil = clock.ElapsedMilliseconds + 5000;
+    }
+
+    protected override void WndProc(ref Message m) {
+        if (m.Msg != Native.WM_TICK) { base.WndProc(ref m); return; }
+        if (pacer == null) return;          // a tick that was still queued when she was closed
+        long next = clock.ElapsedMilliseconds + 100;
+        try { next = Tick(); }
+        catch (Exception error) { Log.Write("tick", error); }
+        finally { if (pacer != null) pacer.Next(next); }
+    }
+
+    /// <summary>One step of everything. Returns the clock time at which the next step is needed.</summary>
+    long Tick() {
+        long now = clock.ElapsedMilliseconds;
+        if (paused) { if (frozenAt < 0) frozenAt = now; return now + 250; }
+        if (frozenAt >= 0) { begin += now - frozenAt; frozenAt = -1; }
+        Demo(now);
+        Think(now);
+        if (hiddenByQuiet) return now + 450;
+        bool moving = Glide(now);
+        RestWhileLed(now);
+
+        bool ended;
+        int frame = Playhead(now, out ended);
+        if (ended) {
+            string line;
+            int next = Next(now, out line);
+            Play(next, line);
+            frame = Playhead(now, out ended);
+        }
+        if (Act.IsWalk(clip) && !down) Walk(frame);
+        Present(now, frame);
+        Request(now, frame);
+        bool fading = bubble.Update(now, new Point(Left + headX, Top + top), Screen.FromRectangle(Bounds).WorkingArea);
+
+        Snapshot(now, frame);
+
+        long due = FrameTime(frame + 1);
+        if (fadeFrom >= 0 || moving || fading) due = Math.Min(due, now + 10);
+        return Math.Min(due, now + (down ? 16 : 120));
+    }
+
+    // ------------------------------------------------------------------ playhead
+
+    /// <summary>True while the looping part of the current clip should keep repeating.</summary>
+    bool Holding(long now) {
+        switch (clip) {
+            case Act.Work: return (link && agents.Busy) || (events && ambient.Typing);      // while the helper works, or while the user types
+            case Act.Sleep: return asleep;
+            case Act.Drag: return dragging || gliding;
+            case Act.Dance: return music && ambient.Music && now < danceUntil;
+        }
+        return false;
+    }
+
+    /// <summary>True while she is being led along the ground and is walking (not resting).</summary>
+    bool Led { get { return down && carry == Carry.Walk && Act.IsWalk(clip); } }
+
+    /// <summary>The frame of the current clip that belongs to this moment.</summary>
+    int Playhead(long now, out bool ended) {
+        int count = clips[clip].Count, first, end, from, to;
+        Act.Range(clip, count, out first, out end);
+        if (Led) { ended = false; return LedFrame(); }      // led by the hand: the stride follows the distance, not the clock
+        int frame = first + (int)((now - begin) * Clip.Fps / 1000);
+        if (Act.Loop(clip, count, out from, out to) && Holding(now) && frame >= to) {
+            frame = from + (frame - to) % (to - from);
+            // Re-anchor the clip so that, when the hold ends, it simply plays on from here to its end.
+            begin = now - ((long)(frame - first) * 1000 + Clip.Fps - 1) / Clip.Fps;
+        }
+        ended = frame >= end || walkBlocked;
+        return Math.Max(first, Math.Min(frame, end - 1));
+    }
+
+    long FrameTime(int frame) {
+        int first, end;
+        Act.Range(clip, clips[clip].Count, out first, out end);
+        return begin + ((long)(frame - first) * 1000 + Clip.Fps - 1) / Clip.Fps;
+    }
+
+    /// <summary>Starts a clip, cross-fading from whatever is on screen. "line" is a key of Lines or null.</summary>
+    unsafe void Play(int next, string line) {
+        long now = clock.ElapsedMilliseconds;
+        if (hasImage && surface != null) {
+            Marshal.Copy((IntPtr)surface.Bits, previous, 0, previous.Length);
+            fadeFrom = now;
+        }
+        clip = next; begin = now; painted = -1;
+        asleep = next == Act.Sleep; walkBlocked = false; walkOrigin = Left;
+        if (next == Act.Dance) danceUntil = now + 3L * clips[next].Count * 1000 / Clip.Fps - 300;
+        mind.Record(next, now);
+        RefreshPanel();
+        if (line != null) Say(Lines.Pick(line, random));
+        if (pacer != null) pacer.Now();
+    }
+
+    void Say(string text) { if (speech && text != null && !hiddenByQuiet) bubble.Say(text, clock.ElapsedMilliseconds); }
+
+    /// <summary>Tells the decoder which frames come next, following loops and the likely next clip.</summary>
+    void Request(long now, int frame) {
+        int c = clip, f = frame, first, end, from, to;
+        Act.Range(c, clips[c].Count, out first, out end);
+        bool loop = Act.Loop(c, clips[c].Count, out from, out to) && Holding(now);
+        if (Led) { loop = true; from = first; to = end; }       // the stride repeats for as long as she is led
+        // When one frame takes longer to prepare than it is shown (on battery, at large sizes), only
+        // every second or third frame is asked for. They are taken from a fixed grid, so the same frames
+        // are wanted from one tick to the next and the skipped ones are really skipped.
+        int step = player.Step(now), n = 0;
+        for (int guard = 0; n <= Lookahead && guard < 64; guard++) {
+            if ((f - first) % step == 0) want[n++] = Player.Key(c, f);
+            f++;
+            if (loop && f >= to) f = from;
+            else if (f >= end) {
+                c = link && agents.Busy ? Act.Work : Act.Idle; loop = false;
+                Act.Range(c, clips[c].Count, out first, out end);
+                f = first;
+            }
+        }
+        player.Want(want, n);
+    }
+
+    // ------------------------------------------------------------------ drawing
+
+    unsafe void Present(long now, int frame) {
+        if (frame >= 0) {
+            // The newest ready frame up to the playhead; while none of this clip is ready, keep what is shown.
+            int key = player.PaintLatest(clip, frame, 10, painted, current, ref top, ref headX);
+            if (key >= 0 && key != painted) { painted = key; dirty = true; }
+            if (painted < 0) return;
+        }
+        if (fadeFrom >= 0) {
+            int mix = (int)((now - fadeFrom) * 256 / FadeMs);
+            if (mix < 256) {
+                fixed (byte* a = previous, b = current) Blend((uint*)a, (uint*)b, (uint*)surface.Bits, surface.Width * surface.Height, Math.Max(0, mix));
+                Show(surface);
+                hasImage = true;
+                return;
+            }
+            fadeFrom = -1; dirty = true;
+        }
+        if (!dirty) return;
+        Marshal.Copy(current, 0, (IntPtr)surface.Bits, current.Length);
+        Show(surface);
+        dirty = false; hasImage = true;
+    }
+
+    bool presentFailed;
+    void Show(Native.Surface image) {
+        if (image.Present(Handle, 255) || presentFailed) return;
+        presentFailed = true;       // logged once, not 24 times a second
+        Log.Write("present", new System.ComponentModel.Win32Exception());
+    }
+
+    /// <summary>out = a + (b - a) * mix / 256 on premultiplied pixels, two channels at a time.</summary>
+    internal static unsafe void Blend(uint* a, uint* b, uint* output, int pixels, int mix) {
+        uint m = (uint)mix, k = 256 - m;
+        for (int i = 0; i < pixels; i++) {
+            uint p = a[i], q = b[i];
+            if ((p | q) == 0) { output[i] = 0; continue; }
+            uint rb = ((p & 0x00FF00FF) * k + (q & 0x00FF00FF) * m) >> 8 & 0x00FF00FF;
+            uint ag = ((p >> 8 & 0x00FF00FF) * k + (q >> 8 & 0x00FF00FF) * m) & 0xFF00FF00;
+            output[i] = rb | ag;
+        }
+    }
+
+    /// <summary>Rebuilds the drawing surface for the current window size and shows a frame straight away.</summary>
+    void ApplySize() {
+        if (player == null) return;
+        if (surface != null) surface.Dispose();
+        surface = new Native.Surface(Width, Height);
+        surface.Clear();
+        current = new byte[surface.Length]; previous = new byte[surface.Length];
+        painted = -1; fadeFrom = -1; hasImage = false;
+        player.Resize(Width, Height);
+        try {   // one frame is decoded here so that resizing never shows an empty window
+            bool ended;
+            int frame = Playhead(clock.ElapsedMilliseconds, out ended);
+            Frame f = clips[clip].Read(frame, Width, Height, scratch);
+            for (int y = 0; y < f.H; y++) Buffer.BlockCopy(f.Pixels, y * f.W * 4, current, ((f.Y + y) * Width + f.X) * 4, f.W * 4);
+            top = f.Top; headX = f.HeadX; dirty = true;
+            Present(clock.ElapsedMilliseconds, -1);
+        } catch (Exception error) { Log.Write("resize", error); }
+        if (pacer != null) pacer.Now();
+    }
+
+    /// <summary>Changes her height, keeping her feet where they are.</summary>
+    void SetHeight(int height) {
+        Rectangle area = Screen.FromRectangle(Bounds).WorkingArea;
+        height = Math.Max(MinHeight, Math.Min(Math.Min(MaxHeight, area.Height), height));
+        if (height == Height) return;
+        int width = height * 2 / 3;
+        Bounds = Keep(new Rectangle(Left + Width / 2 - width / 2, Bottom - height, width, height));
+        ApplySize();
+    }
+
+    /// <summary>The rectangle moved back inside the work area of its screen.</summary>
+    static Rectangle Keep(Rectangle r) {
+        Rectangle area = Screen.FromPoint(new Point(r.Left + r.Width / 2, r.Top + r.Height / 2)).WorkingArea;
+        r.X = Math.Max(area.Left, Math.Min(area.Right - r.Width, r.X));
+        r.Y = Math.Max(area.Top, Math.Min(area.Bottom - r.Height, r.Y));
+        return r;
+    }
+
+    // ------------------------------------------------------------------ diagnostics
+
+    string snapDir = Environment.GetEnvironmentVariable("AZUSA_SNAP");   // a folder: save what is shown every 1.5 s
+    long nextSnap; int snaps;
+
+    /// <summary>
+    /// Saves exactly what the window and the bubble are showing, on a dark background, plus one line
+    /// of state. This checks the real output without taking a screenshot of the desktop.
+    /// </summary>
+    unsafe void Snapshot(long now, int frame) {
+        if (string.IsNullOrEmpty(snapDir) || now < nextSnap || snaps >= 40 || surface == null) return;
+        nextSnap = now + 1500;
+        try {
+            const int headroom = 110, side = 70;
+            using (var scene = new Bitmap(Width + 2 * side, Height + headroom, System.Drawing.Imaging.PixelFormat.Format32bppPArgb))
+            using (var g = Graphics.FromImage(scene))
+            using (var image = new Bitmap(Width, Height, Width * 4, System.Drawing.Imaging.PixelFormat.Format32bppPArgb, (IntPtr)surface.Bits)) {
+                g.Clear(Color.FromArgb(24, 24, 28));
+                g.DrawImage(image, side, headroom, Width, Height);
+                bubble.DrawTo(g, new Point(Left - side, Top - headroom));
+                scene.Save(Path.Combine(snapDir, "snap_" + snaps.ToString("00") + ".png"), System.Drawing.Imaging.ImageFormat.Png);
+            }
+            File.AppendAllText(Path.Combine(snapDir, "snap.txt"), string.Format("{0:00} t={1} clip={2} frame={3} busy={4} asleep={5} idle={6} peak={7:0.000} music={8} cache={9}MB/{10} at={11},{12}\r\n",
+                snaps, now, clip, frame, agents.Busy, asleep, Native.IdleMs(), ambient.Peak, ambient.Music, player.CachedBytes >> 20, player.CachedFrames, Left, Top));
+            snaps++;
+        } catch (Exception error) { Log.Write("snapshot", error); }
+    }
+
+    /// <summary>
+    /// With AZUSA_DEMO=1 she runs through the interactions by herself (no mouse is moved): sizes, taps on
+    /// each zone, too many taps, a stroke, a hold, a throw, helper events, the mood panel. With AZUSA_SNAP
+    /// this gives pictures of each step; it is how the interaction code is exercised without a person.
+    /// </summary>
+    int demoStep = Environment.GetEnvironmentVariable("AZUSA_DEMO") == "1" ? 0 : -1;
+    long nextDemo = 2500;
+    string demoLog = "";
+    bool demoLink;
+
+    void Demo(long now) {
+        if (demoStep < 0 || now < nextDemo) return;
+        nextDemo = now + 1600;
+        switch (demoStep++) {
+            case 0: demoLink = link; link = false; SetHeight(300); break;     // helpers off for the run, so a real task does not cut in
+            case 1: SetHeight(760); break;
+            case 2: SetHeight(DefaultHeight); break;
+            case 3: taps = 1; tapZone = Zone.Head; ResolveTaps(now); break;
+            case 4: taps = 1; tapZone = Zone.Body; ResolveTaps(now); break;
+            case 5: taps = 1; tapZone = Zone.Legs; ResolveTaps(now); break;
+            case 6: taps = 2; tapZone = Zone.Body; ResolveTaps(now); break;
+            case 7: taps = 9; tapZone = Zone.Body; ResolveTaps(now); break;
+            case 8: Play(mind.Stroke(now), "stroke"); break;
+            case 9: Play(Act.Sit, "sit"); break;
+            case 10: Play(Act.Drag, "carry"); velocityX = -1.6; velocityY = -.5; gliding = true; glideX = Left; glideY = Top; glideAt = now; break;
+            case 11: {                                       // led to the right, then to the left, then lifted
+                Point p = new Point(Left + Width / 2, Top + Height / 2);
+                Press(new Point(Width / 2, Height / 2), p);
+                for (int i = 1; i <= 30; i++) Drag(new Point(p.X + i * 6, p.Y + (i % 3) - 1));
+                demoLog += " led-right:" + carry + "/" + clip + "/" + LedFrame();
+                for (int i = 29; i >= 10; i--) Drag(new Point(p.X + i * 6, p.Y));
+                demoLog += " led-left:" + carry + "/" + clip;
+                nextDemo = now + 500;
+                break;
+            }
+            case 12: {
+                demoLog += " resting:" + clip;
+                Drag(new Point(pressAt.X + 5, pressAt.Y - 160));
+                demoLog += " lifted:" + carry + "/" + clip;
+                Release();
+                File.AppendAllText(Path.Combine(snapDir ?? dir, "demo.txt"), demoLog + "\r\n");
+                Play(mind.Shaken(), "shaken");
+                break;
+            }
+            case 13: Play(mind.TaskEvent(Agents.Started, 0, now), "start"); break;
+            case 14: Play(mind.TaskEvent(Agents.Finished, 1, now), "done"); break;
+            case 15: Play(mind.TaskEvent(Agents.Failed, 1, now), "fail"); break;
+            case 16: Play(WalkWhere(), null); break;
+            case 17: case 18: break;                          // walking
+            case 19: Play(Act.Sleep, "sleep"); sleptAt = now; break;
+            case 20: TogglePanel((ToolStripMenuItem)menu.Items[0]); break;
+            case 21: Play(Act.Wake, "wake"); break;
+            case 22: TogglePanel((ToolStripMenuItem)menu.Items[0]); Play(Act.Dance, "music"); break;
+            case 23: Play(Act.Curious, "curious"); break;
+            default: demoStep = -1; link = demoLink; Close(); break;
+        }
+    }
+
+    // ------------------------------------------------------------------ start and stop
+
+    void LoadState() {
+        Rectangle area = Screen.PrimaryScreen.WorkingArea;
+        int height = Math.Min(settings.Int("height", DefaultHeight, MinHeight, MaxHeight), area.Height), width = height * 2 / 3;
+        Bounds = Keep(new Rectangle(settings.Int("left", area.Right - width - 24, -100000, 100000), settings.Int("top", area.Bottom - height, -100000, 100000), width, height));
+        auto = settings.Flag("auto", true); link = settings.Flag("helpers", true); speech = settings.Flag("speech", true);
+        music = settings.Flag("music", true); breaks = settings.Flag("breaks", true); quiet = settings.Flag("quiet", true); saver = settings.Flag("saver", true); events = settings.Flag("events", true);
+        mind.Select(settings.Int("personality", 0, 0, Mind.Personalities.Length - 1));
+        mind.Restore(settings.Text("mood", null));
+        // A new calendar day together strengthens the bond; a long absence weakens it.
+        DateTime today = DateTime.Today, last;
+        days = settings.Int("days", 0, 0, 100000);
+        if (!DateTime.TryParseExact(settings.Text("day", ""), "yyyy-MM-dd", null, System.Globalization.DateTimeStyles.None, out last)) last = DateTime.MinValue;
+        if (last != today) {
+            days++;
+            if (last != DateTime.MinValue) mind.NewDay((int)Math.Min(365, (today - last).TotalDays));
+            if (Array.IndexOf(new[] { 7, 30, 50, 100, 200, 365, 500, 730, 1000 }, days) >= 0) milestone = days;
+        }
+        Microsoft.Win32.SystemEvents.SessionSwitch += OnSessionSwitch;
+        LoadEvents();
+    }
+
+    void Shutdown() {
+        if (pacer != null) { pacer.Dispose(); pacer = null; }
+        Microsoft.Win32.SystemEvents.SessionSwitch -= OnSessionSwitch;
+        settings.Set("height", Height); settings.Set("left", Left); settings.Set("top", Top);
+        settings.Set("auto", auto); settings.Set("helpers", link); settings.Set("speech", speech);
+        settings.Set("music", music); settings.Set("breaks", breaks); settings.Set("quiet", quiet); settings.Set("saver", saver); settings.Set("events", events);
+        settings.Set("personality", mind.Personality); settings.Set("mood", mind.Serialize());
+        settings.Set("days", days); settings.Set("day", DateTime.Today.ToString("yyyy-MM-dd"));
+        settings.Save();
+        if (tray != null) { tray.Visible = false; tray.Dispose(); }
+        if (player != null) player.Dispose();
+        agents.Dispose(); happenings.Dispose(); bubble.Dispose(); scratch.Dispose();
+        if (surface != null) surface.Dispose();
+        foreach (Clip c in clips) if (c != null) c.Dispose();
+    }
+
+    [STAThread]
+    static void Main(string[] args) {
+        if (args.Length > 1 && args[0] == "signal") { Happenings.Signal(Path.Combine(dir, "signals.txt"), args[1]); return; }      // run by the Claude Code hook
+        if (args.Length > 0 && Tests.Run(args)) return;
+        bool first;
+        using (var only = new Mutex(true, "AzusaFableDesktop", out first)) {
+            if (!first) return;
+            Native.SetProcessDPIAware();
+            Application.EnableVisualStyles();
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += (s, e) => Log.Write("ui", e.Exception);
+            try { Application.Run(new Azusa()); }
+            catch (Exception error) {
+                Log.Write("start", error);
+                MessageBox.Show("تعذّر تشغيل أزوسا. تأكد أن مجلد assets وملف layout.txt بجانب Azusa.exe.\n\n" + error.Message, "Azusa",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button1, MessageBoxOptions.RightAlign | MessageBoxOptions.RtlReading);
+            }
+        }
+    }
+}

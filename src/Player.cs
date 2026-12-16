@@ -1,0 +1,207 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Threading;
+
+/// <summary>
+/// Decodes frames on a background thread, a few frames ahead of the playhead, and keeps recent
+/// ones in memory so loops (standing, working, sleeping) stop costing CPU after the first pass.
+/// The window thread never decodes: it only copies a ready frame.
+/// </summary>
+sealed class Player : IDisposable {
+    readonly Clip[] clips;
+    readonly object gate = new object();
+    readonly Dictionary<int, Frame> cache = new Dictionary<int, Frame>();
+    readonly HashSet<int> failed = new HashSet<int>();
+    readonly Thread worker;
+    readonly Action ready;                 // called (on the worker) when a wanted frame arrives
+    readonly long budget;
+    int[] wanted = new int[0];
+    int width, height, generation;
+    long bytes, stamp, decodedAt = long.MinValue / 2;
+    double decodeMs;                       // recent average time to prepare one frame
+    readonly System.Diagnostics.Stopwatch clock;
+    bool quit;
+
+    public long CachedBytes { get { lock (gate) return bytes; } }
+    public int CachedFrames { get { lock (gate) return cache.Count; } }
+
+    public static int Key(int clip, int frame) { return clip << 16 | frame; }
+
+    public Player(Clip[] clips, long budgetBytes, System.Diagnostics.Stopwatch clock, Action ready) {
+        this.clips = clips; this.ready = ready; this.clock = clock; budget = budgetBytes;
+        worker = new Thread(Work) { IsBackground = true, Name = "decode", Priority = ThreadPriority.BelowNormal };
+        worker.Start();
+    }
+
+    /// <summary>Sets the window size the frames are prepared for. Frames of another size are dropped.</summary>
+    public void Resize(int w, int h) {
+        lock (gate) {
+            if (w == width && h == height) return;
+            width = w; height = h; generation++;
+            cache.Clear(); failed.Clear(); bytes = 0;
+            Monitor.PulseAll(gate);
+        }
+    }
+
+    /// <summary>The frames to have ready, most urgent first. Replaces the previous request.</summary>
+    public void Want(int[] keys, int count) {
+        lock (gate) {
+            bool same = wanted.Length == count;
+            for (int i = 0; same && i < count; i++) same = wanted[i] == keys[i];
+            if (same) return;
+            wanted = new int[count];
+            Array.Copy(keys, wanted, count);
+            Monitor.PulseAll(gate);
+        }
+    }
+
+    /// <summary>Copies a ready frame onto a canvas of the current size. False while it is still decoding.</summary>
+    public bool Paint(int key, byte[] canvas, out int top, out int headX) {
+        top = 0; headX = 0;
+        lock (gate) {
+            Frame f;
+            if (!cache.TryGetValue(key, out f) || canvas.Length != f.CanvasW * f.CanvasH * 4) return false;
+            f.Stamp = ++stamp;
+            Array.Clear(canvas, 0, canvas.Length);
+            for (int y = 0; y < f.H; y++)
+                Buffer.BlockCopy(f.Pixels, y * f.W * 4, canvas, ((f.Y + y) * f.CanvasW + f.X) * 4, f.W * 4);
+            top = f.Top; headX = f.HeadX;
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Paints the newest ready frame of a clip at or just before "frame" (at most "back" frames earlier).
+    /// Returns its key, or -1 if none is ready. Nothing is copied when that frame is "already" on the canvas.
+    /// This is what keeps playback moving when decoding is slower than real time (on battery, at large sizes).
+    /// </summary>
+    public int PaintLatest(int clip, int frame, int back, int already, byte[] canvas, ref int top, ref int headX) {
+        lock (gate)
+            for (int f = frame; f >= frame - back && f >= 0; f--) {
+                int key = Key(clip, f);
+                if (!cache.ContainsKey(key)) continue;
+                if (key != already) Paint(key, canvas, out top, out headX);
+                return key;
+            }
+        return -1;
+    }
+
+    /// <summary>
+    /// How many frames to advance per decoded frame so that decoding keeps up: 1 normally, more when one
+    /// frame takes longer to prepare than it is shown. Falls back to 1 after a quiet spell, to try again.
+    /// </summary>
+    public int Step(long nowMs) {
+        lock (gate) {
+            if (nowMs - decodedAt > 3000) return MinStep;
+            return Math.Max(MinStep, Math.Min(4, (int)Math.Ceiling(decodeMs * 1.15 * Clip.Fps / 1000)));
+        }
+    }
+    /// <summary>2 while saving power: new frames are prepared at half rate (frames already in memory still play in full).</summary>
+    public volatile int MinStep = 1;
+    public double DecodeMs { get { lock (gate) return decodeMs; } }
+
+    void Work() {
+        using (var scratch = new Scratch())
+            while (true) {
+                int key = -1, w, h, gen;
+                lock (gate) {
+                    while (!quit && (width == 0 || (key = FirstMissing()) < 0)) Monitor.Wait(gate);
+                    if (quit) return;
+                    w = width; h = height; gen = generation;
+                }
+                Frame frame = null;
+                long started = clock.ElapsedMilliseconds;
+                try { frame = clips[key >> 16].Read(key & 0xFFFF, w, h, scratch); }
+                catch (Exception error) { Log.Write("frame " + (key >> 16) + ":" + (key & 0xFFFF), error); }
+                lock (gate) {
+                    decodedAt = clock.ElapsedMilliseconds;
+                    decodeMs = decodeMs == 0 ? decodedAt - started : decodeMs * .8 + (decodedAt - started) * .2;
+                    if (gen != generation) continue;
+                    if (frame == null) failed.Add(key);
+                    else {
+                        frame.Stamp = ++stamp;
+                        cache[key] = frame; bytes += frame.Bytes;
+                        Evict();
+                    }
+                }
+                ready();
+            }
+    }
+
+    int FirstMissing() {
+        foreach (int key in wanted)
+            if (!cache.ContainsKey(key) && !failed.Contains(key)) return key;
+        return -1;
+    }
+
+    /// <summary>Drops the least recently shown frames that are not part of the current request.</summary>
+    void Evict() {
+        while (bytes > budget) {
+            int oldest = -1; long best = long.MaxValue;
+            foreach (var pair in cache)
+                if (pair.Value.Stamp < best && Array.IndexOf(wanted, pair.Key) < 0) { best = pair.Value.Stamp; oldest = pair.Key; }
+            if (oldest < 0) return;
+            bytes -= cache[oldest].Bytes;
+            cache.Remove(oldest);
+        }
+    }
+
+    public void Dispose() {
+        lock (gate) { quit = true; Monitor.PulseAll(gate); }
+        worker.Join(2000);
+    }
+}
+
+/// <summary>
+/// Wakes the window thread exactly when the next frame is due. A normal UI timer only fires on a
+/// ~15.6 ms grid, which makes 24 fps video alternate between 31 and 47 ms per frame.
+/// </summary>
+sealed class Pacer : IDisposable {
+    readonly Thread thread;
+    readonly AutoResetEvent changed = new AutoResetEvent(false);
+    readonly ManualResetEvent timer = new ManualResetEvent(false);
+    readonly System.Diagnostics.Stopwatch clock;
+    readonly IntPtr target;
+    long due;                // clock milliseconds of the next tick
+    int posted;              // 1 while a tick message is waiting in the queue
+    volatile bool quit;
+
+    public Pacer(IntPtr window, System.Diagnostics.Stopwatch clock) {
+        target = window; this.clock = clock;
+        IntPtr handle = Native.CreateWaitableTimerExW(IntPtr.Zero, null, 2 /* high resolution */, 0x1F0003);
+        if (handle == IntPtr.Zero) handle = Native.CreateWaitableTimerExW(IntPtr.Zero, null, 0, 0x1F0003);
+        timer.SafeWaitHandle = new Microsoft.Win32.SafeHandles.SafeWaitHandle(handle, true);
+        thread = new Thread(Run) { IsBackground = true, Name = "pacer", Priority = ThreadPriority.AboveNormal };
+        thread.Start();
+    }
+
+    /// <summary>The window thread calls this at the end of every tick with the time of the next one.</summary>
+    public void Next(long clockMs) {
+        Interlocked.Exchange(ref due, clockMs);
+        Interlocked.Exchange(ref posted, 0);
+        changed.Set();
+    }
+
+    /// <summary>Asks for a tick as soon as possible (a frame became ready, the state changed).</summary>
+    public void Now() { Interlocked.Exchange(ref due, 0); changed.Set(); }
+
+    void Run() {
+        var handles = new WaitHandle[] { changed, timer };
+        while (!quit) {
+            long wait = Interlocked.Read(ref due) - clock.ElapsedMilliseconds;
+            if (wait > 0) {
+                long relative = -wait * 10000;          // 100 ns units, negative = from now
+                Native.SetWaitableTimer(timer.SafeWaitHandle.DangerousGetHandle(), ref relative, 0, IntPtr.Zero, IntPtr.Zero, false);
+                if (WaitHandle.WaitAny(handles) == 0) continue;     // the due time moved: look again
+            }
+            if (quit) break;
+            if (Interlocked.Exchange(ref posted, 1) == 0) Native.PostMessage(target, Native.WM_TICK, IntPtr.Zero, IntPtr.Zero);
+            // Wait until the window thread has handled it and set the next time. If that never comes
+            // (a lost message), allow another one to be posted.
+            if (!changed.WaitOne(1000)) Interlocked.Exchange(ref posted, 0);
+        }
+    }
+
+    public void Dispose() { quit = true; changed.Set(); thread.Join(1000); timer.Dispose(); changed.Dispose(); }
+}

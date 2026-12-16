@@ -1,0 +1,337 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Text;
+using System.Threading;
+
+/// <summary>
+/// Checks that run without showing the pet:
+///   AzusaTest.exe test                      all checks (exit code 1 on failure)
+///   AzusaTest.exe render clip frame height out.png   one frame on a dark background
+///   AzusaTest.exe sheet clip height out.png          twelve frames of a clip side by side
+/// </summary>
+static class Tests {
+    static readonly string dir = AppDomain.CurrentDomain.BaseDirectory;
+    static readonly StringBuilder report = new StringBuilder();
+
+    static void Say(string text) { Console.WriteLine(text); report.AppendLine(text); }
+    static void Check(bool pass, string what) { if (!pass) throw new Exception("FAILED: " + what); }
+    static Clip Open(int k) { return new Clip(Path.Combine(dir, "assets", k.ToString("00") + ".az"), Path.Combine(dir, "layout.txt")); }
+
+    public static bool Run(string[] args) {
+        try {
+            switch (args[0]) {
+                case "test": Clips(); Blending(); Moods(); Pulls(); Helpers(); Things(); SettingsFile(); Decoder(); Say("ALL OK"); break;
+                case "hook": {      // AzusaTest.exe hook on|off|check : the Claude Code hook that points at Azusa.exe
+                    if (args[1] == "check") {
+                        string text = File.ReadAllText(ClaudeHook.SettingsPath), same = ClaudeHook.Apply(text, ClaudeHook.Installed(), Path.Combine(dir, "Azusa.exe"));
+                        Say("settings.json reads back unchanged: " + (ClaudeHook.Apply(same, ClaudeHook.Installed(), Path.Combine(dir, "Azusa.exe")) == same) + ", installed: " + ClaudeHook.Installed());
+                        break;
+                    }
+                    string error = ClaudeHook.Set(args[1] == "on", Path.Combine(dir, "Azusa.exe"));
+                    Say(error ?? "hook " + args[1] + ", installed: " + ClaudeHook.Installed());
+                    break;
+                }
+                case "render": Render(int.Parse(args[1]), new[] { int.Parse(args[2]) }, int.Parse(args[3]), args[4]); break;
+                case "sheet": {
+                    using (Clip c = Open(int.Parse(args[1]))) {
+                        var frames = new int[12];
+                        for (int i = 0; i < 12; i++) frames[i] = i * (c.Count - 1) / 11;
+                        Render(c.Id, frames, int.Parse(args[2]), args[3]);
+                    }
+                    break;
+                }
+                default: return false;
+            }
+        } catch (Exception error) {
+            Say(error.ToString());
+            Environment.ExitCode = 1;
+        }
+        if (args[0] == "test") File.WriteAllText(Path.Combine(dir, "checked.txt"), report.ToString());
+        return true;
+    }
+
+    /// <summary>Every clip opens, has a pose for every frame, and decodes to a clean cut-out.</summary>
+    static void Clips() {
+        int total = 0; double ms = 0; int decoded = 0;
+        using (var scratch = new Scratch())
+            for (int k = 1; k <= Act.Count; k++)
+                using (Clip clip = Open(k)) {
+                    total += clip.Count;
+                    foreach (int f in new[] { 0, clip.Count / 2, clip.Count - 1 }) {
+                        var watch = Stopwatch.StartNew();
+                        Frame frame = clip.Read(f, 376, 564, scratch);
+                        ms += watch.Elapsed.TotalMilliseconds; decoded++;
+                        Check(frame.W > 40 && frame.H > 100, "clip " + k + " frame " + f + " is empty");
+                        Check(frame.X >= 1 && frame.Y >= 1 && frame.X + frame.W <= 376, "clip " + k + " frame " + f + " touches the window edge");
+                        Check(frame.Top >= frame.Y && frame.Top < 564 && frame.HeadX > 0 && frame.HeadX < 376, "clip " + k + " head position");
+                        long solid = 0;
+                        for (int i = 3; i < frame.Pixels.Length; i += 4) {
+                            byte a = frame.Pixels[i];
+                            if (a > 200) solid++;
+                            Check(frame.Pixels[i - 1] <= a && frame.Pixels[i - 2] <= a && frame.Pixels[i - 3] <= a, "clip " + k + " not premultiplied");
+                        }
+                        Check(solid > 8000, "clip " + k + " frame " + f + " has almost no solid pixels");
+                    }
+                }
+        Say(Act.Count + " clips, " + total + " frames indexed, " + decoded + " decoded at 376x564, " + (ms / decoded).ToString("0.0") + " ms per frame");
+    }
+
+    static unsafe void Blending() {
+        uint[] a = { 0, 0xFF102030, 0x80402010, 0 }, b = { 0, 0xFF302010, 0, 0xFFFFFFFF }, o = new uint[4];
+        fixed (uint* pa = a, pb = b, po = o) {
+            Azusa.Blend(pa, pb, po, 4, 0);
+            Check(o[1] == a[1] && o[2] == a[2] && o[3] == 0, "blend at 0 keeps the first image");
+            Azusa.Blend(pa, pb, po, 4, 128);
+            Check(o[0] == 0 && o[1] == 0xFF202020 && o[2] == 0x40201008 && (o[3] >> 24) == 0x7F, "blend halfway");
+        }
+        Say("blend ok");
+    }
+
+    /// <summary>The mood model keeps its promises for every personality.</summary>
+    static void Moods() {
+        var mind = new Mind(new Random(42));
+        for (int k = 0; k < Mind.Personalities.Length; k++) {
+            mind.Select(k);
+            Check(mind.IdleAction(0, 0) == 0, "no boredom while the user is active");
+            int sleep = 0, steps = 0;
+            for (uint t = 0; t < 400000 && sleep == 0; t += 500) {
+                int action = mind.IdleAction(t, t);
+                if (action != 0) steps++;
+                if (action == Act.Sleep) sleep = (int)t;
+            }
+            Check(sleep > 20000 && steps == 3, "bored, then sits, then sleeps (personality " + k + ")");
+            int previous = 0;
+            for (int i = 1; i < 300; i++) {
+                int a = mind.Pick(i * 1000, mind.Repertoire);
+                Check(a >= 1 && a <= Act.Count && (a != previous || a == Act.Idle), "never the same clip twice in a row");
+                mind.Record(a, i * 1000); previous = a;
+            }
+            foreach (Zone zone in new[] { Zone.Head, Zone.Body, Zone.Legs })
+                for (int n = 1; n <= 8; n++) { int a = mind.Tap(n, zone, 900000 + n); Check(a >= 1 && a <= Act.Count && a != Act.Drag, "tap answer"); }
+        }
+        mind.Select(Mind.Moody);
+        Check(mind.TooMuch(3) && !mind.TooMuch(2), "the moody one protests at the third tap");
+        int protest = mind.Tap(3, Zone.Body, 1);
+        Check(protest == Act.Scold || protest == Act.Error, "too many taps annoy her");
+        mind.Select(Mind.Dynamic);
+        int joy = mind.Get(Mind.Joy), bond = mind.Get(Mind.Bond);
+        Check(mind.TaskEvent(Agents.Finished, 1, 5) == Act.Celebrate && mind.Get(Mind.Joy) > joy, "a finished task is celebrated");
+        Check(mind.TaskEvent(Agents.Finished, 5, 6) == Act.Dance, "every fifth finished task is a dance");
+        Check(mind.TaskEvent(Agents.Started, 5, 7) == Act.Think, "a started task makes her think");
+        for (int i = 0; i < 5; i++) mind.Stroke(i * 30000);
+        Check(mind.Get(Mind.Bond) > bond, "stroking strengthens the bond");
+        string saved = mind.Serialize();
+        var other = new Mind(new Random(1)); other.Select(Mind.Dynamic); other.Restore(saved);
+        for (int i = 0; i < Mind.Levels; i++) Check(other.Get(i) == mind.Get(i), "mood survives a restart");
+        other.Restore("1 2 x"); other.Restore("500 1 1 1 1");
+        Check(other.Get(0) == mind.Get(0), "a damaged mood entry is ignored");
+        Say("mood ok");
+    }
+
+    /// <summary>A pull along the ground makes her walk; anything steeper lifts her.</summary>
+    static void Pulls() {
+        Check(Azusa.Level(40, 0) && Azusa.Level(-40, 0) && Azusa.Level(40, 12) && Azusa.Level(-60, -20), "a level pull, either way, is walking");
+        Check(!Azusa.Level(0, 40) && !Azusa.Level(0, -40) && !Azusa.Level(30, 30) && !Azusa.Level(-30, 25) && !Azusa.Level(40, -22), "up, down and diagonal pulls lift her");
+        foreach (string key in new[] { "morning", "noon", "evening", "night", "late", "back", "start", "done", "done5", "fail", "waiting", "stroke", "heart", "annoyed", "shaken", "carry",
+            "sleep", "wake", "bored", "break", "music", "battery", "plugged", "unplugged", "charged", "typing", "curious", "sit", "milestone",
+            "offline", "online", "drive", "download", "headphones", "speakers", "birthday", "newyear", "eid", "ramadan" }) {
+            string line = Lines.Pick(key, new Random(1));
+            Check(line != null, "a line for \"" + key + "\"");
+            foreach (char c in line) Check(c < 0x0590 || c > 0x06FF, "lines are in English: " + key);
+        }
+        // Typing: ten seconds of steady key beats, pauses under 2.5 s allowed, over once the keys stop.
+        var ambient = new Ambient();
+        long t = 100000;
+        for (; t < 109000; t += 300) ambient.Beat(t);
+        Check(!ambient.Typing, "nine seconds of typing is not enough yet");
+        for (; t < 111000; t += 300) ambient.Beat(t);
+        Check(ambient.Typing, "ten seconds of typing is noticed");
+        ambient.Beat(t += 2000);
+        Check(ambient.Typing, "a short pause does not end it");
+        ambient.Keys(t + 3000);
+        Check(!ambient.Typing, "it is over three seconds after the last key");
+        ambient.Beat(t += 6000);
+        Check(!ambient.Typing, "a new spell starts counting from zero");
+        Say("pulls, lines and typing ok");
+    }
+
+    /// <summary>Codex and Claude Code session files are followed, without ever reading old history.</summary>
+    static void Helpers() {
+        string root = Path.Combine(Path.GetTempPath(), "azusa-test-" + Process.GetCurrentProcess().Id);
+        string codex = Path.Combine(root, "codex", "sessions"), claude = Path.Combine(root, "claude", "projects", "demo");
+        Directory.CreateDirectory(codex); Directory.CreateDirectory(claude);
+        Environment.SetEnvironmentVariable("CODEX_HOME", Path.Combine(root, "codex"));
+        Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", Path.Combine(root, "claude"));
+        string rollout = Path.Combine(codex, "rollout-test.jsonl"), session = Path.Combine(claude, "session.jsonl");
+        File.WriteAllText(session, "{\"parentUuid\":null,\"isSidechain\":false,\"type\":\"user\",\"message\":{}}\n");    // history: must be ignored
+        try {
+            using (var agents = new Agents()) {
+                long now = 1000;
+                Func<int> wait = () => { int got = 0; for (int i = 0; i < 60 && got == 0; i++) { Thread.Sleep(50); got = agents.Poll(now += 50); } return got; };
+                Check(agents.Poll(now) == 0 && !agents.Busy, "old history starts nothing");
+                string[] kinds = { "task_started", "exec_approval_request", "task_complete", "task_started", "turn_aborted", "task_started", "error" };
+                int[] expect = { Agents.Started, Agents.Waiting, Agents.Finished, Agents.Started, Agents.Stopped, Agents.Started, Agents.Failed };
+                for (int i = 0; i < kinds.Length; i++) {
+                    File.AppendAllText(rollout, "{\"timestamp\":\"2026-01-01T00:00:00Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"" + kinds[i] + "\"}}\n");
+                    int got = wait();
+                    Check(got == expect[i] && agents.Busy == (got == Agents.Started || got == Agents.Waiting), "codex " + kinds[i] + " -> " + got);
+                }
+                string head = "{\"parentUuid\":\"x\",\"isSidechain\":false,";
+                string filler = new string('z', 90000);     // real entries are long: the marker sits far into the line
+                File.AppendAllText(session, head + "\"type\":\"user\",\"message\":{\"role\":\"user\"}}\n");
+                Check(wait() == Agents.Started && agents.Busy, "claude prompt starts a task");
+                File.AppendAllText(session, head + "\"message\":{\"type\":\"message\",\"text\":\"" + filler + "\",\"stop_reason\":\"tool_use\"},\"type\":\"assistant\"}\n");
+                File.AppendAllText(session, "{\"parentUuid\":\"y\",\"isSidechain\":true,\"message\":{\"stop_reason\":\"end_turn\"}}\n");
+                File.AppendAllText(session, head + "\"message\":{\"text\":\"she said \\\"stop_reason\\\":\\\"end_turn\\\"\"},\"type\":\"assistant\"}\n");
+                Thread.Sleep(300);
+                Check(agents.Poll(now += 300) == 0 && agents.Busy, "tool use, side threads and quoted text do not end the task");
+                File.AppendAllText(session, head + "\"message\":{\"text\":\"" + filler + "\",\"stop_reason\":\"end_turn\"},\"type\":\"assistant\"}\n");
+                Check(wait() == Agents.Finished && !agents.Busy, "claude end of turn finishes the task");
+                // A session file that is held open and grows without any change notice is still followed.
+                string quietFile = Path.Combine(claude, "held-open.jsonl");
+                using (var held = new FileStream(quietFile, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete)) {
+                    agents.Poll(now += 25000);
+                    byte[] entry = Encoding.UTF8.GetBytes(head + "\"type\":\"user\",\"message\":{}}\n");
+                    held.Write(entry, 0, entry.Length); held.Flush();
+                    int got = 0; for (int i = 0; i < 40 && got == 0; i++) { Thread.Sleep(50); got = agents.Poll(now += 1100); }
+                    Check(got == Agents.Started, "a held-open session file is followed");
+                    entry = Encoding.UTF8.GetBytes(head + "\"message\":{\"stop_reason\":\"end_turn\"},\"type\":\"assistant\"}\n");
+                    held.Write(entry, 0, entry.Length); held.Flush();
+                    got = 0; for (int i = 0; i < 40 && got == 0; i++) { Thread.Sleep(50); got = agents.Poll(now += 1100); }
+                    Check(got == Agents.Finished, "its end of turn is seen");
+                }
+                File.AppendAllText(session, head + "\"type\":\"user\",\"message\":{}}\n");
+                Check(wait() == Agents.Started, "claude second task");
+                // A tool request that gets no result: the helper is waiting for the user. Said once.
+                File.AppendAllText(session, head + "\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Bash\"}],\"stop_reason\":\"tool_use\"},\"type\":\"assistant\"}\n");
+                Thread.Sleep(300);
+                Check(agents.Poll(now += 5000) == 0, "no waiting yet after five seconds");
+                Check(agents.Poll(now += 30000) == Agents.Waiting && agents.Busy, "an unanswered tool request means waiting");
+                Check(agents.Poll(now += 30000) == 0, "waiting is said once");
+                File.AppendAllText(session, head + "\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"tool_result\"}]}}\n");
+                // Long-running tools that never ask (sub-agents) do not count as waiting.
+                File.AppendAllText(session, head + "\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Agent\"}],\"stop_reason\":\"tool_use\"},\"type\":\"assistant\"}\n");
+                Thread.Sleep(300);
+                agents.Poll(now += 1000);
+                Check(agents.Poll(now += 60000) == 0 && agents.Busy, "a sub-agent running is not waiting");
+                // Esc in the middle of the task.
+                File.AppendAllText(session, head + "\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"[Request interrupted by user]\"}]}}\n");
+                Check(wait() == Agents.Stopped && !agents.Busy, "an interrupted task stops at once");
+                File.AppendAllText(session, head + "\"type\":\"user\",\"message\":{}}\n");
+                Check(wait() == Agents.Started, "claude third task");
+                agents.Poll(now += 6 * 60 * 1000);
+                Check(!agents.Busy, "a silent claude session stops counting as busy");
+            }
+        } finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+        Say("helpers ok");
+    }
+
+    /// <summary>Downloads, hook signals, special days and the edit of Claude Code's settings.</summary>
+    static void Things() {
+        string root = Path.Combine(Path.GetTempPath(), "azusa-things-" + Process.GetCurrentProcess().Id);
+        Directory.CreateDirectory(root);
+        try {
+            string signal = Path.Combine(root, "signals.txt");
+            File.WriteAllText(signal, "waiting\n");         // left over from before she started: ignored
+            using (var things = new Happenings(root, signal)) {
+                long now = 0;
+                Func<int, bool> seen = want => { for (int i = 0; i < 60; i++) { Thread.Sleep(50); if (things.Take(now += 50) == want) return true; } return false; };
+                Check(!seen(Happenings.Asked), "an old signal is not a new request");
+                File.WriteAllText(Path.Combine(root, "big.zip.crdownload"), "x");
+                File.WriteAllText(Path.Combine(root, "notes.txt"), "x");
+                File.Move(Path.Combine(root, "notes.txt"), Path.Combine(root, "notes2.txt"));
+                Check(!seen(Happenings.Downloaded), "an ordinary rename is not a download");
+                File.Move(Path.Combine(root, "big.zip.crdownload"), Path.Combine(root, "big.zip"));
+                Check(seen(Happenings.Downloaded), "a finished download is noticed");
+                Happenings.Signal(signal, "waiting");
+                Check(seen(Happenings.Asked), "the hook's signal arrives");
+                Check(!seen(Happenings.Asked), "and only once");
+            }
+            string id; bool headphones;
+            bool sound = Ambient.DefaultOutput(out id, out headphones);
+
+            Check(Occasions.On(new DateTime(2026, 3, 1), "") == "ramadan" && Occasions.On(new DateTime(2026, 3, 20), "") == "eid", "Ramadan and Eid al-Fitr 1447");
+            Check(Occasions.On(new DateTime(2026, 5, 27), "") == "eid" && Occasions.On(new DateTime(2026, 7, 15), "") == null, "Eid al-Adha 1447, and an ordinary day");
+            Check(Occasions.On(new DateTime(2026, 7, 15), "07-15") == "birthday" && Occasions.On(new DateTime(2027, 1, 1), "") == "newyear", "birthday and New Year");
+
+            // The hook goes into Claude Code's settings and comes out again without disturbing anything else.
+            string exe = @"D:\Some folder\Azusa.exe";
+            string sample = "{\"model\":\"x\",\"n\":3,\"ratio\":1.5,\"on\":true,\"none\":null,\"text\":\"\u0639\u0631\u0628\u064A \\\"q\\\" \\\\ \\n\",\"list\":[],\"hooks\":{\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"echo hi\"}]}]," +
+                "\"Notification\":[{\"matcher\":\"idle_prompt\",\"hooks\":[{\"type\":\"command\",\"command\":\"other.exe\",\"args\":[\"signal\"]}]}]}}";
+            string plain = ClaudeHook.Apply(sample, false, exe), with = ClaudeHook.Apply(sample, true, exe);
+            Check(with != plain && with.Contains("permission_prompt") && with.Contains("D:\\\\Some folder\\\\Azusa.exe") && with.Contains("other.exe") && with.Contains("echo hi"), "the hook is added beside the others");
+            Check(ClaudeHook.Apply(with, true, exe) == with, "adding twice adds once");
+            Check(ClaudeHook.Apply(with, false, exe) == plain, "removing restores the rest exactly");
+            Check(plain.Contains("\u0639\u0631\u0628\u064A \\\"q\\\" \\\\ \\n") && plain.Contains("\"ratio\": 1.5") && plain.Contains("\"none\": null") && plain.Contains("\"list\": []"), "other values survive");
+            Check(ClaudeHook.Apply("{}", false, exe).Trim() == "{}" && ClaudeHook.Apply(ClaudeHook.Apply("{}", true, exe), false, exe).Trim() == "{}", "an empty file stays empty");
+            Say("events ok (sound output read: " + sound + (sound ? ", headphones: " + headphones : "") + ")");
+        } finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+    }
+
+    static void SettingsFile() {
+        string path = Path.Combine(Path.GetTempPath(), "azusa-settings-" + Process.GetCurrentProcess().Id + ".txt");
+        try {
+            var s = new Settings(path);
+            Check(s.Int("height", 564, 200, 1152) == 564 && s.Flag("auto", true), "defaults");
+            s.Set("height", 720); s.Set("auto", false); s.Set("mood", "1 2 3 4 5"); s.Save(); s.Save();
+            var again = new Settings(path);
+            Check(again.Int("height", 564, 200, 1152) == 720 && !again.Flag("auto", true) && again.Text("mood", "") == "1 2 3 4 5", "round trip");
+            File.WriteAllText(path, "height=99999\nnonsense\nauto=maybe\n");
+            var bad = new Settings(path);
+            Check(bad.Int("height", 564, 200, 1152) == 564 && bad.Flag("auto", true), "out-of-range values fall back");
+        } finally { File.Delete(path); }
+        Say("settings ok");
+    }
+
+    /// <summary>The background decoder keeps up with 24 fps and its cache stays inside the budget.</summary>
+    static void Decoder() {
+        var clips = new Clip[Act.Count + 1];
+        for (int k = 1; k <= Act.Count; k++) clips[k] = Open(k);
+        int arrived = 0;
+        using (var player = new Player(clips, 24L << 20, Stopwatch.StartNew(), () => Interlocked.Increment(ref arrived))) {
+            player.Resize(376, 564);
+            var canvas = new byte[376 * 564 * 4];
+            int top = 0, headX = 0, shown = 0, painted = -1, worstGap = 0, lastShown = 0;
+            var watch = Stopwatch.StartNew();
+            int[] want = new int[7];
+            for (int f = 0; f < 96; f++) {              // four seconds of the standing clip in real time
+                int step = player.Step(watch.ElapsedMilliseconds);
+                for (int i = 0; i < 7; i++) want[i] = Player.Key(Act.Idle, f + step - 1 + i * step);
+                player.Want(want, 7);
+                long due = (f + 1) * 1000L / Clip.Fps;
+                while (watch.ElapsedMilliseconds < due) Thread.Sleep(1);
+                int key = player.PaintLatest(Act.Idle, f, 10, painted, canvas, ref top, ref headX);
+                if (key >= 0 && key != painted) { painted = key; shown++; worstGap = Math.Max(worstGap, f - lastShown); lastShown = f; }
+            }
+            // On a throttled CPU fewer frames are shown, but playback must keep moving without long stalls.
+            double possible = Math.Min(96, 4000 / Math.Max(1, player.DecodeMs));
+            Check(shown >= possible * .6, "playback stalls: only " + shown + " frames shown, " + player.DecodeMs.ToString("0") + " ms per frame");
+            Check(worstGap <= 8, "playback froze for " + worstGap + " frames");
+            Check(player.CachedBytes <= (24L << 20) + (2L << 20), "cache over budget");
+            Check(!player.Paint(Player.Key(Act.Idle, 200), canvas, out top, out headX), "an undecoded frame is not shown");
+            player.Resize(200, 300);
+            Check(player.CachedFrames == 0, "resize empties the cache");
+            Say("decoder ok: " + shown + "/96 frames shown in real time (" + player.DecodeMs.ToString("0") + " ms per frame, step " + player.Step(watch.ElapsedMilliseconds) + ")");
+        }
+        foreach (Clip c in clips) if (c != null) c.Dispose();
+    }
+
+    static unsafe void Render(int k, int[] frames, int height, string output) {
+        int w = height * 2 / 3;
+        using (Clip clip = Open(k)) using (var scratch = new Scratch())
+        using (var sheet = new Bitmap(w * frames.Length, height, PixelFormat.Format32bppPArgb))
+        using (var g = Graphics.FromImage(sheet)) {
+            g.Clear(Color.FromArgb(24, 24, 28));
+            for (int i = 0; i < frames.Length; i++) {
+                Frame f = clip.Read(frames[i], w, height, scratch);
+                fixed (byte* p = f.Pixels) using (var image = new Bitmap(f.W, f.H, f.W * 4, PixelFormat.Format32bppPArgb, (IntPtr)p)) g.DrawImage(image, i * w + f.X, f.Y, f.W, f.H);     // explicit size: the two bitmaps can differ in DPI
+                using (var pen = new Pen(Color.Lime)) g.DrawLine(pen, i * w + f.HeadX - 12, f.Top, i * w + f.HeadX + 12, f.Top);
+                g.DrawString(frames[i].ToString(), SystemFonts.DefaultFont, Brushes.Yellow, i * w + 4, 4);
+            }
+            sheet.Save(output, ImageFormat.Png);
+        }
+    }
+}

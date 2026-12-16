@@ -1,0 +1,260 @@
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+
+/// <summary>
+/// Mouse input. Because the window is transparent per pixel, Windows only delivers the mouse where
+/// she is actually drawn, so every event here is on the figure itself.
+/// </summary>
+sealed partial class Azusa {
+    const int TapMs = 350;                  // taps closer than this belong together
+    const int HoldMs = 700;                 // a still press this long is a "hold"
+    const int DragStart = 10;               // pixels before a press becomes a drag (and its direction is read)
+    const double ThrowSpeed = .45, StopSpeed = .035, FrictionMs = 380, Bounce = .45;   // pixels per ms
+    const int ShakeTurns = 6;               // quick left-right reversals that count as shaking her
+    const double LevelSlope = .47;          // a drag flatter than about 25 degrees is "along the ground"
+    const int TurnPixels = 14;              // travel against the walking direction before she turns round
+    const int RestMs = 450;                 // with the pointer still this long, she stops mid-walk and stands
+
+    /// <summary>How she is being moved: led along the ground (she walks) or lifted (she floats).</summary>
+    enum Carry { None, Walk, Float }
+
+    bool down, dragging, gliding;
+    Carry carry;
+    Point pressAt, anchor;
+    long pressTime, lastTap = -5000, tapDue;
+    int taps;
+    Zone tapZone;
+
+    // Being led: the walking clip is advanced by distance, so her feet never slide.
+    double walkPhase;                       // frames walked, counted from the first frame of the stride
+    int walkLastX, walkTurn;                // last pointer x, and travel against the current direction
+    long walkMovedAt;
+
+    // The last pointer positions of a drag, to measure the throw and to tell a level pull from a lift.
+    readonly long[] trailTime = new long[16];
+    readonly Point[] trail = new Point[16];
+    int trailCount;
+    double velocityX, velocityY, glideX, glideY;
+    long glideAt;
+    int shakes, shakeDirection, shakeRun;
+    long shakeAt;
+
+    // Stroking: the pointer going back and forth over her head with no button pressed.
+    int strokeX, strokeDirection, strokeTurns, strokeRun, strokeTotal;
+    long strokeAt, strokeReady;
+
+    void HookInput() {
+        MouseDown += (s, e) => { if (e.Button == MouseButtons.Left) Press(e.Location, Cursor.Position); };
+        MouseMove += (s, e) => { if (down) Drag(Cursor.Position); else Hover(e.Location); };
+        MouseUp += (s, e) => { if (e.Button == MouseButtons.Left) Release(); else if (e.Button == MouseButtons.Right) ShowMenu(); };
+        MouseWheel += (s, e) => { if (!down) SetHeight((int)Math.Round(Height * Math.Pow(1.08, e.Delta / 120.0))); };
+        MouseEnter += delegate {
+            long now = clock.ElapsedMilliseconds;
+            if (auto && !down && tapDue == 0 && clip == Act.Idle && now > nextLook && !(link && agents.Busy)) {
+                nextLook = now + 45000;
+                if (random.Next(3) == 0) Play(Act.Curious, "curious");
+            }
+        };
+    }
+
+    /// <summary>Which part of her a window point is on, from where the shown frame has her head.</summary>
+    Zone ZoneAt(Point p) {
+        if (p.Y < top + Height * .16) return Zone.Head;
+        return p.Y > top + (Height - top) * .62 ? Zone.Legs : Zone.Body;
+    }
+
+    /// <summary>True for a movement that goes along the ground rather than up, down or diagonally.</summary>
+    internal static bool Level(int dx, int dy) { return Math.Abs(dy) <= Math.Abs(dx) * LevelSlope; }
+
+    void Press(Point at, Point screen) {
+        down = Capture = true; dragging = false; gliding = false; carry = Carry.None;
+        pressAt = screen; anchor = Location; pressTime = clock.ElapsedMilliseconds;
+        tapZone = ZoneAt(at);
+        trailCount = 0; shakes = 0; shakeDirection = 0; shakeRun = 0;
+    }
+
+    /// <summary>The pointer moved with the button down. "p" is in screen pixels.</summary>
+    void Drag(Point p) {
+        long now = clock.ElapsedMilliseconds;
+        int dx = p.X - pressAt.X, dy = p.Y - pressAt.Y;
+        if (!dragging) {
+            if (dx * dx + dy * dy <= DragStart * DragStart) return;
+            dragging = true; tapDue = 0; taps = 0;
+            if (Level(dx, dy)) Lead(p, now); else Lift(p, now, true);
+        }
+        int previousX = trailCount > 0 ? trail[(trailCount - 1) % trail.Length].X : p.X;
+        trail[trailCount % trail.Length] = p; trailTime[trailCount % trail.Length] = now; trailCount++;
+
+        if (carry == Carry.Walk) {
+            // Pulled clearly off the ground line: she is lifted and floats instead.
+            if (Math.Abs(dy) > Math.Max(36, Height / 9)) { Lift(p, now, false); return; }
+            Step(p.X, now);
+            Location = Keep(new Rectangle(anchor.X + dx, anchor.Y, Width, Height)).Location;
+            return;
+        }
+        Location = Keep(new Rectangle(anchor.X + dx, anchor.Y + dy, Width, Height)).Location;
+        if (RecentlyLevel(now)) { Lead(p, now); return; }       // carried along sideways: put her down to walk
+        // Quick left-right reversals while she is in the air shake her.
+        int direction = Math.Sign(p.X - previousX);
+        if (direction != 0 && direction != shakeDirection) {
+            if (shakeRun > 40) { shakes = now - shakeAt < 450 ? shakes + 1 : 1; shakeAt = now; }
+            shakeDirection = direction; shakeRun = 0;
+        }
+        shakeRun += Math.Abs(p.X - previousX);
+    }
+
+    /// <summary>Starts leading her along the ground from where she is now.</summary>
+    void Lead(Point p, long now) {
+        carry = Carry.Walk;
+        pressAt = p; anchor = Location;             // measured from here on, so nothing jumps
+        walkLastX = p.X; walkTurn = 0; walkMovedAt = now; walkPhase = 0; shakes = 0;
+        int recent = trailCount > 1 ? p.X - trail[(trailCount - 2) % trail.Length].X : 0;
+        int toward = recent != 0 ? recent : p.X - (Left + Width / 2);
+        Play(toward >= 0 ? Act.WalkRight : Act.WalkLeft, null);
+    }
+
+    /// <summary>Starts carrying her through the air.</summary>
+    void Lift(Point p, long now, bool fresh) {
+        carry = Carry.Float;
+        pressAt = p; anchor = Location;
+        trailCount = 0; shakes = 0; shakeDirection = 0; shakeRun = 0;
+        Play(Act.Drag, fresh && random.Next(4) == 0 ? "carry" : null);
+    }
+
+    /// <summary>
+    /// Advances her stride by the distance the pointer moved, turns her round when it clearly goes
+    /// the other way, and lets her stand when it rests.
+    /// </summary>
+    void Step(int x, long now) {
+        int moved = x - walkLastX;
+        walkLastX = x;
+        if (moved == 0) return;
+        walkMovedAt = now;
+        int facing = clip == Act.WalkLeft ? -1 : 1;
+        if (clip == Act.Idle) {                     // she was resting: set off again in the direction of the pull
+            walkTurn = 0; walkPhase = 0;
+            Play(moved > 0 ? Act.WalkRight : Act.WalkLeft, null);
+            return;
+        }
+        if (Math.Sign(moved) != facing) {
+            walkTurn += Math.Abs(moved);
+            if (walkTurn > TurnPixels) { walkTurn = 0; walkPhase = 0; Play(facing > 0 ? Act.WalkLeft : Act.WalkRight, null); }
+            return;
+        }
+        walkTurn = 0;
+        walkPhase += Math.Abs(moved) * 68.0 / Height;          // one frame of the clip covers Height / 68 pixels
+    }
+
+    /// <summary>The frame of the walking clip for the distance she has been led.</summary>
+    int LedFrame() {
+        int first, end;
+        Act.Range(clip, clips[clip].Count, out first, out end);
+        return first + (int)walkPhase % (end - first);
+    }
+
+    /// <summary>While she is led, a resting pointer lets her stand still instead of freezing mid-stride.</summary>
+    void RestWhileLed(long now) {
+        if (down && carry == Carry.Walk && Act.IsWalk(clip) && now - walkMovedAt > RestMs) Play(Act.Idle, null);
+    }
+
+    /// <summary>The last third of a second of a carry went clearly sideways, at walking height.</summary>
+    bool RecentlyLevel(long now) {
+        if (trailCount < 4) return false;
+        int last = (trailCount - 1) % trail.Length, oldest = last;
+        for (int i = 1; i < Math.Min(trailCount, trail.Length); i++) {
+            int k = (trailCount - 1 - i) % trail.Length;
+            if (now - trailTime[k] > 320) break;
+            oldest = k;
+        }
+        int dx = trail[last].X - trail[oldest].X, dy = trail[last].Y - trail[oldest].Y;
+        return now - trailTime[oldest] > 200 && Math.Abs(dx) > Math.Max(70, Height / 6) && Math.Abs(dy) <= Math.Abs(dx) * .22;
+    }
+
+    void Release() {
+        if (!down) return;
+        down = Capture = false;
+        long now = clock.ElapsedMilliseconds;
+        Carry was = carry;
+        carry = Carry.None;
+        if (dragging) {
+            dragging = false;
+            if (was == Carry.Walk) { Play(Act.Idle, null); return; }       // she simply stops where she was led to
+            if (shakes >= ShakeTurns && now - shakeAt < 900) { Play(mind.Shaken(), "shaken"); return; }
+            if (!Throw(now)) Play(Act.Idle, null);
+            return;
+        }
+        if (clip == Act.Sleep) { greetAfterWake = false; mind.IdleAction(0, now); Play(Act.Wake, "wake"); return; }
+        if (now - pressTime > HoldMs) { tapDue = 0; taps = 0; Play(Act.Sit, "sit"); return; }
+        taps = now - lastTap < TapMs ? taps + 1 : 1;
+        lastTap = now; tapDue = now + TapMs;
+        if (pacer != null) pacer.Now();
+    }
+
+    /// <summary>The taps are over: she answers according to how many there were and where.</summary>
+    void ResolveTaps(long now) {
+        tapDue = 0;
+        bool tooMuch = mind.TooMuch(taps);
+        int answer = mind.Tap(taps, tapZone, now);
+        taps = 0;
+        Play(answer, tooMuch ? "annoyed" : answer == Act.Heart ? "heart" : null);
+    }
+
+    void Hover(Point at) {
+        long now = clock.ElapsedMilliseconds;
+        if (ZoneAt(at) != Zone.Head || clip == Act.Drag || clip == Act.Sleep || now < strokeReady) { strokeTurns = 0; strokeTotal = 0; strokeX = at.X; strokeAt = now; return; }
+        if (now - strokeAt > 600) { strokeTurns = 0; strokeTotal = 0; strokeRun = 0; strokeDirection = 0; }
+        int step = at.X - strokeX;
+        strokeX = at.X; strokeAt = now;
+        if (step == 0) return;
+        int direction = Math.Sign(step);
+        if (direction != strokeDirection) {
+            if (strokeRun > Width * .05) strokeTurns++;
+            strokeDirection = direction; strokeRun = 0;
+        }
+        strokeRun += Math.Abs(step); strokeTotal += Math.Abs(step);
+        if (strokeTurns >= 3 && strokeTotal > Width * .45) {
+            strokeTurns = 0; strokeTotal = 0; strokeReady = now + 3500;
+            tapDue = 0; taps = 0;
+            Play(mind.Stroke(now), "stroke");
+        }
+    }
+
+    // ------------------------------------------------------------------ being thrown
+
+    /// <summary>Lets her slide on when she is released while moving fast. False if she was simply put down.</summary>
+    bool Throw(long now) {
+        if (trailCount < 2) return false;
+        int last = (trailCount - 1) % trail.Length, oldest = last;
+        for (int i = 1; i < Math.Min(trailCount, trail.Length); i++) {
+            int k = (trailCount - 1 - i) % trail.Length;
+            if (now - trailTime[k] > 110) break;
+            oldest = k;
+        }
+        long dt = trailTime[last] - trailTime[oldest];
+        if (oldest == last || dt <= 0 || now - trailTime[last] > 80) return false;
+        velocityX = (trail[last].X - trail[oldest].X) / (double)dt;
+        velocityY = (trail[last].Y - trail[oldest].Y) / (double)dt;
+        if (Math.Sqrt(velocityX * velocityX + velocityY * velocityY) < ThrowSpeed) return false;
+        gliding = true; glideX = Left; glideY = Top; glideAt = now;
+        return true;
+    }
+
+    /// <summary>Moves her along after a throw, slowing down and bouncing softly off the screen edges.</summary>
+    bool Glide(long now) {
+        if (!gliding) return false;
+        double dt = Math.Min(50, now - glideAt);
+        glideAt = now;
+        glideX += velocityX * dt; glideY += velocityY * dt;
+        double slow = Math.Exp(-dt / FrictionMs);
+        velocityX *= slow; velocityY *= slow;
+        Rectangle area = Screen.FromPoint(new Point((int)glideX + Width / 2, (int)glideY + Height / 2)).WorkingArea;
+        if (glideX < area.Left) { glideX = area.Left; velocityX = -velocityX * Bounce; }
+        if (glideX > area.Right - Width) { glideX = area.Right - Width; velocityX = -velocityX * Bounce; }
+        if (glideY < area.Top) { glideY = area.Top; velocityY = -velocityY * Bounce; }
+        if (glideY > area.Bottom - Height) { glideY = area.Bottom - Height; velocityY = -velocityY * Bounce; }
+        Location = new Point((int)Math.Round(glideX), (int)Math.Round(glideY));
+        if (Math.Sqrt(velocityX * velocityX + velocityY * velocityY) < StopSpeed) { gliding = false; Play(Act.Idle, null); }
+        return gliding;
+    }
+}

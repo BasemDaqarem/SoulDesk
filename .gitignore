@@ -1,0 +1,9 @@
+# Built programs and the clips: they are in the release download, not in the repository.
+*.exe
+assets/
+# Created while she runs.
+settings.txt
+signals.txt
+azusa.log
+checked.txt
+*.tmp

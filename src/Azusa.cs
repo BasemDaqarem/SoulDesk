@@ -66,6 +66,8 @@ sealed partial class Azusa : Form {
         player = new Player(clips, CacheBytes, clock, delegate { Pacer p = pacer; if (p != null) p.Now(); });
         ApplySize();
         MakeTrayIcon();
+        string prefsDir = Environment.GetEnvironmentVariable("AZUSA_PREFS");     // a folder: draw the settings pages into it and leave
+        if (prefsDir != null) BeginInvoke((Action)delegate { try { using (SettingsWindow w = MakeSettings()) w.SaveTo(prefsDir); } catch (Exception error) { Log.Write("settings", error); } Close(); });
         Play(Act.Greet, null);
         Say(Lines.Greeting(random));
         greetingUntil = clock.ElapsedMilliseconds + 5000;
@@ -126,12 +128,12 @@ sealed partial class Azusa : Form {
     /// <summary>True while the looping part of the current clip should keep repeating.</summary>
     bool Holding(long now) {
         switch (clip) {
-            case Act.Work: return Working;
+            case Act.Work: return Working && Lead() == FocusHelper;
             case Act.Sleep: return asleep;
             case Act.Drag: return dragging || gliding;
             case Act.Dance: return music && ambient.Music && now < danceUntil;
-            case Act.Watch: return Watching;
-            case Act.Fight: return Playing && now < fightHoldUntil;
+            case Act.Watch: return Watching && Lead() != FocusHelper && Lead() != FocusGame;
+            case Act.Fight: return Playing && Lead() == FocusGame && now < fightHoldUntil;
         }
         return false;
     }
@@ -439,7 +441,7 @@ sealed partial class Azusa : Form {
         Bounds = Keep(new Rectangle(settings.Int("left", area.Right - width - 24, -100000, 100000), settings.Int("top", area.Bottom - height, -100000, 100000), width, height));
         auto = settings.Flag("auto", true); link = settings.Flag("helpers", true); speech = settings.Flag("speech", true);
         music = settings.Flag("music", true); breaks = settings.Flag("breaks", true); quiet = settings.Flag("quiet", true); film = settings.Flag("film", true); saver = settings.Flag("saver", true); events = settings.Flag("events", true);
-        pace = settings.Int("pace", 0, 0, 2);
+        pace = settings.Int("pace", 0, 0, 2); focus = settings.Int("focus", FocusAuto, FocusAuto, FocusGame);
         mind.Select(settings.Int("personality", 0, 0, Mind.Personalities.Length - 1));
         mind.Restore(settings.Text("mood", null));
         days = settings.Int("days", 0, 0, 100000);
@@ -482,7 +484,7 @@ sealed partial class Azusa : Form {
     void SaveState() {
         if (trialDir != null) settings.Frozen = true;       // a trial leaves the user's settings as they were
         Rectangle at = homeSaved ? home : Bounds;        // in her seat beside a film she is only a guest: what is kept is her own place and size
-        settings.Set("height", at.Height); settings.Set("left", at.Left); settings.Set("top", at.Top); settings.Set("pace", pace);
+        settings.Set("height", at.Height); settings.Set("left", at.Left); settings.Set("top", at.Top); settings.Set("pace", pace); settings.Set("focus", focus);
         settings.Set("auto", auto); settings.Set("helpers", link); settings.Set("speech", speech);
         settings.Set("music", music); settings.Set("breaks", breaks); settings.Set("quiet", quiet); settings.Set("film", film); settings.Set("saver", saver); settings.Set("events", events);
         settings.Set("personality", mind.Personality); settings.Set("mood", mind.Serialize());

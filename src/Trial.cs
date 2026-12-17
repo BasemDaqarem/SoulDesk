@@ -670,6 +670,14 @@ sealed partial class Azusa {
         trialFront = "qqplayer"; trialScreen = true;
         foreach (int w in Wait("a video file in a player on the whole screen, without any sound: a film all the same", () => filming && !hiddenByQuiet && clip == Act.Watch && said != "game", 2500)) yield return w;
         foreach (int w in Stay("she watches for as long as it has the screen", () => filming && clip == Act.Watch && !hiddenByQuiet, 4000)) yield return w;
+        trialHelper = true;
+        foreach (int w in Stay("a helper works meanwhile: left to her, she stays with the film", () => filming && clip == Act.Watch, 3000)) yield return w;
+        SetFocus(FocusHelper);
+        foreach (int w in Wait("the user put the helpers first: she turns to her laptop, in her film seat", () => filming && clip == Act.Work && !hiddenByQuiet, 6000)) yield return w;
+        SetFocus(FocusFilm);
+        foreach (int w in Wait("the user put the film first: back to the film", () => filming && clip == Act.Watch, 6000)) yield return w;
+        trialHelper = false; SetFocus(FocusAuto);
+        foreach (int w in Stay("the helper is done: still the film", () => filming && clip == Act.Watch, 1500)) yield return w;
         trialScreen = false;
         foreach (int w in Wait("the player leaves full screen: back to her own place, and she stands", () => !filming && Bounds == own && clip == Act.Idle && !hiddenByQuiet, 14000)) yield return w;
         yield return 300; said = null;

@@ -366,6 +366,14 @@ static class Tests {
         { int w0, w1, s0, s1;
           Act.Range(Act.Watch, 249, out w0, out w1);
           Check(w0 >= 10 && w1 <= 213 && Act.Swing(Act.Watch, 249, out s0, out s1) && s0 >= w0 && s1 < w1, "the popcorn clip stays inside the part drawn in one style"); }
+        {
+            const int A = Azusa.FocusAuto, H = Azusa.FocusHelper, F = Azusa.FocusFilm, G = Azusa.FocusGame;
+            Check(Azusa.Lead(A, true, true, true) == G && Azusa.Lead(A, false, true, true) == F && Azusa.Lead(A, false, false, true) == H && Azusa.Lead(A, false, false, false) == A,
+                "left to her: the match, then the film, then the helper");
+            Check(Azusa.Lead(H, true, true, true) == H && Azusa.Lead(F, true, true, true) == F && Azusa.Lead(G, true, true, true) == G, "the user's choice comes first when all three are going on");
+            Check(Azusa.Lead(H, true, true, false) == G && Azusa.Lead(F, true, false, true) == G && Azusa.Lead(G, false, true, true) == F && Azusa.Lead(F, false, false, true) == H,
+                "a choice that is not going on changes nothing");
+        }
         Check(Native.Kind("eldenring", "ELDEN RING") == Native.KindGame && Native.Kind("", "") == Native.KindUnknown, "an unknown program in full screen is taken for a game");
         Check(Native.Kind("chrome", "Cats - YouTube - Google Chrome") == Native.KindBrowser && Native.Kind("vlc", "film.mkv") == Native.KindPlayer && Native.Kind("applicationframehost", "Films & TV") == Native.KindFrame, "browsers and players can show a film");
         Check(Native.Kind("chrome", "Meet - abc-defg-hij - Google Chrome") == Native.KindCall && Native.Kind("zoom", "Zoom Meeting") == Native.KindCall && Native.Kind("powerpnt", "Slides") == Native.KindSlides, "a call or a presentation is not a film");

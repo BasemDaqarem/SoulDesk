@@ -63,7 +63,7 @@ sealed partial class Azusa {
             Bounds = FilmSeat(screen, Height);
             ApplySize();
         }
-        if (clip != Act.Watch) Play(Act.Watch, null);
+        if (clip != Act.Watch && Lead() == FocusFilm) Play(Act.Watch, null);
     }
 
     void LeaveFilm() {
@@ -139,10 +139,33 @@ sealed partial class Azusa {
     uint Idle() { return trialIdle >= 0 ? (uint)trialIdle : Native.IdleMs(); }
 
     /// <summary>A helper is busy, or the user is typing: her place is at her laptop.</summary>
-    bool Working { get { return !Playing && ((link && agents.Busy) || (events && ambient.Typing)); } }      // typing during a match is the game's chat
+    // Typing during a match is the game's chat. A helper at work counts during a match only when the user put the helpers first.
+    bool Working { get { return (link && (agents.Busy || trialHelper) && (!Playing || focus == FocusHelper)) || (events && ambient.Typing && !Playing); } }
+    bool trialHelper;                       // for the trial: as if a helper were at work
+
+    // When a helper works, a film runs and a match is on at the same time, the user says whom she stays with.
+    internal const int FocusAuto = 0, FocusHelper = 1, FocusFilm = 2, FocusGame = 3;
+    int focus;
+
+    /// <summary>
+    /// Whom she stays with between events: the user's choice when that is going on, otherwise the match, then the
+    /// film, then the helper. Events themselves (a kill, a question from a helper) interrupt whatever she does.
+    /// </summary>
+    internal static int Lead(int focus, bool game, bool film, bool helper) {
+        if ((focus == FocusGame && game) || (focus == FocusFilm && film) || (focus == FocusHelper && helper)) return focus;
+        return game ? FocusGame : film ? FocusFilm : helper ? FocusHelper : FocusAuto;
+    }
+    int Lead() { return Lead(focus, Playing, Watching && (filming || focus == FocusFilm), Working); }
+    /// <summary>The choice takes effect at once: she does not first finish the long clip she was in.</summary>
+    void SetFocus(int to) {
+        focus = to;
+        int rest = Rest();
+        if ((clip == Act.Work || clip == Act.Watch || clip == Act.Fight) && rest != clip && !down && !asleep) Play(rest, null);
+        if (pacer != null) pacer.Now();
+    }
 
     /// <summary>What she goes back to when a reaction is over or she is put down.</summary>
-    int Rest() { return Playing ? Act.Fight : filming && Watching ? Act.Watch : Working ? Act.Work : Act.Idle; }       // beside a full-screen film she watches, even while a helper works
+    int Rest() { int lead = Lead(); return lead == FocusGame ? Act.Fight : lead == FocusFilm ? Act.Watch : lead == FocusHelper ? Act.Work : Act.Idle; }
 
     /// <summary>The words for the user's return: what was finished meanwhile, or a plain welcome.</summary>
     string BackLine() { if (missed == 0) return "back"; missed = 0; return "missed"; }
@@ -176,7 +199,7 @@ sealed partial class Azusa {
     /// she stays at her laptop (the helpers keep her "working") and only says a word, to someone who is there.
     /// </summary>
     void HelperNews(int evt, long now, uint idle) {
-        if (Playing || asleep) return;
+        if ((Playing && focus != FocusHelper) || asleep) return;
         if ((clip == Act.Idle || clip == Act.Think) && tapDue == 0 && !menu.Visible) Play(Act.Work, null);
         string key = evt == Agents.Handed ? "team_on" : "team_one";
         if (evt == Agents.Progress && agents.Helpers == 0) return;
@@ -345,7 +368,7 @@ sealed partial class Azusa {
         // every player asks Windows to keep the display on. (It often takes the screen the way a game does, 3.)
         // In a browser, full screen can be anything, so there a video must be heard running.
         bool playerFull = kind == Native.KindPlayer && busyNow && screen != 4;
-        bool fits = film && !locked && !Playing && (playerFull || (screen == Native.ScreenFull && (kind == Native.KindBrowser || kind == Native.KindFrame) && VideoOn));
+        bool fits = film && !locked && (!Playing || focus == FocusFilm) && (playerFull || (screen == Native.ScreenFull && (kind == Native.KindBrowser || kind == Native.KindFrame) && VideoOn));
         playerFilm = fits && playerFull;
         if (!down && !dragging && !gliding) {
             if (!filming && fits) EnterFilm(now, frontWindow);
@@ -430,7 +453,7 @@ sealed partial class Azusa {
             return;
         }
         // During a match: after a short stand she takes up the sword again.
-        if (Playing && clip == Act.Idle && now >= fightRestUntil && !asleep && !down && tapDue == 0 && !menu.Visible) { Play(Act.Fight, null); return; }
+        if (Playing && Lead() == FocusGame && clip == Act.Idle && now >= fightRestUntil && !asleep && !down && tapDue == 0 && !menu.Visible) { Play(Act.Fight, null); return; }
         if (!auto || tapDue != 0 || menu.Visible || (link && agents.Busy) || Watching || filming) return;      // nor does she get bored or sleepy during a film
 
         uint away = (uint)Math.Min((long)idle, now - taskEnd);
@@ -557,12 +580,13 @@ sealed partial class Azusa {
             return Act.Heart;
         }
         if (clip == Act.Wake && greetAfterWake) { greetAfterWake = false; line = BackLine(); return line == "missed" ? Act.Celebrate : Act.Greet; }
-        if (Playing) {                          // a round of sword practice, a few seconds standing, and again
+        int lead = Lead();
+        if (lead == FocusGame) {                // a round of sword practice, a few seconds standing, and again
             if (clip == Act.Fight) { fightRestUntil = now + (trialDir != null ? 2500 : 3000 + random.Next(2500)); return Act.Idle; }
             return clip == Act.Idle && now < fightRestUntil ? Act.Idle : Act.Fight;
         }
-        if (filming && Watching) return Act.Watch;      // the user is watching a film: so is she, whatever the helpers do
-        if (Working) return Act.Work;
+        if (lead == FocusFilm) return Act.Watch;        // the user is watching a film: so is she, unless they put the helpers first
+        if (lead == FocusHelper) return Act.Work;
         if (Watching) return Act.Watch;         // back to the film after whatever interrupted it
         if (filming) return Act.Idle;           // the film is paused: she waits in her seat
         if (scene != null) return SceneNext(now, out line);
@@ -690,41 +714,7 @@ sealed partial class Azusa {
         }
         menu.Items.Add(actions);
 
-        var kinds = new ToolStripMenuItem("الشخصية");
-        for (int i = 0; i < Mind.Personalities.Length; i++) {
-            int k = i;
-            kinds.DropDownItems.Add(Mind.Personalities[k], null, delegate { mind.Select(k); long t = clock.ElapsedMilliseconds; EndScene(t); string words; int first = SceneBegin(t, out words); Play(first, words); });
-        }
-        kinds.DropDownOpening += delegate { for (int j = 0; j < kinds.DropDownItems.Count; j++) ((ToolStripMenuItem)kinds.DropDownItems[j]).Checked = j == mind.Personality; };
-        menu.Items.Add(kinds);
-
-        var sizes = new ToolStripMenuItem("الحجم");
-        string[] names = { "صغير", "وسط", "عادي", "كبير", "كبير جداً", "الحجم الأصلي" };
-        int[] heights = { 300, 420, DefaultHeight, 720, 900, MaxHeight };
-        for (int i = 0; i < names.Length; i++) { int h = heights[i]; sizes.DropDownItems.Add(names[i], null, delegate { SetHeight(h); }); }
-        sizes.DropDownItems.Add(new ToolStripSeparator());
-        sizes.DropDownItems.Add(new ToolStripMenuItem("أو حرّك عجلة الفأرة فوقها") { Enabled = false });
-        menu.Items.Add(sizes);
-
-        var paces = new ToolStripMenuItem("النشاط");
-        string[] paceNames = { "نشيطة (حركة بعد كل وقفة)", "متوسطة (كل دقيقة تقريباً)", "هادئة (كل بضع دقائق)" };
-        for (int i = 0; i < paceNames.Length; i++) { int k = i; paces.DropDownItems.Add(paceNames[i], null, delegate { SetPace(k, clock.ElapsedMilliseconds); }); }
-        paces.DropDownOpening += delegate { for (int j = 0; j < paces.DropDownItems.Count; j++) ((ToolStripMenuItem)paces.DropDownItems[j]).Checked = j == pace; };
-        menu.Items.Add(paces);
-
-        menu.Items.Add(new ToolStripSeparator());
-        Option("تتصرّف من نفسها", () => auto, v => auto = v);
-        Option("تتكلّم", () => speech, v => { speech = v; if (!v) bubble.Dismiss(); });
-        Option("تتابع Codex و Claude Code", () => link, v => link = v);
-        Option("ترقص مع الموسيقى", () => music, v => music = v);
-        Option("تذكّر بالاستراحة كل " + BreakMinutes + " دقيقة", () => breaks, v => breaks = v);
-        Option("تختفي مع ملء الشاشة", () => quiet, v => quiet = v);
-        Option("تشاهد معك الفيديو بملء الشاشة", () => film, v => film = v);
-        Option("حركة أخف على البطارية", () => saver, v => saver = v);
-        Option("تتفاعل مع أحداث الجهاز", () => events, SetEvents);
-        Option("إشعار فوري من Claude Code عند طلب الموافقة", () => hook, SetHook);
-        Option("تشتغل مع ويندوز", Autostart, SetAutostart);
-        menu.Items.Add("عيد ميلادي…", null, delegate { AskBirthday(); });
+        menu.Items.Add("الإعدادات…", null, delegate { ShowSettings(); });
         menu.Items.Add(new ToolStripSeparator());
         Option("إيقاف مؤقت", () => paused, v => { paused = v; if (pacer != null) pacer.Now(); });
         menu.Items.Add("إغلاق", null, delegate { Close(); });
@@ -735,6 +725,80 @@ sealed partial class Azusa {
         item.Click += delegate { write(item.Checked); };
         menu.Opening += delegate { item.Checked = read(); };
         menu.Items.Add(item);
+    }
+
+    // ------------------------------------------------------------------ the settings window
+
+    SettingsWindow prefs;
+    static readonly int[] sizeSteps = { 300, 420, DefaultHeight, 720, 900, MaxHeight };
+
+    void Changed() { SaveState(); if (pacer != null) pacer.Now(); }
+
+    void SetPersonality(int k) {
+        mind.Select(k);
+        long t = clock.ElapsedMilliseconds;
+        EndScene(t);
+        string words; int first = SceneBegin(t, out words);
+        Play(first, words);
+    }
+
+    PrefPage[] SettingsPages() {
+        Bitmap[] art = {
+            SettingsWindow.Picture(clips[Act.Idle], 0, 420, scratch), SettingsWindow.Picture(clips[Act.Work], 60, 420, scratch),
+            SettingsWindow.Picture(clips[Act.Watch], 100, 420, scratch), SettingsWindow.Picture(clips[Act.Fight], 60, 420, scratch) };
+        return new[] {
+            new PrefPage("التركيز", "قد يعمل Claude، ويشتغل فيلم، وتبدأ مباراة في الوقت نفسه. اختر مع من تبقى أزوسا حينها.",
+                Pref.Pictures(null,
+                    new[] { "تلقائي", "Claude و Codex", "الفيلم", "اللعبة" },
+                    new[] { "اللعبة، ثم الفيلم، ثم المساعد", "تبقى على لابتوبها تتابع الشغل", "تبقى جالسة تشاهد معك", "تبقى تتدرّب بسيفها" },
+                    art, () => focus, k => { SetFocus(k); Changed(); }),
+                Pref.Say("هذا يحدّد ما تفعله بين الأحداث فقط. طلب موافقة من Claude، أو خطأ، أو قتل في المباراة يقاطعها دائماً ثم تعود إلى اختيارك."),
+                Pref.Toggle("تتابع Codex و Claude Code", "تجلس على لابتوبها ما دام مساعد يعمل", () => link, v => { link = v; Changed(); }),
+                Pref.Toggle("تشاهد معك الفيديو بملء الشاشة", "يوتيوب أو مشغّل فيديو: تجلس في الزاوية بدل أن تختفي", () => film, v => { film = v; Changed(); }),
+                Pref.Toggle("تتفاعل مع أحداث الجهاز والألعاب", "League of Legends، النسخ واللصق، الشاحن، الكتابة", () => events, v => { SetEvents(v); Changed(); })),
+            new PrefPage("الشخصية", "طبعها يحدّد ما تميل إليه حين تكون وحدها، وكيف تردّ عليك.",
+                Pref.Among("الطبع", Mind.Personalities, () => mind.Personality, k => { SetPersonality(k); Changed(); }),
+                Pref.Among("النشاط", new[] { "نشيطة", "متوسطة", "هادئة" }, () => pace, k => { SetPace(k, clock.ElapsedMilliseconds); Changed(); }),
+                Pref.Among("الحجم", new[] { "صغير", "وسط", "عادي", "كبير", "كبير جداً", "الأصلي" }, SizeStep, k => { SetHeight(sizeSteps[k]); Changed(); }),
+                Pref.Toggle("تتصرّف من نفسها", "قصص قصيرة حسب مزاجها حين لا يحدث شيء", () => auto, v => { auto = v; Changed(); }),
+                Pref.Toggle("تتكلّم", "فقاعات كلام قصيرة فوق رأسها", () => speech, v => { speech = v; if (!v) bubble.Dismiss(); Changed(); }),
+                Pref.Do("لوحة المزاج", "كيف تشعر الآن ولماذا", delegate { TogglePanel((ToolStripMenuItem)menu.Items[0]); })),
+            new PrefPage("التفاعلات", "ما تنتبه له حولك. أطفئ ما لا تريده.",
+                Pref.Toggle("ترقص مع الموسيقى", "وتشاهد معك الفيديو في نافذة عادية", () => music, v => { music = v; Changed(); }),
+                Pref.Toggle("تذكّر بالاستراحة", "كل " + BreakMinutes + " دقيقة من العمل المتواصل", () => breaks, v => { breaks = v; Changed(); }),
+                Pref.Toggle("تختفي مع ملء الشاشة", "في الألعاب والعروض حتى لا تغطّي شيئاً", () => quiet, v => { quiet = v; Changed(); }),
+                Pref.Toggle("إشعار فوري من Claude Code", "تنبّهك حالما يطلب الموافقة", () => hook, v => { SetHook(v); Changed(); }),
+                Pref.Do("عيد ميلادي…", "اليوم الذي تهنّئك فيه", delegate { AskBirthday(); })),
+            new PrefPage("النظام", "التشغيل والبطارية.",
+                Pref.Toggle("تشتغل مع ويندوز", "تظهر تلقائياً بعد تسجيل الدخول", Autostart, v => { SetAutostart(v); }),
+                Pref.Toggle("حركة أخف على البطارية", "إطارات أقل حين يعمل الجهاز على البطارية", () => saver, v => { saver = v; Changed(); }),
+                Pref.Toggle("إيقاف مؤقت", "تقف مكانها دون حركة ولا تفاعل", () => paused, v => { paused = v; if (pacer != null) pacer.Now(); }),
+                Pref.Do("أعدها إلى الزاوية", "إن ضاعت خارج الشاشة", delegate {
+                    Rectangle area = Screen.PrimaryScreen.WorkingArea;
+                    Location = new Point(area.Right - Width - 24, area.Bottom - Height);
+                    Changed();
+                }),
+                Pref.Do("إغلاق أزوسا", null, delegate { Close(); })) };
+    }
+
+    int SizeStep() {
+        int best = 0;
+        for (int i = 1; i < sizeSteps.Length; i++) if (Math.Abs(sizeSteps[i] - Height) < Math.Abs(sizeSteps[best] - Height)) best = i;
+        return best;
+    }
+
+    SettingsWindow MakeSettings() {
+        return new SettingsWindow(SettingsPages(), SettingsWindow.Portrait(clips[Act.Idle], 256, scratch),
+            () => Mind.Personalities[mind.Personality] + "، " + (days <= 1 ? "أول يوم معاً" : days + " يوماً معاً"), tray != null ? tray.Icon : null);
+    }
+
+    void ShowSettings() {
+        if (prefs != null && !prefs.IsDisposed) { prefs.Activate(); return; }
+        try {
+            prefs = MakeSettings();
+            prefs.Show();
+            prefs.Activate();
+        } catch (Exception error) { Log.Write("settings", error); }
     }
 
     void ShowMenu() {

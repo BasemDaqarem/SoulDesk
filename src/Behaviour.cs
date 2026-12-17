@@ -143,6 +143,12 @@ sealed partial class Azusa {
     bool Working { get { return (link && (agents.Busy || trialHelper) && (!Playing || focus == FocusHelper)) || (events && ambient.Typing && !Playing); } }
     bool trialHelper;                       // for the trial: as if a helper were at work
 
+    // A helper asked something in the middle of its work: after her wave she sits on the shelf and waits with the user,
+    // until the answer is given (the helper writes again), the task ends, or a quarter of an hour has passed.
+    long awaitSince = long.MinValue / 2, nextAwaitLine;
+    bool wasAwaiting;
+    bool Awaiting { get { return link && !asleep && agents.Asking && clock.ElapsedMilliseconds - awaitSince < 15 * 60000; } }
+
     // When a helper works, a film runs and a match is on at the same time, the user says whom she stays with.
     internal const int FocusAuto = 0, FocusHelper = 1, FocusFilm = 2, FocusGame = 3;
     int focus;
@@ -397,13 +403,13 @@ sealed partial class Azusa {
             if (trialThing != 0) { thing = trialThing; trialThing = 0; }
             power = trialPower; trialPower = 0;
         }
-        if (thing == Happenings.Asked) { thing = 0; if (evt == 0) evt = Agents.Waiting; }      // Claude Code said so itself, through its hook
+        if (thing == Happenings.Asked) { thing = 0; agents.Ask(); if (evt == 0) evt = Agents.Waiting; }      // Claude Code said so itself, through its hook
         if (thing >= Happenings.GameStart) lastRiftAt = now;
         if (session == 1) { locked = true; bubble.Dismiss(); SaveState(); }
         else if (session == 2) { locked = false; if (clipWatch != null) clipWatch.Refresh(); }
         // Her own story stops when there is work, a film or a match, and when nobody can see her. This also covers the
         // step in which she sits at her laptop by herself: typing that begins then starts no clip, so nothing else would end it.
-        if (scene != null && (Working || Watching || Playing || filming || hiddenByQuiet || locked || asleep)) EndScene(now);
+        if (scene != null && (Working || Watching || Playing || filming || hiddenByQuiet || locked || asleep || Awaiting)) EndScene(now);
 
         // Whatever happens while she is in the user's hand, or while the computer is locked, waits until
         // she is free again: a finished task is still celebrated, a plugged charger still noticed.
@@ -421,7 +427,11 @@ sealed partial class Azusa {
         if (link && evt != 0) {
             taskEnd = now; lastIdle = idle;
             if (evt == Agents.Handed || evt == Agents.Progress) { HelperNews(evt, now, idle); return; }
-            if (evt == Agents.Waiting) { Play(Act.Greet, "waiting"); return; }      // she waves: the helper needs an answer
+            if (evt == Agents.Waiting) {            // she waves: the helper needs an answer. Then she sits and waits (see Next).
+                if (!Awaiting || clip != Act.Sit) Play(Act.Greet, "waiting");
+                awaitSince = now; nextAwaitLine = 0;
+                return;
+            }
             if (evt == Agents.Stopped) { if (clip != Rest()) Play(Rest(), null); return; }     // helpers may still be at work in the background: then she stays at hers
             if (evt == Agents.Finished) { finished++; if (idle > 60000) missed++; }
             int answer = mind.TaskEvent(evt, finished, now);
@@ -432,7 +442,11 @@ sealed partial class Azusa {
         }
         uint was = lastIdle;
         lastIdle = idle;
+        bool awaiting = Awaiting;
+        if (wasAwaiting && !awaiting && clip == Act.Sit && scene == null) Play(Rest(), null);       // answered: straight back to what goes on
+        wasAwaiting = awaiting;
         if (React(now, idle, power, session, thing, news)) return;
+        if (awaiting && clip == Act.Sit && now >= nextAwaitLine && !bubble.Active) { nextAwaitLine = now + 90000; Tell("waiting_sit"); }       // a gentle reminder now and then
         // Small talk beside a film and during a long quiet stretch of a match: rare, and never right after a quiet scene.
         if (watchEndDue > 0 && now >= watchEndDue) {
             watchEndDue = 0; watchFrom = -1;
@@ -580,6 +594,10 @@ sealed partial class Azusa {
             return Act.Heart;
         }
         if (clip == Act.Wake && greetAfterWake) { greetAfterWake = false; line = BackLine(); return line == "missed" ? Act.Celebrate : Act.Greet; }
+        if (Awaiting) {                         // an open question comes before the film, the match and her laptop
+            if (now >= nextAwaitLine) { nextAwaitLine = now + 90000; line = "waiting_sit"; }
+            return Act.Sit;
+        }
         int lead = Lead();
         if (lead == FocusGame) {                // a round of sword practice, a few seconds standing, and again
             if (clip == Act.Fight) { fightRestUntil = now + (trialDir != null ? 2500 : 3000 + random.Next(2500)); return Act.Idle; }

@@ -130,6 +130,7 @@ sealed partial class Azusa : Form {
         switch (clip) {
             case Act.Work: return Working && Lead() == FocusHelper;
             case Act.Sleep: return asleep;
+            case Act.Sit: return Awaiting;
             case Act.Drag: return dragging || gliding;
             case Act.Dance: return music && ambient.Music && now < danceUntil;
             case Act.Watch: return Watching && Lead() != FocusHelper && Lead() != FocusGame;

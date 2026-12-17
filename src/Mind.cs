@@ -43,6 +43,7 @@ static class Act {
             case Sleep: from = 93; to = 145; break;
             case Drag: from = 40; to = 152; break;
             case Watch: from = 36; to = 204; break;       // two calm moments; between them she never changes her look
+            case Sit: from = 21; to = count - 1; break;   // on the shelf, legs swinging, for as long as she waits for an answer
             default: return false;
         }
         to = Math.Min(to, count - 1);
@@ -630,6 +631,7 @@ static class Lines {
         { "fail.sleepy", new[] { "It failed... maybe we're both tired." } },
         { "fail_cross", new[] { "Hmph! That didn't work.", "Again?! Come on...", "Not again! Fix it, fix it!", "Ugh! Not this again!", "Seriously?! Hmph." } },
         { "waiting", new[] { "Waiting for you!", "It needs your answer!", "Psst... it's asking you something.", "It needs you for a sec!", "Your turn! It's asking.", "Hey, it's waiting on you!" } },
+        { "waiting_sit", new[] { "I'll sit right here till you answer~", "We're waiting for you, hehe.", "No rush... but it's still asking!", "Your answer, pretty please?", "Still waiting~ I saved you a seat!", "Psst, the question's still there~", "We can't go on without you!", "Waiting, waiting~ swing, swing~" } },
         { "sulk", new[] { "Hmph.", "...", "I'm still a little cross." } },
         { "tap_pat", new[] { "Hehe, a head pat \u2661", "Pat pat! Hehe.", "Head pats are the best.", "Thank you~", "Again? Hehe, okay.", "My hair's getting messy! Hehe." } },
         { "tap_pat.up", new[] { "Yay, head pats! \u266A", "Hehe, I'm so happy~", "Best. Pat. Ever!" } },

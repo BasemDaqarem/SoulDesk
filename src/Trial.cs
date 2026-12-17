@@ -293,7 +293,10 @@ sealed partial class Azusa {
         yield return 800; said = null;
         Happenings.Signal(Path.Combine(dir, "signals.txt"), "waiting");
         foreach (int w in Wait("the Claude Code hook signals a permission prompt: she waves", () => clip == Act.Greet && said == "waiting", 3000)) yield return w;
-        foreach (int w in Wait("and returns to work after waving", () => clip == Act.Work, 16000)) yield return w;
+        foreach (int w in Wait("after waving she sits on the shelf and says she is waiting for the answer", () => clip == Act.Sit && said == "waiting_sit", 16000)) yield return w;
+        foreach (int w in Stay("she stays seated for as long as the question is open", () => clip == Act.Sit && Awaiting, 12000)) yield return w;
+        Entry(UserEntry);
+        foreach (int w in Wait("the answer is given: straight back to work", () => clip == Act.Work && !Awaiting, 4000)) yield return w;
         trialThing = Happenings.Downloaded;
         foreach (int w in Wait("a download finishing interrupts work", () => clip == Act.Heart && said == "download", 2000)) yield return w;
         foreach (int w in Wait("and work resumes", () => clip == Act.Work, 16000)) yield return w;

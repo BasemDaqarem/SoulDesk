@@ -846,6 +846,7 @@ static class Tests {
                 Thread.Sleep(300);
                 Check(agents.Poll(now += 5000) == 0, "no waiting yet after five seconds");
                 Check(agents.Poll(now += 30000) == Agents.Waiting && agents.Busy, "an unanswered tool request means waiting");
+                Check(agents.Asking, "and the question stays open until the session writes again");
                 Check(agents.Poll(now += 30000) == 0, "waiting is said once");
                 File.AppendAllText(session, head + "\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"tool_result\"}]}}\n");
                 // Long-running tools that never ask (sub-agents) do not count as waiting.

@@ -30,6 +30,15 @@ sealed class Agents : IDisposable {
     static readonly byte[][] slowTools = { Encoding.ASCII.GetBytes("\"name\":\"Agent\""), Encoding.ASCII.GetBytes("\"name\":\"Task\""), Encoding.ASCII.GetBytes("\"name\":\"Workflow\"") };
     readonly Dictionary<string, long> asked = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);    // file -> time of an unanswered tool request
 
+    // Sessions that asked the user something and have written nothing since: the question is still open.
+    readonly HashSet<string> waiting = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A helper asked the user something in the middle of its work, and has not gone on since.</summary>
+    public bool Asking { get { foreach (string path in waiting) if (active.ContainsKey(path)) return true; return false; } }
+
+    /// <summary>Claude Code itself said it is waiting (its hook does not say which session): every session at work may be the one.</summary>
+    public void Ask() { foreach (string path in active.Keys) waiting.Add(path); }
+
     /// <summary>A task is running: in a session itself, or in helpers a session left working in the background.</summary>
     public bool Busy { get { return active.Count > 0 || teams.Count > 0 || hold.Count > 0; } }
 
@@ -250,7 +259,10 @@ sealed class Agents : IDisposable {
                     long start;
                     offsets.TryGetValue(path, out start);
                     f.Position = start <= f.Length ? start : 0;
+                    long before = f.Position;
                     int found = claude ? ReadClaude(f, path, now) : ReadCodex(f, path, now);
+                    if (f.Position > before) waiting.Remove(path);       // it wrote something: it was answered, or it went on
+                    if (found == Waiting) waiting.Add(path);
                     if (found != 0) result = found;
                 }
             } catch (IOException) { } catch (UnauthorizedAccessException) { }
@@ -262,7 +274,7 @@ sealed class Agents : IDisposable {
         if (asked.Count > 0) {
             string waited = null;
             foreach (var pair in asked) if (now - pair.Value > AskMs) waited = pair.Key;
-            if (waited != null) { asked.Remove(waited); if (result == 0 && active.ContainsKey(waited)) result = Waiting; }      // said once per request
+            if (waited != null) { asked.Remove(waited); if (result == 0 && active.ContainsKey(waited)) { result = Waiting; waiting.Add(waited); } }      // said once per request
         }
         if (active.Count > 0) {
             var silent = new List<string>();

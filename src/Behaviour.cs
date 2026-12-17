@@ -58,7 +58,7 @@ sealed partial class Azusa {
     }
 
     void EnterFilm(long now, IntPtr window) {
-        filming = true; filmHello = true;
+        filming = true;
         EndScene(now);
         Rectangle screen = (window != IntPtr.Zero ? Screen.FromHandle(window) : Screen.FromRectangle(Bounds)).Bounds;
         if (screen.Contains(Left + Width / 2, Top + Height / 2)) {       // on another screen she is in nobody's way: she watches from where she is
@@ -66,7 +66,8 @@ sealed partial class Azusa {
             Bounds = FilmSeat(screen, Height);
             ApplySize();
         }
-        if (clip != Act.Watch && Lead() == FocusFilm) Play(Act.Watch, null);
+        if (clip != Act.Watch && Lead() == FocusFilm && !Awaiting) Play(Act.Watch, null);       // a helper's open question keeps her on her shelf
+        filmHello = clip == Act.Watch;          // "let's watch" only when she does sit down to watch
     }
 
     void LeaveFilm() {
@@ -174,12 +175,14 @@ sealed partial class Azusa {
     }
 
     /// <summary>What she goes back to when a reaction is over or she is put down.</summary>
-    int Rest() { int lead = Lead(); return lead == FocusGame ? Act.Fight : lead == FocusFilm ? Act.Watch : lead == FocusHelper ? Act.Work : Act.Idle; }
+    int Rest() { if (Awaiting) return Act.Sit; int lead = Lead(); return lead == FocusGame ? Act.Fight : lead == FocusFilm ? Act.Watch : lead == FocusHelper ? Act.Work : Act.Idle; }
 
     /// <summary>The words for the user's return: what was finished meanwhile, or a plain welcome.</summary>
     string BackLine() { if (missed == 0) return "back"; missed = 0; return "missed"; }
 
     DateTime moodAt = DateTime.MinValue;
+    bool resumed;                           // a pause has just ended
+    long presentAt;                         // the last moment the user was certainly there without touching anything: watching
     long lockedAt, nextSulk, nextSave = 300000;
     string saidTone;                        // the colour of the last line, when it had one
     internal static readonly System.Collections.Generic.Dictionary<string, int> feltBy = new System.Collections.Generic.Dictionary<string, int> {
@@ -335,10 +338,13 @@ sealed partial class Azusa {
             if (!locked) lockedAt = 0; else if (lockedAt == 0) lockedAt = now;
             // A real rest is a long gap, a locked screen or half an hour away. Her own nap while the user reads is only a nap,
             // and a pause of a few minutes is still the user being there.
-            bool rested = seconds > 300 || (locked && now - lockedAt >= 600000) || idle >= 1800000;
-            int doing = rested ? Mind.Doing.Resting : clip == Act.Sleep ? Mind.Doing.Napping
+            // A pause is neither: the time it lasted counts as whatever goes on when it ends.
+            bool rested = (seconds > 300 && !resumed) || (locked && now - lockedAt >= 600000) || idle >= 1800000;
+            resumed = false;
+            // The user gone for minutes is "away" even when she has dozed off meanwhile; her nap counts as one only while they are there.
+            int doing = rested ? Mind.Doing.Resting
                 : Playing ? Mind.Doing.Playing : Watching || hiddenByQuiet ? Mind.Doing.Watching        // behind a film or a game the user is still there
-                : locked || idle > 300000 ? Mind.Doing.Away : Working ? Mind.Doing.Working
+                : locked || idle > 300000 ? Mind.Doing.Away : clip == Act.Sleep ? Mind.Doing.Napping : Working ? Mind.Doing.Working
                 : music && ambient.Music ? Mind.Doing.Watching : idle > PresentMs ? Mind.Doing.Reading : Mind.Doing.Present;
             mind.Advance(seconds, doing);
             // Still cross: she lets it show now and then, without a clip.
@@ -362,7 +368,7 @@ sealed partial class Azusa {
         if (busyNow || filming) { if (trialDir == null) frontWindow = Native.Foreground(out front, out title, out self); else front = trialFront ?? ""; }
         int kind = Native.Kind(front, title);
         // The window in front is not always the one that has the screen: a player opened from elsewhere may not have the focus.
-        if (busyNow && !self && film && kind != Native.KindPlayer && kind != Native.KindGame && trialDir == null) {
+        if (busyNow && !self && film && kind != Native.KindPlayer && trialDir == null) {       // also behind a program she does not know: players are often started from one
             IntPtr filmWindow; string filmPlayer, filmTitle;
             if (Native.FullScreenPlayer(out filmWindow, out filmPlayer, out filmTitle)) { kind = Native.KindPlayer; front = filmPlayer; frontWindow = filmWindow; }
         }
@@ -416,7 +422,12 @@ sealed partial class Azusa {
         if (thing == Happenings.Asked) { thing = 0; agents.Ask(); if (evt == 0) evt = Agents.Waiting; }      // Claude Code said so itself, through its hook
         if (thing >= Happenings.GameStart) lastRiftAt = now;
         if (session == 1) { locked = true; bubble.Dismiss(); SaveState(); }
-        else if (session == 2) { locked = false; if (clipWatch != null) clipWatch.Refresh(); }
+        else if (session == 2) {
+            locked = false; if (clipWatch != null) clipWatch.Refresh();
+            // The hello comes first; what arrived with the unlocking (the network back, the headphones) is told right after it.
+            if (heldThing == 0) heldThing = thing; if (heldPower == 0) heldPower = power;
+            thing = 0; power = 0;
+        }
         // Her own story stops when there is work, a film or a match, and when nobody can see her. This also covers the
         // step in which she sits at her laptop by herself: typing that begins then starts no clip, so nothing else would end it.
         if (scene != null && (Working || Watching || Playing || filming || hiddenByQuiet || locked || asleep || Awaiting)) EndScene(now);
@@ -425,12 +436,19 @@ sealed partial class Azusa {
         // she is free again: a finished task is still celebrated, a plugged charger still noticed.
         bool kept = heldEvt == Agents.Finished || heldEvt == Agents.Failed;
         if (evt == 0 || (kept && evt != Agents.Finished && evt != Agents.Failed)) evt = heldEvt;
-        if (power == 0) power = heldPower;
-        if (thing == 0) thing = heldThing;
-        heldEvt = heldPower = heldThing = 0;
-        if (down || dragging || gliding || locked) {
-            if (evt == Agents.Finished || evt == Agents.Failed) heldEvt = evt;
-            heldPower = power; heldThing = thing; lastIdle = idle;
+        if (session != 2) {
+            if (power == 0) power = heldPower;
+            if (thing == 0) thing = heldThing;
+            heldPower = heldThing = 0;
+        }
+        heldEvt = 0;
+        // Hidden behind a full-screen program nobody would see her answer either: it waits like the rest.
+        // (The end of a match is the exception: its result brings her out over the closing screen.)
+        bool result = thing == Happenings.Won || thing == Happenings.Lost;
+        if (down || dragging || gliding || locked || (hiddenByQuiet && !result)) {
+            if (evt == Agents.Finished || evt == Agents.Failed || evt == Agents.Waiting) heldEvt = evt;       // a question asked meanwhile is still open afterwards
+            if (!hiddenByQuiet || locked) { if (power != 0) heldPower = power; if (thing != 0) heldThing = thing; }
+            lastIdle = idle;
             return;
         }
 
@@ -443,14 +461,16 @@ sealed partial class Azusa {
                 return;
             }
             if (evt == Agents.Stopped) { if (clip != Rest()) Play(Rest(), null); return; }     // helpers may still be at work in the background: then she stays at hers
-            if (evt == Agents.Finished) { finished++; if (idle > 60000) missed++; }
+            if (evt == Agents.Finished) { finished++; if (idle > 60000 && !Watching && !filming) missed++; }     // watching a film without a touch is not being away
             int answer = mind.TaskEvent(evt, finished, now);
             // A task that was already running when she appeared does not cut her hello short.
             if (evt == Agents.Started && now < greetingUntil) return;
-            Play(answer, evt == Agents.Started ? "start" : evt == Agents.Failed ? (answer == Act.Scold ? "fail_cross" : "fail") : finished % 5 == 0 ? "done5" : answer == Act.Glad ? "relief" : agents.WithHelpers ? "team_done" : "done");
+            Play(answer, evt == Agents.Started ? "start" : evt == Agents.Failed ? (answer == Act.Scold ? "fail_cross" : "fail") : finished % 5 == 0 ? "done5" : mind.Relieved ? "relief" : agents.WithHelpers ? "team_done" : "done");
             return;
         }
-        uint was = lastIdle;
+        // Sitting through a film the user touches nothing, and is there all the same: that time is no absence.
+        if (Watching || filming) { presentAt = now; taskEnd = now; }
+        uint was = (uint)Math.Min((long)lastIdle, now - presentAt);
         lastIdle = idle;
         bool awaiting = Awaiting;
         if (wasAwaiting && !awaiting && clip == Act.Sit && scene == null) Play(Rest(), null);       // answered: straight back to what goes on
@@ -480,7 +500,7 @@ sealed partial class Azusa {
         if (Playing && Lead() == FocusGame && clip == Act.Idle && now >= fightRestUntil && !asleep && !down && tapDue == 0 && !menu.Visible) { Play(Act.Fight, null); return; }
         if (!auto || tapDue != 0 || menu.Visible || (link && agents.Busy) || Watching || filming) return;      // nor does she get bored or sleepy during a film
 
-        uint away = (uint)Math.Min((long)idle, now - taskEnd);
+        uint away = (uint)Math.Min(Math.Min((long)idle, now - taskEnd), now - presentAt);
         if (asleep) {
             if (away < 1500) {      // the user is back
                 mind.IdleAction(0, now);
@@ -564,7 +584,7 @@ sealed partial class Azusa {
         else if (events && thing == Happenings.Ended) { cheerUntil = now + 8000; act = Act.Heart; line = "gg"; }
         else if (events && thing == Happenings.Pdf && !Telling) { act = Act.Read; line = "read"; }
         // Almost empty: she asks for the charger, but only of someone who is there, and without cutting what she was just telling.
-        else if ((trialDir == null ? ambient.BatteryLow : trialLow) && now >= nextBattery && idle < PresentMs && !Telling) { nextBattery = now + BatteryGapMs; act = Act.Scold; line = "battery"; }
+        else if (events && evDevice && (trialDir == null ? ambient.BatteryLow : trialLow) && now >= nextBattery && idle < PresentMs && !Telling) { nextBattery = now + BatteryGapMs; act = Act.Scold; line = "battery"; }
         else if (typingBegan && !helping) {                       // ten seconds of typing: she works alongside, for as long as it lasts
             string words = now >= nextTypingLine ? "typing" : null;
             if (words != null) nextTypingLine = now + TypingLineGapMs;
@@ -663,10 +683,12 @@ sealed partial class Azusa {
         bool not = hiddenByQuiet || asleep || Telling || now < greetingUntil || tapDue != 0 || menu.Visible || (rift != null && rift.InGame)
             || clip == Act.Pat || clip == Act.Paste || Act.IsWalk(clip)
             || (scene == null && (clip == Act.Shy || clip == Act.Mirror || clip == Act.Read || clip == Act.Heart || clip == Act.Coffee));       // those are answers to the user; inside her own story they are only pastime
-        if (n.ShotAt >= 0 && !copied && !not && now >= nextShot) { nextShot = now + ShotGapMs; act = Act.Mirror; line = "shot"; return; }
+        // Seated at her work or beside a film she answers with a word at most: neither the pen nor the mirror takes her from her seat.
+        bool seated = clip == Act.Work || clip == Act.Watch || clip == Act.Dance || Working || Watching;
+        if (n.ShotAt >= 0 && !copied && !not && !seated && now >= burstUntil && now >= nextShot) { nextShot = now + ShotGapMs; act = Act.Mirror; line = "shot"; return; }
         if (!copied && !pasted) return;
-        clipTimes[clipTimeAt] = now; clipTimeAt = (clipTimeAt + 1) % clipTimes.Length;
         if (not) { if (copied) storyAt = -1; return; }
+        if (copied) { clipTimes[clipTimeAt] = now; clipTimeAt = (clipTimeAt + 1) % clipTimes.Length; }      // six copies in a minute, of those she could have answered
 
         // Six in a minute: she stops answering each one for a while.
         long oldest = clipTimes[clipTimeAt];
@@ -678,7 +700,6 @@ sealed partial class Azusa {
         if (clip == Act.Copy) { if (after) pasteNext = true; return; }      // still writing: the paste waits for the pen
         if (now < burstUntil) return;
 
-        bool seated = clip == Act.Work || clip == Act.Watch || clip == Act.Dance || Working || Watching;
         if (copied) {
             storyAt = now; storyCut = n.Cut;
             if (!seated && now >= nextStory) {
@@ -778,6 +799,7 @@ sealed partial class Azusa {
         "تتحمّل العمل أطول من غيرها وتنام أبكر، ولا تملّ بسهولة.",
         "تتعب أسرع من غيرها، تسهر أطول، وتغفو سريعاً إن تُركت وحدها." };
     readonly Dictionary<int, Bitmap> shots = new Dictionary<int, Bitmap>();
+    Bitmap[] tileArt; Bitmap faceArt;
 
     Bitmap Shot(int act) {
         Bitmap shot;
@@ -904,15 +926,21 @@ sealed partial class Azusa {
     static Color Shade(Color c) { return Color.FromArgb((int)(c.R * .72), (int)(c.G * .72), (int)(c.B * .72)); }       // a level's colour, dark enough to read as text on white
 
     void ToCorner(bool rightSide) {
-        Rectangle area = Screen.FromControl(this).WorkingArea;
-        Location = new Point(rightSide ? area.Right - Width - 24 : area.Left + 24, area.Bottom - Height);
+        Rectangle area = (homeSaved ? Screen.FromRectangle(home) : Screen.FromControl(this)).WorkingArea;
+        if (homeSaved) home.Location = new Point(rightSide ? area.Right - home.Width - 24 : area.Left + 24, area.Bottom - home.Height);      // beside a film: it is her own place that moves, for afterwards
+        else { Location = new Point(rightSide ? area.Right - Width - 24 : area.Left + 24, area.Bottom - Height); Settle(); }
         Changed();
     }
 
+    /// <summary>She was put somewhere by the program: a walk or a slide under way starts from here, instead of pulling her back.</summary>
+    void Settle() { walkOrigin = Left; gliding = false; if (Act.IsWalk(clip) || clip == Act.Drag) Play(Rest(), null); }
+
     PrefPage[] SettingsPages() {
-        Bitmap[] art = {
+        // Decoded once and kept: opening the window again neither stalls her nor leaves pictures behind.
+        if (tileArt == null) tileArt = new[] {
             SettingsWindow.Picture(clips[Act.Idle], 0, 420, scratch), SettingsWindow.Picture(clips[Act.Work], 60, 420, scratch),
             SettingsWindow.Picture(clips[Act.Watch], 100, 420, scratch), SettingsWindow.Picture(clips[Act.Fight], 60, 420, scratch) };
+        Bitmap[] art = tileArt;
         Func<bool> reacting = () => events;
         return new[] {
             new PrefPage("حالها الآن", PrefPage.Heart, "كيف تشعر أزوسا في هذه اللحظة، ولماذا، وما الذي يغيّره.",
@@ -971,7 +999,7 @@ sealed partial class Azusa {
                 Pref.Toggle("الشاحن والشبكة والأجهزة", "الشاحن، انقطاع الإنترنت، USB، السماعات، انتهاء تنزيل", () => evDevice, v => { evDevice = v; Changed(); }).When(reacting),
                 Pref.Toggle("League of Legends", "القتل والموت والأهداف والفوز والخسارة", () => evGame, v => { evGame = v; SetEvents(events); Changed(); }).When(reacting),
                 Pref.Group("مناسبات"),
-                Pref.Do("عيد ميلادي…", "اليوم الذي تهنّئك فيه", delegate { AskBirthday(); })),
+                Pref.Do("عيد ميلادي…", "اليوم الذي تهنّئك فيه", delegate { AskBirthday(); Occasion(); })),
             new PrefPage("النظام", PrefPage.Gear, "التشغيل والإيقاف.",
                 Pref.Toggle("تشتغل مع ويندوز", "تظهر تلقائياً بعد تسجيل الدخول", Autostart, v => { SetAutostart(v); }),
                 Pref.Toggle("إيقاف مؤقت", "تقف مكانها دون حركة ولا تفاعل", () => paused, v => { paused = v; if (pacer != null) pacer.Now(); }),
@@ -991,7 +1019,7 @@ sealed partial class Azusa {
                 Pref.Group("الإنترنت"),
                 Pref.Say("لا ترسل أزوسا شيئاً إلى الإنترنت. الاتصال الوحيد محلي على جهازك نفسه: مع League of Legends أثناء المباراة لمعرفة أحداثها."),
                 Pref.Group("ما يُحفظ"),
-                Pref.Say("ملف الإعدادات بجانب البرنامج: خياراتك، مكانها، مزاجها، وعدد أيامكما معاً. لا شيء غير ذلك.")) };
+                Pref.Say("بجانب البرنامج: ملف الإعدادات (خياراتك، مكانها، مزاجها، عدد أيامكما معاً، عيد ميلادك إن كتبته)، وملف سجل للأخطاء التقنية، وملف إشارة صغير من Claude Code حين يطلب موافقتك. لا عناوين نوافذ ولا مفاتيح ولا محتوى حافظة في أيٍّ منها.")) };
     }
 
     int SizeStep() {
@@ -1001,8 +1029,9 @@ sealed partial class Azusa {
     }
 
     SettingsWindow MakeSettings() {
-        return new SettingsWindow(SettingsPages(), SettingsWindow.Portrait(clips[Act.Greet], 256, scratch),
-            () => Mind.Personalities[mind.Personality] + "، " + (days <= 1 ? "أول يوم معاً" : days + " يوماً معاً"),
+        if (faceArt == null) faceArt = SettingsWindow.Portrait(clips[Act.Greet], 256, scratch);
+        return new SettingsWindow(SettingsPages(), faceArt,
+            () => Mind.Personalities[mind.Personality] + "، " + Mind.Together(days),
             () => MoodPanel.Word(mind, Working, asleep), tray != null ? tray.Icon : null);
     }
 
@@ -1063,6 +1092,7 @@ sealed partial class Azusa {
             tray.DoubleClick += delegate {
                 Rectangle area = Screen.PrimaryScreen.WorkingArea;
                 Location = new Point(area.Right - Width - 24, area.Bottom - Height);
+                Settle();
                 Play(Act.Greet, null);
             };
         } catch (Exception error) { Log.Write("tray", error); }

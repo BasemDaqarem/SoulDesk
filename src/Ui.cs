@@ -145,8 +145,8 @@ sealed class MoodPanel : Form {
         using (var tiny = new Font("Segoe UI", 11.5f * s, FontStyle.Regular, GraphicsUnit.Pixel))
         using (var rtl = new StringFormat(StringFormatFlags.DirectionRightToLeft | StringFormatFlags.NoWrap) { Trimming = StringTrimming.EllipsisCharacter })
         using (var white = new SolidBrush(Color.White)) using (var dim = new SolidBrush(Color.FromArgb(190, 180, 200))) {
-            g.DrawString(Mind.Personalities[mind.Personality] + " · " + (days <= 1 ? "أول يوم معاً" : days + " يوماً معاً"), small, dim, new RectangleF(left, 10 * s, width, 18 * s), rtl);
-            g.DrawString("تشعر الآن: " + Word(mind, Working, Asleep), title, white, new RectangleF(left, 30 * s, width, 24 * s), rtl);
+            g.DrawString(Mind.Personalities[mind.Personality] + " · " + Mind.Together(days), small, dim, new RectangleF(left, 10 * s, width, 18 * s), rtl);
+            g.DrawString((Working && !Asleep ? "" : "تشعر الآن: ") + Word(mind, Working, Asleep), title, white, new RectangleF(left, 30 * s, width, 24 * s), rtl);
             g.DrawString("لماذا: " + mind.Why(), small, dim, new RectangleF(left, 56 * s, width, 18 * s), rtl);
             using (var rose = new SolidBrush(Look.Levels[0])) g.DrawString("ما يساعدها: " + mind.Help(), small, rose, new RectangleF(left, 76 * s, width, 18 * s), rtl);
             for (int i = 0; i < Mind.Levels; i++) {
@@ -159,7 +159,7 @@ sealed class MoodPanel : Form {
                     float fill = Math.Max(6 * s, width * value / 100f);
                     if (value > 0) using (var path = Look.Rounded(new RectangleF(track.Right - fill, track.Y, fill, track.Height), 3 * s)) g.FillPath(tint, path);
                 }
-                if (i == Mind.Energy && !Asleep) g.DrawString(mind.EnergyNote(), tiny, dim, new RectangleF(left + 62 * s, y + 1 * s, width - 130 * s, 16 * s), rtl);
+                if (i == Mind.Energy && !Asleep) g.DrawString(mind.EnergyNote(), tiny, dim, new RectangleF(left + 56 * s, y + 1 * s, width - 106 * s, 16 * s), rtl);
             }
             float top = (106 + Mind.Levels * 38 + 4) * s;
             g.DrawString("آخر ما أثّر فيها", small, white, new RectangleF(left, top, width, 18 * s), rtl);

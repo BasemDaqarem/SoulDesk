@@ -69,8 +69,9 @@ static class Native {
     public static readonly string[] KindNames = { "unknown", "game", "browser", "player", "call", "slides", "other", "app frame" };
     static readonly string[] browsers = { "chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "chromium", "librewolf", "waterfox" };
     static readonly string[] players = { "vlc", "mpv", "mpvnet", "mpc-hc", "mpc-hc64", "mpc-be", "mpc-be64", "wmplayer", "video.ui", "microsoft.media.player",
-        "potplayer", "potplayermini", "potplayermini64", "kmplayer", "kmplayer64", "smplayer", "gom", "gomplayer", "qqplayer", "5kplayer", "mediaplayer", "movies & tv", "zune" };
-    static readonly string[] films = { ".mp4", ".mkv", ".avi", ".mov", ".webm", ".wmv", ".m4v", ".flv", ".ts", ".mpg", ".mpeg" };
+        "potplayer", "potplayermini", "potplayermini64", "kmplayer", "kmplayer64", "smplayer", "gom", "gomplayer", "qqplayer", "5kplayer", "mediaplayer", "zune" };
+    static readonly string[] playerFrames = { "Movies & TV", "Films & TV", "Media Player" };       // Store players: their window belongs to the frame host
+    static readonly string[] films = { ".mp4", ".mkv", ".avi", ".mov", ".webm", ".wmv", ".m4v", ".flv", ".mpg", ".mpeg" };       // not ".ts": that is TypeScript far more often than video
     static readonly string[] calls = { "zoom", "ms-teams", "teams", "skype", "discord", "slack", "webex", "atmgr" };
     static readonly string[] slides = { "powerpnt", "soffice.bin" };
     static readonly string[] others = { "explorer", "photos", "obs64", "acrobat", "acrord32", "code", "devenv", "windowsterminal",
@@ -87,7 +88,10 @@ static class Native {
         }
         if (Array.IndexOf(players, process) >= 0) return KindPlayer;
         if (Array.IndexOf(slides, process) >= 0) return KindSlides;
-        if (process == "applicationframehost") return KindFrame;      // the window of a Store app: a player (Films & TV) as well as anything else
+        if (process == "applicationframehost") {
+            foreach (string t in playerFrames) if (title != null && title.IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0) return KindPlayer;
+            return KindFrame;
+        }      // the window of a Store app: a player (Films & TV) as well as anything else
         if (Array.IndexOf(others, process) >= 0) return KindOther;
         // Any other program whose window is named after a video file is a player too, whatever it is called.
         if (title != null) foreach (string f in films) { int at = title.IndexOf(f, StringComparison.OrdinalIgnoreCase); if (at > 0 && (at + f.Length == title.Length || !char.IsLetterOrDigit(title[at + f.Length]))) return KindPlayer; }
@@ -133,26 +137,40 @@ static class Native {
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out RECT rect);
     [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
 
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int WindowLong(IntPtr window, int index);
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
+
     /// <summary>
     /// A video player whose window covers a whole screen, whether or not it is the window in front (a player
-    /// started from another program often is not). Only windows that cover their screen are looked at.
+    /// started from another program often is not). Windows are looked at from the top down, and on each screen the
+    /// first one that covers it decides: a player hidden behind another full-screen window is not a film being watched.
     /// </summary>
     public static bool FullScreenPlayer(out IntPtr window, out string process, out string title) {
         IntPtr found = IntPtr.Zero; string name = "", text = "";
+        var decided = new System.Collections.Generic.List<System.Drawing.Rectangle>();
+        uint own = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
         try {
             EnumWindows((h, data) => {
                 RECT r;
                 if (!IsWindowVisible(h) || !GetWindowRect(h, out r)) return true;
+                int cloaked = 0, ex = WindowLong(h, -20), style = WindowLong(h, -16);
+                try { DwmGetWindowAttribute(h, 14, out cloaked, 4); } catch (Exception) { }
+                if (cloaked != 0) return true;                                  // on another desktop, or a suspended Store app
+                if ((ex & 0x20) != 0 || (ex & 0x80) != 0 || (ex & 0x08000000) != 0) return true;      // click-through, tool and never-active windows: overlays, not programs
                 System.Drawing.Rectangle screen = System.Windows.Forms.Screen.FromHandle(h).Bounds;
                 if (r.Left > screen.Left || r.Top > screen.Top || r.Right < screen.Right || r.Bottom < screen.Bottom) return true;
+                if (decided.Contains(screen)) return true;
                 try {
                     uint id;
                     GetWindowThreadProcessId(h, out id);
-                    if (id == 0) return true;
+                    if (id == 0 || id == own) return true;
                     string p = System.Diagnostics.Process.GetProcessById((int)id).ProcessName.ToLowerInvariant();
                     var caption = new System.Text.StringBuilder(512);
                     GetWindowTextW(h, caption, caption.Capacity);
-                    if (Kind(p, caption.ToString()) != KindPlayer) return true;
+                    if (p == "explorer" && caption.Length == 0) return true;      // the desktop itself and its helpers
+                    decided.Add(screen);
+                    bool framed = (style & 0x00C00000) == 0x00C00000 && (style & 0x01000000) != 0;      // maximised with its title bar: a window, not full screen
+                    if (framed || Kind(p, caption.ToString()) != KindPlayer) return true;
                     found = h; name = p; text = caption.ToString();
                     return false;
                 } catch (Exception) { return true; }

@@ -17,6 +17,12 @@ sealed class Agents : IDisposable {
         Progress = 9;       // one of several helpers finished
     const long AskMs = 25000;                    // a tool request left unanswered this long: the helper is waiting for the user
     const long StaleMs = 5 * 60 * 1000;          // a silent Claude session stops counting as busy
+    const long CodexStaleMs = 20 * 60 * 1000;    // a Codex session that wrote nothing for this long was closed without a word
+    const long ToolMs = 45 * 60 * 1000;          // a tool silent for longer than this is no longer waited for
+    readonly Dictionary<string, long> wrote = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);    // file -> when it last grew
+
+    /// <summary>When several things are reported in one look, the one that ends a task is told; a start is the least.</summary>
+    static int Rank(int what) { return what == Finished || what == Failed ? 4 : what == Waiting ? 3 : what == Stopped ? 2 : what == 0 ? 0 : 1; }
 
     readonly List<FileSystemWatcher> watchers = new List<FileSystemWatcher>();
     readonly Dictionary<string, long> offsets = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
@@ -36,8 +42,17 @@ sealed class Agents : IDisposable {
     /// <summary>A helper asked the user something in the middle of its work, and has not gone on since.</summary>
     public bool Asking { get { foreach (string path in waiting) if (active.ContainsKey(path)) return true; return false; } }
 
-    /// <summary>Claude Code itself said it is waiting (its hook does not say which session): every session at work may be the one.</summary>
-    public void Ask() { foreach (string path in active.Keys) waiting.Add(path); }
+    /// <summary>Claude Code itself said it is waiting. Its hook does not say which session: it is the one that wrote last, for it has just written its request.</summary>
+    public void Ask() {
+        string last = null; long when = long.MinValue;
+        foreach (string path in active.Keys) {
+            if (!path.StartsWith(claudeRoot, StringComparison.OrdinalIgnoreCase)) continue;
+            long at;
+            if (!wrote.TryGetValue(path, out at)) at = active[path];
+            if (at >= when) { when = at; last = path; }
+        }
+        if (last != null) waiting.Add(last);
+    }
 
     /// <summary>A task is running: in a session itself, or in helpers a session left working in the background.</summary>
     public bool Busy { get { return active.Count > 0 || teams.Count > 0 || hold.Count > 0; } }
@@ -261,9 +276,13 @@ sealed class Agents : IDisposable {
                     f.Position = start <= f.Length ? start : 0;
                     long before = f.Position;
                     int found = claude ? ReadClaude(f, path, now) : ReadCodex(f, path, now);
-                    if (f.Position > before) waiting.Remove(path);       // it wrote something: it was answered, or it went on
+                    if (f.Position > before) {
+                        waiting.Remove(path);       // it wrote something: it was answered, or it went on
+                        wrote[path] = now;
+                        if (!claude && active.ContainsKey(path)) active[path] = now;
+                    }
                     if (found == Waiting) waiting.Add(path);
-                    if (found != 0) result = found;
+                    if (Rank(found) >= Rank(result) && found != 0) result = found;
                 }
             } catch (IOException) { } catch (UnauthorizedAccessException) { }
         if ((teams.Count > 0 || hold.Count > 0) && now >= nextLook) {
@@ -274,15 +293,19 @@ sealed class Agents : IDisposable {
         if (asked.Count > 0) {
             string waited = null;
             foreach (var pair in asked) if (now - pair.Value > AskMs) waited = pair.Key;
-            if (waited != null) { asked.Remove(waited); if (result == 0 && active.ContainsKey(waited)) { result = Waiting; waiting.Add(waited); } }      // said once per request
+            // Said once per request; when something else is told in this look, it is said in the next.
+            if (waited != null && !active.ContainsKey(waited)) asked.Remove(waited);
+            else if (waited != null && result == 0) { asked.Remove(waited); result = Waiting; waiting.Add(waited); }
         }
         if (active.Count > 0) {
             var silent = new List<string>();
-            foreach (var pair in active) if (now - pair.Value > StaleMs && pair.Key.StartsWith(claudeRoot, StringComparison.OrdinalIgnoreCase)) silent.Add(pair.Key);
+            foreach (var pair in active) if (now - pair.Value > (pair.Key.StartsWith(claudeRoot, StringComparison.OrdinalIgnoreCase) ? StaleMs : CodexStaleMs)) silent.Add(pair.Key);
             bool alive = silent.Count > 0 && running.Count > 0 && Alive();
             foreach (string path in silent) {
-                if (alive && running.Contains(path)) { active[path] = now - StaleMs + 30000; continue; }      // a long tool: look again in half a minute
-                active.Remove(path); asked.Remove(path); running.Remove(path);
+                long grew;
+                bool recent = !wrote.TryGetValue(path, out grew) || now - grew <= ToolMs;      // "Claude is running" may be another session, or the desktop program: not for ever
+                if (alive && recent && running.Contains(path)) { active[path] = now - StaleMs + 30000; continue; }      // a long tool: look again in half a minute
+                active.Remove(path); asked.Remove(path); running.Remove(path); waiting.Remove(path);
             }
         }
         return result;
@@ -297,41 +320,58 @@ sealed class Agents : IDisposable {
                 if (b != 10) { if (prefix.Length < 400) prefix.Append((char)b); if (each != null) each(b); continue; }
                 offsets[path] = f.Position - n + i + 1;      // only whole lines are consumed
                 int found = line(prefix.ToString()); prefix.Clear();
-                if (found != 0) result = found;
+                if (found != 0 && Rank(found) >= Rank(result)) result = found;
             }
     }
 
     // Codex starts small threads of its own beside the user's (a "guardian review" of each command, for one): each
     // has its own session file with tasks a few seconds long. Their end is not the end of the user's task.
     readonly Dictionary<string, bool> aside = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-    static readonly byte[] threadSource = Encoding.ASCII.GetBytes("\"thread_source\":\""), userThread = Encoding.ASCII.GetBytes("user\"");
+    static readonly byte[] threadSource = Encoding.ASCII.GetBytes("\"thread_source\":\""), userThread = Encoding.ASCII.GetBytes("user\""),
+        guardian = Encoding.ASCII.GetBytes("guardian_review\""), parentThread = Encoding.ASCII.GetBytes("\"parent_thread_id\":\"");
+    const int HeaderMax = 262144;
 
-    /// <summary>True for a session file whose header names a thread that is not the user's. Only the header's first part is looked at.</summary>
-    bool Aside(FileStream f, string path) {
-        bool known;
-        if (aside.TryGetValue(path, out known)) return known;
-        long back = f.Position;
-        var head = new byte[8192];
-        f.Position = 0;
-        int n = f.Read(head, 0, head.Length);
-        f.Position = back;
-        bool other = false, whole = false;
-        for (int i = 0; i + threadSource.Length <= n && !whole; i++) {
+    static int Find(byte[] data, int n, byte[] mark) {
+        for (int i = 0; i + mark.Length <= n; i++) {
             int k = 0;
-            while (k < threadSource.Length && head[i + k] == threadSource[k]) k++;
-            if (k < threadSource.Length) continue;
-            int at = i + k; whole = at + userThread.Length <= n;
-            if (!whole) break;
-            other = false;
-            for (int j = 0; j < userThread.Length; j++) if (head[at + j] != userThread[j]) other = true;
+            while (k < mark.Length && data[i + k] == mark[k]) k++;
+            if (k == mark.Length) return i + k;
         }
-        if (whole || n >= 2048) aside[path] = other;       // a header still being written is looked at again
-        return other;
+        return -1;
+    }
+    static bool Follows(byte[] data, int n, int at, byte[] word) {
+        if (at < 0 || at + word.Length > n) return false;
+        for (int j = 0; j < word.Length; j++) if (data[at + j] != word[j]) return false;
+        return true;
+    }
+
+    /// <summary>
+    /// Whose thread a Codex session file is, from its header (its first line): 1 the user's, 2 a side thread, 0 not
+    /// known yet (the header is still being written). A side thread says so: its source is the guardian review, or
+    /// it is not the user's and names a parent thread. Of the header only these marks are looked at.
+    /// </summary>
+    int Thread(FileStream f, string path) {
+        bool known;
+        if (aside.TryGetValue(path, out known)) return known ? 2 : 1;
+        long back = f.Position;
+        var head = new byte[(int)Math.Min(HeaderMax, Math.Max(1, f.Length))];
+        f.Position = 0;
+        int n = 0, got;
+        while (n < head.Length && (got = f.Read(head, n, head.Length - n)) > 0) n += got;
+        f.Position = back;
+        int end = Array.IndexOf(head, (byte)10, 0, n);
+        if (end < 0 && n < HeaderMax) return 0;
+        if (end >= 0) n = end;
+        int source = Find(head, n, threadSource);
+        bool other = source >= 0 && (Follows(head, n, source, guardian) || (!Follows(head, n, source, userThread) && Find(head, n, parentThread) >= 0));
+        aside[path] = other;
+        return other ? 2 : 1;
     }
 
     int ReadCodex(FileStream f, string path, long now) {
-        int result = 0;
-        if (Aside(f, path)) { offsets[path] = f.Length; f.Position = f.Length; return 0; }
+        int result = 0, thread = Thread(f, path);
+        if (thread == 0) return 0;                                           // nothing is consumed: looked at again when the header is whole
+        if (thread == 2) { offsets[path] = f.Length; f.Position = f.Length; return 0; }
         Scan(f, path, null, text => {
             switch (codexKind.Match(text).Groups[1].Value) {
                 case "task_started": active[path] = now; return Started;
@@ -385,6 +425,8 @@ sealed class Agents : IDisposable {
                 if (wasSlow) spawned.Add(path);
                 long at;
                 if (fresh && !team && wasNote && settled.TryGetValue(path, out at) && now - at < 600000) { quiet.Add(path); fresh = false; }
+                // Woken by work it left running in the background (a shell, a monitor) after its task was already told as done: not a new task.
+                if (fresh && !team && wasNote && !user) { quiet.Add(path); fresh = false; }
                 if (team) fresh = false;                      // a word from the helpers, or a new prompt while they work: she is at it already
                 if (wasTool) running.Add(path); else running.Remove(path);
                 // A tool was requested: if no result follows for a while, the helper is waiting for a yes or no.

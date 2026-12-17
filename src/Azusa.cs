@@ -92,7 +92,7 @@ sealed partial class Azusa : Form {
     long Tick() {
         long now = clock.ElapsedMilliseconds;
         if (paused) { if (frozenAt < 0) frozenAt = now; return now + 250; }
-        if (frozenAt >= 0) { long slept = now - frozenAt; begin += slept; swingAt += slept; danceUntil += slept; fightHoldUntil += slept; nextSelf += slept; if (pauseUntil > 0) pauseUntil += slept; frozenAt = -1; }      // the pause is taken out of every clock a clip runs on
+        if (frozenAt >= 0) { resumed = true; long slept = now - frozenAt; begin += slept; swingAt += slept; danceUntil += slept; fightHoldUntil += slept; nextSelf += slept; if (pauseUntil > 0) pauseUntil += slept; frozenAt = -1; }      // the pause is taken out of every clock a clip runs on
         Demo(now);
         RunTrial(now);
         Think(now);
@@ -442,6 +442,8 @@ sealed partial class Azusa : Form {
     // ------------------------------------------------------------------ start and stop
 
     void LoadState() {
+        // A trial and the runs that only draw or demonstrate leave the user's settings, days and mood as they were.
+        if (trialDir != null || demoStep >= 0 || Environment.GetEnvironmentVariable("AZUSA_PREFS") != null) settings.Frozen = true;
         Rectangle area = Screen.PrimaryScreen.WorkingArea;
         int height = Math.Min(settings.Int("height", DefaultHeight, MinHeight, MaxHeight), area.Height), width = height * 2 / 3;
         Bounds = Keep(new Rectangle(settings.Int("left", area.Right - width - 24, -100000, 100000), settings.Int("top", area.Bottom - height, -100000, 100000), width, height));
@@ -469,7 +471,9 @@ sealed partial class Azusa : Form {
         days++;
         if (lastDay != DateTime.MinValue) mind.NewDay((int)Math.Min(365, (today - lastDay).TotalDays));
         if (Array.IndexOf(new[] { 7, 30, 50, 100, 200, 365, 500, 730, 1000 }, days) >= 0) milestone = days;
+        bool running = lastDay != DateTime.MinValue && pacer != null;
         lastDay = today;
+        if (running) Occasion();        // left on over midnight: the new day's occasion is still greeted
     }
 
     void OnSessionEnding(object sender, Microsoft.Win32.SessionEndingEventArgs e) {
@@ -497,7 +501,8 @@ sealed partial class Azusa : Form {
         settings.Set("music", music); settings.Set("breaks", breaks); settings.Set("quiet", quiet); settings.Set("film", film); settings.Set("saver", saver); settings.Set("events", events);
         settings.Set("ev_game", evGame); settings.Set("ev_clip", evClip); settings.Set("ev_device", evDevice); settings.Set("ev_typing", evTyping); settings.Set("break", breakEvery);
         settings.Set("personality", mind.Personality); settings.Set("mood", mind.Serialize());
-        settings.Set("days", days); settings.Set("day", DateTime.Today.ToString("yyyy-MM-dd"));
+        settings.Set("days", days);
+        settings.Set("day", (lastDay == DateTime.MinValue ? DateTime.Today : lastDay).ToString("yyyy-MM-dd"));      // the day that was counted: saved after midnight, the new one is still counted at the next look
         settings.Save();
     }
 

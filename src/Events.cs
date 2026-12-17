@@ -339,8 +339,8 @@ sealed class ClipWatch : IDisposable {
             bool keyed = keyAt >= 0 && now - keyAt <= KeyMs;
             if (kind == Empty) told = "clipboard emptied: ignored";
             else if (!keyed && pasteKeyAt >= 0 && now - pasteKeyAt <= KeyMs) told = "changed during a paste: ignored";
+            else if (!keyed && IdleMs() > AwayMs) told = "changed with nobody at the computer: ignored";      // a clipboard shared from another device, also when it is a picture
             else if (!keyed && kind == Picture) { news.ShotAt = now; told = "picture, no keys => screenshot"; }
-            else if (!keyed && IdleMs() > AwayMs) told = "changed with nobody at the computer: ignored";
             else {
                 news.CopyAt = keyed ? keyAt : now; news.Cut = keyed && keyCut;
                 keyAt = -1;
@@ -746,6 +746,11 @@ sealed partial class Azusa {
     void LoadEvents() {
         hook = ClaudeHook.Installed();
         agents.Infer = !hook;
+        Occasion();
+    }
+
+    /// <summary>Is today a special day that was not greeted yet? Asked at the start, when a new day begins, and when the birthday is set.</summary>
+    void Occasion() {
         string today = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         string found = Occasions.On(DateTime.Today, settings.Text("birthday", ""));
         if (events && found != null && settings.Text("occasion", "") != today + found) { occasion = found; settings.Set("occasion", today + found); }

@@ -256,7 +256,7 @@ sealed partial class Azusa {
 
         Location = new Point(area.Left + 80, area.Top + (area.Height - Height) / 2);
         Grab(Zone.Body); Pull(-11, -11);
-        for (int i = 0; i < 6; i++) { Pull(-40, -6); yield return 16; }
+        for (int i = 0; i < 6; i++) { Pull(-64, -10); yield return 16; }
         crossBefore = mind.Get(Mind.Irk); int energyBefore = mind.Get(Mind.Energy);
         Release();
         Expect("thrown hard: she cries out", said == "thrown_hard");

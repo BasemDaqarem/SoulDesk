@@ -375,7 +375,8 @@ static class Tests {
                 "a choice that is not going on changes nothing");
         }
         Check(Native.Kind("eldenring", "ELDEN RING") == Native.KindGame && Native.Kind("", "") == Native.KindUnknown, "an unknown program in full screen is taken for a game");
-        Check(Native.Kind("chrome", "Cats - YouTube - Google Chrome") == Native.KindBrowser && Native.Kind("vlc", "film.mkv") == Native.KindPlayer && Native.Kind("applicationframehost", "Films & TV") == Native.KindFrame, "browsers and players can show a film");
+        Check(Native.Kind("chrome", "Cats - YouTube - Google Chrome") == Native.KindBrowser && Native.Kind("vlc", "film.mkv") == Native.KindPlayer && Native.Kind("applicationframehost", "Films & TV") == Native.KindPlayer && Native.Kind("applicationframehost", "Calculator") == Native.KindFrame, "browsers and players can show a film");
+        Check(Native.Kind("cursor", "app.ts - proj - Cursor") == Native.KindGame && Native.Kind("someplayer", "holiday.mp4 - Some Player") == Native.KindPlayer, "a TypeScript file in an editor's title is not a video; a video file's name is");
         Check(Native.Kind("chrome", "Meet - abc-defg-hij - Google Chrome") == Native.KindCall && Native.Kind("zoom", "Zoom Meeting") == Native.KindCall && Native.Kind("powerpnt", "Slides") == Native.KindSlides, "a call or a presentation is not a film");
         // Her seat beside a film.
         foreach (Rectangle screen in new[] { new Rectangle(0, 0, 1920, 1080), new Rectangle(0, 0, 1366, 768), new Rectangle(1920, 0, 2560, 1440), new Rectangle(-1280, 0, 1280, 1024), new Rectangle(0, 0, 3840, 2160) })
@@ -672,8 +673,6 @@ static class Tests {
             int held = 0;
             for (int i = 0; i < 170 && h.Feeling == Mind.Band.Happy; i++) { h.Advance(1, Mind.Doing.Present); held++; }
             Check(first == Mind.Band.Happy && entered == Mind.Band.Happy, "a lift makes her happy");
-            Mind k = NewMind(0, time);
-            k.Put(Mind.Joy, 57.5); k.Put(Mind.Joy, 64);
             Mind worn = NewMind(0, time);
             int minutes = 0, longest = 0, run = 0;
             for (; minutes < 180; minutes++) {
@@ -694,7 +693,7 @@ static class Tests {
             Check(c.Feeling == Mind.Band.Calm && c.Mild == Mind.Shade.Plain && c.Tone == null && c.WhyKey == "calm.plain", "at rest: plainly calm");
             c.Put(Mind.Energy, 55);
             Check(c.Mild == Mind.Shade.Drowsy && c.Tone == "sleepy" && c.WhyKey == "calm.drowsy", "energy half gone: calm but drowsy, and her words are sleepy");
-            c.Settle(); c.Put(Mind.Company, 50);
+            c.Settle(); c.Put(Mind.Company, 56);
             Check(c.Mild == Mind.Shade.Missing && c.Tone == null, "not touched for long: she misses the user a little, without the sad voice");
             c.Settle(); c.Put(Mind.Boredom, 45);
             Check(c.Mild == Mind.Shade.Restless, "a quiet stretch: looking for something to do");
@@ -739,6 +738,31 @@ static class Tests {
             time[0] = time[0].AddHours(-10);
             Check(next.Echo >= 3 && next.Echo <= 6 && after.Echo <= -3 && after.Echo >= -6 && running.Echo == 0,
                 "a good day lifts the next morning a little, a bad one lowers it, and midnight in a running evening changes nothing (" + next.Echo.ToString("0.#") + ", " + after.Echo.ToString("0.#") + ")");
+            // Left on over midnight: the new day begins with no rest behind it, and yesterday's trace is laid down by the night's rest, once.
+            Mind on = NewMind(0, time);
+            for (int i = 0; i < 6; i++) on.TaskEvent(Agents.Finished, i * 5 + 1, 0);
+            on.Feel(Mind.Ev.Won);
+            on.NewDay(1);
+            double atMidnight = on.Echo;
+            on.Advance(5 * 3600, Mind.Doing.Resting);
+            double atDawn = on.Echo;
+            on.Advance(3600, Mind.Doing.Working); on.NewDay(1);
+            Mind nap = NewMind(0, time);
+            for (int i = 0; i < 6; i++) nap.TaskEvent(Agents.Finished, i * 5 + 1, 0);
+            nap.Advance(5 * 3600, Mind.Doing.Resting); nap.Advance(3 * 3600, Mind.Doing.Working); nap.NewDay(1);
+            Check(atMidnight == 0 && atDawn >= 3 && on.Echo > 0 && on.Echo <= atDawn && nap.Echo == 0,
+                "left running, yesterday's trace comes with the night's rest and not at midnight; an afternoon away is not the night (" + atDawn.ToString("0.#") + ")");
+            Check(Mind.Together(1) == "أول يوم معاً" && Mind.Together(2) == "يومان معاً" && Mind.Together(5) == "5 أيام معاً" && Mind.Together(11) == "11 يوماً معاً" && Mind.Together(103) == "103 أيام معاً", "the days together are counted in good Arabic");
+            Mind fresh = NewMind(0, time);
+            bool arrows = false;
+            for (int i = 0; i < Mind.Levels; i++) if (fresh.Trend(i) != 0) arrows = true;
+            Mind fell = NewMind(0, time);
+            fell.Advance(25 * 60, Mind.Doing.Working);
+            Check(!arrows && fell.Trend(Mind.Energy) < 0, "no arrows on a fresh start; after twenty-five minutes of work the energy's arrow points down");
+            Mind okay = NewMind(0, time);
+            okay.TaskEvent(Agents.Finished, 1, 0); bool plain = !okay.Relieved;
+            okay.TaskEvent(Agents.Failed, 0, 0); okay.TaskEvent(Agents.Finished, 2, 0);
+            Check(plain && okay.Relieved, "relief is told only for the first success after a failure");
             Check(evening.Split(' ').Length == 13 && evening.StartsWith("3 ", StringComparison.Ordinal) && Math.Abs(next.ClosedSeconds - 36000) < 5, "saved in the new format, and the time closed is known");
             Mind old = NewMind(0, time);
             long unix = (long)(time[0].ToUniversalTime() - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;

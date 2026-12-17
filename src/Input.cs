@@ -13,7 +13,7 @@ sealed partial class Azusa {
     const double ThrowSpeed = .45, StopSpeed = .035, FrictionMs = 380, Bounce = .45;   // pixels per ms
     // Rough handling, measured from the hand itself: quick reversals in any direction add up (and fade in about a
     // second), and so does distance covered at great speed. Speeds are in pixels per millisecond at her usual height.
-    const double RoughFadeMs = 1200, HardThrow = 1.5, BumpSpeed = .6, RushSpeed = 2.2;
+    const double RoughFadeMs = 1200, HardThrow = 2.2, BumpSpeed = .8, RushSpeed = 2.4, ShakeSpeed = .5, RushFadeMs = 2000;
     static readonly double[] roughSteps = { 4, 8, 13 };      // reversals at which she protests, then protests again
     const double LevelSlope = .47;          // a drag flatter than about 25 degrees is "along the ground"
     const int TurnPixels = 14;              // travel against the walking direction before she turns round
@@ -42,7 +42,7 @@ sealed partial class Azusa {
     long glideAt;
     double rough, rushed;                   // reversals lately, and body lengths covered at great speed in this drag
     int roughLevel, turnX, turnY, runX, runY, bumps;
-    long roughAt, nextDizzy;
+    long roughAt, roughHitAt, nextDizzy;
     bool hardThrow, rushSaid;
 
     // Stroking: the pointer going back and forth over her head with no button pressed.
@@ -54,6 +54,7 @@ sealed partial class Azusa {
         MouseDown += (s, e) => { if (trialDir == null && e.Button == MouseButtons.Left) Press(e.Location, Cursor.Position); };
         MouseMove += (s, e) => { if (trialDir != null) return; if (down) Drag(Cursor.Position); else Hover(e.Location); };
         MouseUp += (s, e) => { if (trialDir != null) return; if (e.Button == MouseButtons.Left) Release(); else if (e.Button == MouseButtons.Right) ShowMenu(); };
+        MouseCaptureChanged += delegate { if (trialDir == null && down && !Capture) Release(); };       // the screen locked or a system prompt took the mouse: she is let go
         MouseWheel += (s, e) => { if (!down && trialDir == null) SetHeight((int)Math.Round(Height * Math.Pow(1.08, e.Delta / 120.0))); };
         MouseEnter += delegate {
             long now = clock.ElapsedMilliseconds;
@@ -90,13 +91,14 @@ sealed partial class Azusa {
     void Handled(Point from, Point to, long ms, long now) {
         int dx = to.X - from.X, dy = to.Y - from.Y;
         double speed = Math.Sqrt(dx * dx + dy * dy) / Math.Max(1, ms) / Sized;
-        rough *= Math.Exp(-(now - roughAt) / RoughFadeMs); roughAt = now;
+        rough *= Math.Exp(-(now - roughAt) / RoughFadeMs); rushed *= Math.Exp(-(now - roughAt) / RushFadeMs); roughAt = now;
         int need = (int)(Height * .06);
-        if (dx != 0 && Math.Sign(dx) != turnX) { if (runX > need) rough++; turnX = Math.Sign(dx); runX = 0; }
-        if (dy != 0 && Math.Sign(dy) != turnY) { if (runY > need) rough++; turnY = Math.Sign(dy); runY = 0; }
+        bool brisk = speed >= ShakeSpeed;          // a slow circle or an unhurried walk to and fro is not a shake
+        if (dx != 0 && Math.Sign(dx) != turnX) { if (runX > need && brisk) rough++; turnX = Math.Sign(dx); runX = 0; }
+        if (dy != 0 && Math.Sign(dy) != turnY) { if (runY > need && brisk) rough++; turnY = Math.Sign(dy); runY = 0; }
         runX += Math.Abs(dx); runY += Math.Abs(dy);
         if (roughLevel < roughSteps.Length && rough >= roughSteps[roughLevel]) {
-            roughLevel++;
+            roughLevel++; roughHitAt = now;
             mind.Feel(Mind.Ev.Shaken);
             if (now >= nextDizzy) { nextDizzy = now + 2500; Tell("dizzy"); }
         }
@@ -215,12 +217,12 @@ sealed partial class Azusa {
         carry = Carry.None;
         if (dragging) {
             dragging = false;
-            bool shaken = roughLevel > 0 && now - roughAt < 1500;      // she already felt it while it happened: here she only shows it
+            bool shaken = roughLevel > 0 && now - roughHitAt < 2500;      // she already felt it while it happened: here she only shows it
             if (shaken) { Play(mind.Dizzy(), "shaken"); return; }
             if (was == Carry.Walk) { Play(Rest(), null); return; }         // she stops where she was led to, and goes back to what she was at
             if (!Throw(now)) { Play(Rest(), Answers(.35, now) ? "put_down" : null); return; }
             // Thrown: a toss is fun, a hard throw is not. She glides on in the same clip and says so.
-            hardThrow = Math.Sqrt(velocityX * velocityX + velocityY * velocityY) / Sized >= HardThrow; bumps = 0;
+            hardThrow = Math.Sqrt(velocityX * velocityX + velocityY * velocityY) / Math.Max(1, Sized) >= HardThrow; bumps = 0;      // small, she is not thrown "harder" by the same hand
             if (hardThrow) { mind.Feel(Mind.Ev.Hurled); Tell("thrown_hard"); }
             else { mind.Feel(Mind.Ev.Tossed); if (Answers(.6, now)) Tell("thrown"); }
             return;
@@ -293,8 +295,9 @@ sealed partial class Azusa {
         double slow = Math.Exp(-dt / FrictionMs);
         velocityX *= slow; velocityY *= slow;
         Rectangle area = Screen.FromPoint(new Point((int)glideX + Width / 2, (int)glideY + Height / 2)).WorkingArea;
-        bool hit = glideX < area.Left || glideX > area.Right - Width || glideY < area.Top || glideY > area.Bottom - Height;
-        if (hit && Math.Sqrt(velocityX * velocityX + velocityY * velocityY) / Sized >= BumpSpeed && bumps++ == 0) { mind.Feel(Mind.Ev.Bumped); Tell("bumped"); }      // she hit the edge of the screen, and it hurt
+        // How fast she goes into the wall, not along it: a toss along the floor she stands on is no bump.
+        double into = Math.Max(glideX < area.Left || glideX > area.Right - Width ? Math.Abs(velocityX) : 0, glideY < area.Top || glideY > area.Bottom - Height ? Math.Abs(velocityY) : 0);
+        if (into / Math.Max(1, Sized) >= BumpSpeed && bumps++ == 0) { mind.Feel(Mind.Ev.Bumped); Tell("bumped"); }      // she hit the edge of the screen, and it hurt
         if (glideX < area.Left) { glideX = area.Left; velocityX = -velocityX * Bounce; }
         if (glideX > area.Right - Width) { glideX = area.Right - Width; velocityX = -velocityX * Bounce; }
         if (glideY < area.Top) { glideY = area.Top; velocityY = -velocityY * Bounce; }

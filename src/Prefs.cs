@@ -71,9 +71,16 @@ sealed class SettingsWindow : Form {
         Text = "إعدادات أزوسا"; FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; MinimizeBox = false;
         StartPosition = FormStartPosition.CenterScreen; DoubleBuffered = true; KeyPreview = true; BackColor = Ground;
         if (icon != null) Icon = icon; else ShowIcon = false;
-        Rectangle area = Screen.PrimaryScreen.WorkingArea;
-        ClientSize = new Size((int)Math.Min(920 * s, area.Width - 40), (int)Math.Min(680 * s, area.Height - 60));
-        beat.Tick += delegate { if (Visible) Invalidate(); };       // the rail says how she feels, and that changes by itself
+        Rectangle area = Screen.FromPoint(Cursor.Position).WorkingArea;       // the screen it will open on
+        ClientSize = new Size((int)(920 * s), (int)(680 * s));
+        Size frame = Size - ClientSize;                                       // the title bar and borders count too
+        ClientSize = new Size(Math.Min(ClientSize.Width, area.Width - frame.Width - 16), Math.Min(ClientSize.Height, area.Height - frame.Height - 16));
+        // The rail says how she feels, and that changes by itself; the page is redrawn only when it shows such things too.
+        beat.Tick += delegate {
+            if (!Visible || WindowState == FormWindowState.Minimized) return;
+            int railWide = (int)(228 * s);
+            if (pages[page].Living) Invalidate(); else Invalidate(new Rectangle(ClientSize.Width - railWide, 0, railWide, ClientSize.Height));
+        };
         beat.Start();
     }
 
@@ -182,8 +189,9 @@ sealed class SettingsWindow : Form {
             // ---------------------------------------------------------------- the rail
             var railBox = new RectangleF(w - rail, 0, rail, h);
             using (var night = new LinearGradientBrush(railBox, Color.FromArgb(48, 38, 58), Look.Night, 90f)) g.FillRectangle(night, railBox);
-            float cx = railBox.X + rail / 2, portrait = 104 * s;
-            var circle = new RectangleF(cx - portrait / 2, 28 * s, portrait, portrait);
+            bool tight = h < 640 * s;           // a small screen: the picture gives way to the page names
+            float cx = railBox.X + rail / 2, portrait = (tight ? 56 : 104) * s;
+            var circle = new RectangleF(cx - portrait / 2, (tight ? 14 : 28) * s, portrait, portrait);
             var halo = circle; halo.Inflate(7 * s, 7 * s);
             using (var glow = new SolidBrush(Color.FromArgb(34, Look.Rose))) g.FillEllipse(glow, halo);
             using (var back = new SolidBrush(Blush)) g.FillEllipse(back, circle);
@@ -197,8 +205,8 @@ sealed class SettingsWindow : Form {
                 }
             }
             using (var ring = new Pen(Look.Rose, 2.4f * s)) g.DrawEllipse(ring, circle);
-            using (var name = Face(20, FontStyle.Bold)) g.DrawString("أزوسا", name, white, new RectangleF(railBox.X, circle.Bottom + 12 * s, rail, 30 * s), mid);
-            float under = circle.Bottom + 46 * s;
+            float under = circle.Bottom + 10 * s;
+            if (!tight) { using (var name = Face(20, FontStyle.Bold)) g.DrawString("أزوسا", name, white, new RectangleF(railBox.X, circle.Bottom + 12 * s, rail, 30 * s), mid); under = circle.Bottom + 46 * s; }
             string mood = feeling != null ? feeling() : null;
             if (!string.IsNullOrEmpty(mood))
                 using (var small = Face(12.5f, FontStyle.Bold)) {
@@ -208,9 +216,9 @@ sealed class SettingsWindow : Form {
                     using (var rose = new SolidBrush(Color.FromArgb(255, 214, 224))) g.DrawString(mood, small, rose, new RectangleF(pill.X + 4 * s, pill.Y + 4 * s, pill.Width - 8 * s, 18 * s), mid);
                     under += 32 * s;
                 }
-            using (var small = Face(12, FontStyle.Regular)) using (var dim = new SolidBrush(Color.FromArgb(190, 180, 200)))
+            if (!tight) using (var small = Face(12, FontStyle.Regular)) using (var dim = new SolidBrush(Color.FromArgb(190, 180, 200)))
                 g.DrawString(caption(), small, dim, new RectangleF(railBox.X + 8 * s, under, rail - 16 * s, 20 * s), mid);
-            float navTop = under + 36 * s, navStep = Math.Min(46 * s, (h - navTop - 44 * s) / pages.Length);
+            float navTop = under + (tight ? 4 : 36) * s, navStep = Math.Min(46 * s, (h - navTop - 44 * s) / pages.Length);
             using (var nav = Face(14.5f, FontStyle.Regular)) using (var navOn = Face(14.5f, FontStyle.Bold)) {
                 for (int i = 0; i < pages.Length; i++) {
                     var row = new RectangleF(railBox.X + 14 * s, navTop + i * navStep, rail - 28 * s, navStep - 6 * s);
@@ -366,11 +374,16 @@ sealed class SettingsWindow : Form {
                 }
             }
             overflow = Math.Max(0, y + scroll + 22 * s - h);
-            if (keys && focus >= 0 && focus < hits.Count) {
+            bool ringed = keys && focus >= 0 && focus < hits.Count;
+            if (ringed && hits[focus].Page < 0) {
                 RectangleF at = hits[focus].At; at.Inflate(3 * s, 3 * s);
                 using (var ring = new Pen(Deep, 2 * s)) using (var shape = Look.Rounded(at, 12 * s)) g.DrawPath(ring, shape);
             }
             g.Restore(whole);
+            if (ringed && hits[focus].Page >= 0) {          // on the rail, which lies outside the page's clip
+                RectangleF at = hits[focus].At; at.Inflate(-2 * s, -2 * s);
+                using (var ring = new Pen(Color.FromArgb(255, 214, 224), 2 * s)) using (var shape = Look.Rounded(at, 9 * s)) g.DrawPath(ring, shape);
+            }
             if (overflow > 0) {         // where in the page we are
                 float track = h - 24 * s, bar = Math.Max(36 * s, track * h / (h + overflow));
                 using (var fill = new SolidBrush(Color.FromArgb(70, Soft))) using (var shape = Look.Rounded(new RectangleF(6 * s, 12 * s + (track - bar) * Math.Min(1, scroll / overflow), 4 * s, bar), 2 * s)) g.FillPath(fill, shape);
@@ -386,7 +399,9 @@ sealed class SettingsWindow : Form {
     void Use(int index) {
         if (index < 0 || index >= hits.Count) return;
         Hit hit = hits[index];
-        if (hit.Page >= 0) { page = hit.Page; scroll = 0; if (!keys) focus = -1; Invalidate(); return; }
+        // Drawn at once: what can be clicked is known from the drawing, and the next key or click must find the new page's.
+        if (hit.Page >= 0) { page = hit.Page; scroll = 0; hover = -1; focus = keys ? hit.Page : -1; Refresh(); return; }
+        if (hit.Item >= pages[page].Items.Length) return;
         Pref item = pages[page].Items[hit.Item];
         if (item.Kind == Pref.Switch) item.Turn(!item.On());
         else if (item.Kind == Pref.Button) item.Press();
@@ -409,7 +424,7 @@ sealed class SettingsWindow : Form {
     protected override void OnMouseWheel(MouseEventArgs e) {
         base.OnMouseWheel(e);
         float to = Math.Max(0, Math.Min(overflow, scroll - e.Delta * 60 * s / 120));
-        if (to != scroll) { scroll = to; hover = -1; Invalidate(); }
+        if (to != scroll) { scroll = to; hover = -1; Refresh(); }
     }
 
     protected override bool ProcessCmdKey(ref Message message, Keys key) {
@@ -422,11 +437,11 @@ sealed class SettingsWindow : Form {
                 if (at.Bottom > ClientSize.Height - 16 * s) scroll = Math.Min(overflow, scroll + at.Bottom - ClientSize.Height + 24 * s);
                 else if (at.Top < 16 * s) scroll = Math.Max(0, scroll + at.Top - 24 * s);
             }
-            Invalidate();
+            hover = -1; Refresh();
             return true;
         }
         if ((key == Keys.Space || key == Keys.Enter) && focus >= 0) { keys = true; Use(focus); return true; }
-        if (key == Keys.PageDown || key == Keys.PageUp) { scroll = Math.Max(0, Math.Min(overflow, scroll + (key == Keys.PageDown ? 1 : -1) * ClientSize.Height * .8f)); Invalidate(); return true; }
+        if (key == Keys.PageDown || key == Keys.PageUp) { scroll = Math.Max(0, Math.Min(overflow, scroll + (key == Keys.PageDown ? 1 : -1) * ClientSize.Height * .8f)); hover = -1; Refresh(); return true; }
         if (key == Keys.Escape) { Close(); return true; }
         return base.ProcessCmdKey(ref message, key);
     }

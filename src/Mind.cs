@@ -175,7 +175,13 @@ sealed class Mind {
     double echo, ledger, ledgerDone, ledgerTouch;      // what yesterday left in her mood, and what today will leave
     readonly double[] novelty = new double[Ev.Count];  // how often each thing happened in the last twenty minutes or so
     double alive, bandSince, restRun, loadMin, quietMin, touchMin, trendAt;     // in seconds and minutes of time that passed for her (never the clock: tests freeze it)
-    bool lifted = true, rested;     // something happened since the band was entered; a long rest was had since the last new day
+    bool lifted = true, rested;     // something happened since the band was entered; a long rest was had in the last two hours
+    bool laid;                      // the rest going on has already laid yesterday's trace down
+    int pendingDays;                // a new day began with no rest behind it: yesterday's trace waits for the night's rest
+    double sinceRest, easeMin;      // minutes awake since that rest; minutes without work or play
+    readonly double[] trendMid = new double[6];
+    /// <summary>The task that just ended was the first to work after a failure.</summary>
+    public bool Relieved { get; private set; }
     int wearBand, shade, lastDoing;
     double wear;                    // how long she has been in wearBand: a feeling held long is harder to stay in
     readonly double[] trendOld = new double[6];
@@ -195,7 +201,9 @@ sealed class Mind {
     /// <summary>The local time. Replaced by the trial and the simulation, so results do not depend on when they run.</summary>
     public Func<DateTime> Clock = () => DateTime.Now;
 
-    public Mind(Random random) { this.random = random; ForgetStories(); }
+    public Mind(Random random) { this.random = random; ForgetStories(); Snapshot(); }
+
+    void Snapshot() { trendAt = alive; for (int i = 0; i < trendOld.Length; i++) trendOld[i] = trendMid[i] = Level(i); }
     public int Personality { get { return personality; } }
     double T(int column) { return trait[personality, column]; }
     static double Clamp(double v, double low, double high) { return v < low ? low : v > high ? high : v; }
@@ -226,8 +234,8 @@ sealed class Mind {
     /// <summary>For the checks: back to this personality's rest, keeping the bond.</summary>
     public void Settle() {
         joy = irk = heat = wins = 0; mood = T(TBase); fatigue = 15; company = 30; boredom = 20; band = 0; stage = 0; failedLately = false;
-        echo = ledger = ledgerDone = ledgerTouch = wear = loadMin = quietMin = touchMin = restRun = 0; wearBand = shade = 0; lifted = true; rested = false;
-        Array.Clear(novelty, 0, novelty.Length); trendAt = alive; for (int i = 0; i < trendOld.Length; i++) trendOld[i] = Level(i);
+        echo = ledger = ledgerDone = ledgerTouch = wear = loadMin = quietMin = touchMin = restRun = 0; wearBand = shade = 0; lifted = true; rested = laid = false; pendingDays = 0; sinceRest = easeMin = 0;
+        Array.Clear(novelty, 0, novelty.Length); Snapshot();
         causeCount = 0; Array.Clear(recent, 0, recent.Length); Array.Clear(readyAt, 0, readyAt.Length);
         ForgetStories();
     }
@@ -278,10 +286,17 @@ sealed class Mind {
         mood = home + (mood - home) * Math.Exp(-minutes / (personality == Moody ? 45 : 75));
         if (!resting) echo *= Math.Exp(-minutes / 480);                   // yesterday fades over the hours awake, not during the night
         // What the panel explains with: minutes of work without a real pause, of nothing happening, since a touch.
-        if (doing == Doing.Working || doing == Doing.Playing) { loadMin += minutes; restRun = 0; }
+        if (doing == Doing.Working || doing == Doing.Playing) { loadMin += minutes; restRun = 0; easeMin = 0; }
         else if (asleep || doing == Doing.Away) { restRun += minutes; if (restRun >= 10) loadMin = 0; }
-        else restRun = 0;
-        if (resting && restRun >= 240) rested = true;
+        else { restRun = 0; easeMin += minutes; if (easeMin >= 15) loadMin = 0; }      // a quarter of an hour of anything else ends "without a break"
+        // A night's rest: yesterday's trace is laid down now if the new day began before it, and otherwise it is remembered
+        // for the new day's beginning, but only for two hours awake (an afternoon away is not the night).
+        if (resting && restRun >= 240) {
+            if (pendingDays > 0) { LayEcho(pendingDays); pendingDays = 0; laid = true; }
+            else if (!laid) rested = true;          // this same rest has not been spent already
+            sinceRest = 0;
+        }
+        else if (!resting) { laid = false; if (rested) { sinceRest += minutes; if (sinceRest >= 120) rested = false; } }
         if (doing == Doing.Present || doing == Doing.Reading) quietMin += minutes; else quietMin = 0;
         touchMin += minutes;
         // A feeling held for long wears: its way in and its way out both move away, so no mild state lasts all afternoon.
@@ -291,7 +306,9 @@ sealed class Mind {
             wear *= Math.Exp(-minutes / 20);
             if (feeling != Band.Calm && wear < .2) { wearBand = feeling; wear = 0; }
         }
-        if (alive - trendAt >= 600) { trendAt = alive; for (int i = 0; i < trendOld.Length; i++) trendOld[i] = Level(i); }
+        // Two marks ten minutes apart: the arrow compares with the older, so it does not vanish each time a mark is taken.
+        if (alive - trendAt >= 600) { trendAt = alive; for (int i = 0; i < trendOld.Length; i++) { trendOld[i] = trendMid[i]; trendMid[i] = Level(i); } }
+        int kept = Mild;        // the shade is followed whether or not anybody looks
     }
 
     double Home(int doing) { return T(TBase) + echo + (doing == Doing.Watching ? 5 : doing == Doing.Playing ? 3 : 0); }
@@ -426,7 +443,7 @@ sealed class Mind {
         double v = Level(Joy), basis = T(TBase);
         switch (k) {
             case Shade.Drowsy: return Level(Energy) <= 50 + slack;
-            case Shade.Missing: return company >= 44 - slack;
+            case Shade.Missing: return company >= 52 - slack;      // above where it settles with the user there: simply being left in peace is not missing someone
             case Shade.Restless: return boredom >= 40 - slack;
             case Shade.Low: return v <= basis - 6 + slack;
             case Shade.Content: return v >= basis + 4 - slack;
@@ -512,7 +529,7 @@ sealed class Mind {
             case "cross": return "امسح على رأسها بهدوء، وتهدأ وحدها";
             case "sad": return "مسحة على رأسها، أو 3 نقرات لتلعب";
             case "lonely": return "ربّت على رأسها أو امسح عليه";
-            case "bored": return "3 نقرات للعب، احملها، أو شغّل موسيقى";
+            case "bored": return "3 نقرات للعب، احملها، أو موسيقى";
             case "up": return "استمر هكذا";
             case "calm.drowsy": return "استراحة قريبة تفيدها";
             case "calm.missing": return "ربّتة صغيرة تكفي";
@@ -528,11 +545,18 @@ sealed class Mind {
         if (rate > 0) rate *= T(TTire); else if (lastDoing == Doing.Resting && personality == Sleepy) rate *= .8;
         DateTime t = Clock();
         double night = 35 * Math.Max(0, Math.Cos(2 * Math.PI * (t.Hour + t.Minute / 60.0 - 3.5 - T(TOwl)) / 24));
-        return (rate > 0 ? "تنقص" : "تعود") + " ~" + Math.Round(Math.Abs(rate)) + "/س (" + Doing.Names[lastDoing] + ")" + (night >= 10 ? " + نعاس الليل" : "");
+        return (rate > 0 ? "تنقص" : "تعود") + " ~" + Math.Round(Math.Abs(rate)) + "/س (" + Doing.Names[lastDoing] + ")" + (night >= 10 ? " + ليل" : "");
     }
 
     /// <summary>Whether a level rose (1) or fell (-1) noticeably in the last ten minutes or so.</summary>
     public int Trend(int level) { double d = Level(level) - trendOld[level]; return d >= 3 ? 1 : d <= -3 ? -1 : 0; }
+
+    /// <summary>"3 أيام معاً": the days together, in the number's own grammar.</summary>
+    public static string Together(int days) {
+        if (days <= 1) return "أول يوم معاً";
+        if (days == 2) return "يومان معاً";
+        return days + (days % 100 >= 3 && days % 100 <= 10 ? " أيام معاً" : " يوماً معاً");
+    }
 
     /// <summary>What yesterday left in her mood today, in points.</summary>
     public double Echo { get { return echo; } }
@@ -596,6 +620,7 @@ sealed class Mind {
         if (kind == 3) { Feel(Ev.TaskStart); return Act.Think; }
         if (kind == 5) { Feel(Ev.TaskFail); return irk >= 40 && T(TBlame) >= .5 ? Act.Scold : Act.Error; }      // the gentle ones are sorry, never cross about it
         bool relief = failedLately && (Clock() - failedAt).TotalMinutes < 30;
+        Relieved = relief;
         Feel(Ev.TaskDone);
         if (finished % 5 == 0) return Act.Dance;
         if (relief) return Act.Glad;                                      // it works again: gladness, not a party
@@ -653,8 +678,12 @@ sealed class Mind {
         if (daysAway <= 1) Feel(Ev.NewDay);
         else bond = Clamp(bond - Math.Min(12, 2 * daysAway), 0, 100);
         // Yesterday colours today a little: only after a real night apart, so midnight in a running evening changes nothing.
-        if (!rested) return;
+        if (!rested) { pendingDays = Math.Max(pendingDays, Math.Max(1, daysAway)); return; }
         rested = false;
+        LayEcho(daysAway);
+    }
+
+    void LayEcho(int daysAway) {
         echo = Clamp(.8 * ledger, -6, 6) * Math.Pow(.5, Math.Max(0, daysAway - 1));
         ledger = ledgerDone = ledgerTouch = 0;
     }
@@ -802,7 +831,7 @@ sealed class Mind {
     public void Restore(string text) {
         string[] parts = (text ?? "").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
         double old;
-        if (parts.Length == 5) {        // the earliest format: only the bond means the same thing now
+        if (parts.Length == 5 && parts[0] != "2" && parts[0] != "3") {        // the earliest format: only the bond means the same thing now (a cut-off later entry is not one)
             if (double.TryParse(parts[4], NumberStyles.Float, CultureInfo.InvariantCulture, out old) && old >= 0 && old <= 100) bond = old;
             return;
         }
@@ -819,7 +848,7 @@ sealed class Mind {
         else { echo = read[8]; ledger = read[9]; }
         ClosedSeconds = Math.Max(0, Unix() - saved);
         Advance(ClosedSeconds, Doing.Resting);
-        lifted = true;
+        lifted = true; Snapshot();
     }
 }
 

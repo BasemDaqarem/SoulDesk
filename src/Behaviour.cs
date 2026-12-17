@@ -86,7 +86,7 @@ sealed partial class Azusa {
     bool shownNews;                         // the bubble on screen is news (a task, the battery, the match), not small talk
     readonly long[] touchTimes = { long.MinValue / 2, long.MinValue / 2, long.MinValue / 2, long.MinValue / 2 };
     int touchAt;
-    static readonly string[] smallTalk = { "heart", "heart_dance", "annoyed", "curious", "held", "stroke", "carry", "walk", "thrown", "put_down", "sit", "sulk", "fight_quiet", "game_back" };
+    static readonly string[] smallTalk = { "heart", "heart_dance", "annoyed", "curious", "held", "stroke", "carry", "walk", "thrown", "dizzy", "rushed", "thrown_hard", "bumped", "put_down", "sit", "sulk", "fight_quiet", "game_back" };
     static bool Small(string key) { return key.StartsWith("tap_") || key.StartsWith("self_") || key.StartsWith("watch_") || Array.IndexOf(smallTalk, key) >= 0; }
 
     /// <summary>
@@ -847,6 +847,60 @@ sealed partial class Azusa {
         }
     }
 
+    /// <summary>The top of the page about her: her picture waving, and who she is in a few lines.</summary>
+    void DrawHello(Graphics g, RectangleF box, float s) {
+        using (var rtl = new StringFormat(StringFormatFlags.DirectionRightToLeft))
+        using (var one = new StringFormat(StringFormatFlags.DirectionRightToLeft | StringFormatFlags.NoWrap) { Trimming = StringTrimming.EllipsisCharacter })
+        using (var ink = new SolidBrush(Look.Ink)) using (var soft = new SolidBrush(SettingsWindow.Soft)) using (var deep = new SolidBrush(SettingsWindow.Deep)) {
+            using (var shape = Look.Rounded(box, 16 * s)) {
+                using (var fill = new System.Drawing.Drawing2D.LinearGradientBrush(box, Color.FromArgb(254, 238, 243), Color.FromArgb(250, 220, 229), 0f)) g.FillPath(fill, shape);
+                Bitmap shot = null;
+                try {
+                    if (!shots.TryGetValue(-Act.Greet, out shot)) { shot = SettingsWindow.Picture(clips[Act.Greet], 86, 520, scratch); shots[-Act.Greet] = shot; }
+                } catch (Exception error) { Log.Write("settings picture", error); }
+                if (shot != null) {
+                    float zoom = (box.Height * 1.55f) / shot.Height, pw = shot.Width * zoom, ph = shot.Height * zoom;      // from the waist up: the wave and the smile
+                    System.Drawing.Drawing2D.GraphicsState before = g.Save();
+                    g.SetClip(shape, System.Drawing.Drawing2D.CombineMode.Intersect);
+                    g.DrawImage(shot, box.X + 14 * s, box.Y + 8 * s, pw, ph);
+                    g.Restore(before);
+                }
+            }
+            float left = box.X + 210 * s, width = box.Right - 24 * s - left;
+            using (var big = SettingsWindow.Face(23, FontStyle.Bold, s)) using (var body = SettingsWindow.Face(13.5f, FontStyle.Regular, s)) using (var small = SettingsWindow.Face(12.5f, FontStyle.Bold, s)) {
+                g.DrawString("أهلاً، أنا أزوسا", big, ink, new RectangleF(left, box.Y + 22 * s, width, 34 * s), one);
+                g.DrawString("رفيقتك على سطح المكتب. أعيش في زاوية شاشتك، لي مزاج وطاقة وطبع، وأنتبه لما تفعله: أعمل حين تعمل، أشاهد حين تشاهد، وأفرح حين تنجز.",
+                    body, soft, new RectangleF(left, box.Y + 62 * s, width, 66 * s), rtl);
+                g.DrawString("لا أقرأ ما تكتبه ولا أرسل شيئاً إلى الإنترنت.", small, deep, new RectangleF(left, box.Bottom - 38 * s, width, 20 * s), one);
+            }
+        }
+    }
+
+    static readonly string[][] offers = {
+        new[] { "تعمل معك", "تجلس على لابتوبها ما دام Claude Code أو Codex يعمل أو أنت تكتب، تحتفل عند انتهاء المهمة، وتنبّهك حين يسألك المساعد وينتظر جوابك." },
+        new[] { "تشاهد وتسمع معك", "فيديو بملء الشاشة: تجلس بالبوشار وتتابع. موسيقى: ترقص. مباراة League of Legends: تتدرّب بسيفها وتتفاعل مع القتل والفوز والخسارة." },
+        new[] { "تنتبه لجهازك", "تنسخ وتلصق معك، تقرأ حين تفتح PDF، وتعلّق على الشاحن وانقطاع الشبكة والسماعات وانتهاء التنزيل." },
+        new[] { "تهتم بك", "ترحّب بك حسب الوقت، تفرح برجوعك، تذكّرك بالاستراحة بعد عمل طويل، تنبّهك إن سهرت، وتهنّئك في عيد ميلادك والمناسبات." },
+        new[] { "لها حياتها", "حين لا يحدث شيء تحكي قصصاً صغيرة حسب مزاجها: تتمشّى، تلاحق فراشة، تشرب قهوة، تقرأ. وإن تركتها تملّ ثم تجلس ثم تنام." },
+        new[] { "تشعر بما تفعله بها", "ثمانية مشاعر وطاقة تتغيّر مع يومك. التربيت والمسح يفرحانها، والنقر الكثير والهزّ والرمي القوي يزعجانها. وسبعة طباع تختار منها." } };
+
+    /// <summary>What she does, as six cards in two columns.</summary>
+    void DrawOffers(Graphics g, RectangleF box, float s) {
+        float gap = 12 * s, wide = (box.Width - gap) / 2, tall = (box.Height - 2 * gap) / 3;
+        using (var rtl = new StringFormat(StringFormatFlags.DirectionRightToLeft))
+        using (var one = new StringFormat(StringFormatFlags.DirectionRightToLeft | StringFormatFlags.NoWrap) { Trimming = StringTrimming.EllipsisCharacter })
+        using (var ink = new SolidBrush(Look.Ink)) using (var soft = new SolidBrush(SettingsWindow.Soft)) using (var edge = new Pen(SettingsWindow.Line, 1))
+        using (var bold = SettingsWindow.Face(14.5f, FontStyle.Bold, s)) using (var body = SettingsWindow.Face(12.5f, FontStyle.Regular, s)) {
+            for (int i = 0; i < offers.Length; i++) {
+                var card = new RectangleF(box.Right - (i % 2 + 1) * wide - (i % 2) * gap, box.Y + (i / 2) * (tall + gap), wide, tall);
+                using (var fill = new SolidBrush(SettingsWindow.Card)) using (var shape = Look.Rounded(card, 14 * s)) { g.FillPath(fill, shape); g.DrawPath(edge, shape); }
+                using (var dot = new SolidBrush(Look.Levels[i])) g.FillEllipse(dot, card.Right - 26 * s, card.Y + 20 * s, 10 * s, 10 * s);
+                g.DrawString(offers[i][0], bold, ink, new RectangleF(card.X + 16 * s, card.Y + 13 * s, card.Width - 48 * s, 24 * s), one);
+                g.DrawString(offers[i][1], body, soft, new RectangleF(card.X + 16 * s, card.Y + 40 * s, card.Width - 32 * s, tall - 46 * s), rtl);
+            }
+        }
+    }
+
     static Color Shade(Color c) { return Color.FromArgb((int)(c.R * .72), (int)(c.G * .72), (int)(c.B * .72)); }       // a level's colour, dark enough to read as text on white
 
     void ToCorner(bool rightSide) {
@@ -867,6 +921,14 @@ sealed partial class Azusa {
                 Pref.Say("العمل واللعب يأخذان نحو ثلث طاقتها في الساعة. غياب دقائق لا يعيد شيئاً يُذكر (نقطة كل 5 دقائق)؛ الذي يعيدها استراحة حقيقية: قفل الشاشة، أو ترك الجهاز نصف ساعة، أو إغلاق البرنامج."),
                 Pref.Do("لوحة المزاج", "نافذة صغيرة تبقى ظاهرة بجانبها", delegate { TogglePanel((ToolStripMenuItem)menu.Items[0]); }),
                 Pref.Do("ابدأ مزاجها من جديد", "يعيد المزاج والطاقة إلى البداية، وتبقى الأُلفة", delegate { mind.Settle(); Changed(); })) { Living = true },
+            new PrefPage("تعرّف عليها", PrefPage.Star, "من هي أزوسا، وما الذي تفعله معك.",
+                Pref.Draw(176, DrawHello),
+                Pref.Group("ما تقدّمه"),
+                Pref.Draw(324, DrawOffers),
+                Pref.Group("كيف تتعامل معها"),
+                Pref.Say("نقرة: تردّ عليك.  نقرتان: قلب.  ثلاث نقرات: تلعب معك.  مسح على رأسها بالفأرة: تهدأ وتفرح.  ضغطة طويلة: تخجل."),
+                Pref.Say("سحب أفقي: تمشي معك.  سحب للأعلى: تحملها وتضعها حيث تشاء.  رمية خفيفة تسلّيها؛ الهزّ والسحب العنيف والرمي القوي يدوّخانها ويزعجانها."),
+                Pref.Say("زر يمين عليها أو على أيقونتها بجانب الساعة: القائمة. نقرتان على الأيقونة تعيدانها إلى زاوية الشاشة.")),
             new PrefPage("التركيز", PrefPage.Target, "قد يعمل Claude، ويشتغل فيلم، وتبدأ مباراة في الوقت نفسه. اختر مع من تبقى أزوسا حينها.",
                 Pref.Pictures(null,
                     new[] { "تلقائي", "Claude و Codex", "الفيلم", "اللعبة" },
@@ -939,7 +1001,7 @@ sealed partial class Azusa {
     }
 
     SettingsWindow MakeSettings() {
-        return new SettingsWindow(SettingsPages(), SettingsWindow.Portrait(clips[Act.Idle], 256, scratch),
+        return new SettingsWindow(SettingsPages(), SettingsWindow.Portrait(clips[Act.Greet], 256, scratch),
             () => Mind.Personalities[mind.Personality] + "، " + (days <= 1 ? "أول يوم معاً" : days + " يوماً معاً"),
             () => MoodPanel.Word(mind, Working, asleep), tray != null ? tray.Icon : null);
     }

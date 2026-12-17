@@ -36,7 +36,7 @@ sealed class Pref {
 }
 
 sealed class PrefPage {
-    public const int Heart = 0, Target = 1, Face = 2, Frame = 3, Bolt = 4, Chat = 5, Gear = 6, Shield = 7;
+    public const int Heart = 0, Target = 1, Face = 2, Frame = 3, Bolt = 4, Chat = 5, Gear = 6, Shield = 7, Star = 8;
     public string Name, Lead;
     public int Icon;
     public Pref[] Items;
@@ -121,6 +121,15 @@ sealed class SettingsWindow : Form {
                     using (var box = Look.Rounded(new RectangleF(x + 1, y + 1, w - 2, h * .72f), 4 * s)) g.DrawPath(pen, box);
                     g.DrawLines(pen, new[] { new PointF(x + w * .62f, y + h * .76f), new PointF(x + w * .74f, y + h * .98f), new PointF(x + w * .80f, y + h * .76f) });
                     break;
+                case PrefPage.Star: {
+                    var points = new PointF[10];
+                    for (int k = 0; k < 10; k++) {
+                        double a = -Math.PI / 2 + k * Math.PI / 5, reach = k % 2 == 0 ? .52 : .22;
+                        points[k] = new PointF(cx + (float)(Math.Cos(a) * reach * w), cy + h * .04f + (float)(Math.Sin(a) * reach * h));
+                    }
+                    g.DrawPolygon(pen, points);
+                    break;
+                }
                 case PrefPage.Gear:
                     g.DrawEllipse(pen, cx - w * .24f, cy - h * .24f, w * .48f, h * .48f);
                     for (int k = 0; k < 8; k++) {

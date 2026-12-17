@@ -110,11 +110,13 @@ sealed class Mind {
     public static class Ev {
         public const int TaskStart = 0, TaskDone = 1, TaskFail = 2, Waiting = 3, Tap = 4, DoubleTap = 5, TapPlay = 6, TooMany = 7, Stroke = 8, Held = 9,
             Shaken = 10, Woken = 11, Back = 12, Music = 13, Video = 14, Small = 15, Good = 16, Bad = 17, Battery = 18, GameStart = 19, Kill = 20,
-            AllyKill = 21, Big = 22, Died = 23, DiedFunny = 24, Aced = 25, Won = 26, Lost = 27, Ended = 28, Special = 29, NewDay = 30, Count = 31;
+            AllyKill = 21, Big = 22, Died = 23, DiedFunny = 24, Aced = 25, Won = 26, Lost = 27, Ended = 28, Special = 29, NewDay = 30,
+            Tossed = 31, Hurled = 32, Bumped = 33, Rushed = 34, Count = 35;
         public static readonly string[] Names = {
             "بدأت مهمة", "انتهت مهمة", "فشلت مهمة", "المساعد ينتظرك", "نقرة", "نقرتان", "لعب معها", "نقرات كثيرة", "مسح على رأسها", "ضغطة طويلة",
             "هزّة", "أُوقظت من نومها", "عودتك", "موسيقى", "فيديو", "شيء جديد على الجهاز", "خبر جيد", "خبر سيئ", "البطارية ضعيفة", "بدأت مباراة", "قتلت خصماً",
-            "زميلك قتل خصماً", "لحظة كبيرة في المباراة", "متّ في المباراة", "متّ مرة أخرى", "أُبيد فريقك", "فوز", "خسارة", "انتهت المباراة", "يوم مميز", "يوم جديد معاً" };
+            "زميلك قتل خصماً", "لحظة كبيرة في المباراة", "متّ في المباراة", "متّ مرة أخرى", "أُبيد فريقك", "فوز", "خسارة", "انتهت المباراة", "يوم مميز", "يوم جديد معاً",
+            "رمية خفيفة", "رمية قوية", "ارتطمت بحافة الشاشة", "سحب سريع جداً" };
     }
 
     // What each event does: joy of the moment, the slow mood, irritation, need for company, boredom, bond.
@@ -124,12 +126,13 @@ sealed class Mind {
         { -5, -2, 14, 0, 0, -.3 }, { 0, 0, 5, 0, 0, 0 }, { 4, 2, 0, -25, -10, 0 }, { 4, 0, 0, 0, -5, 0 }, { 3, 1, 0, 0, -10, 0 },
         { 1, 0, 0, 0, -5, 0 }, { 3, 0, 0, 0, 0, 0 }, { -4, 0, 0, 0, 0, 0 }, { 0, 0, 3, 0, 0, 0 }, { 4, 0, 0, 0, -15, 0 }, { 4, .3, 0, 0, 0, 0 },
         { 2, 0, 0, 0, 0, 0 }, { 6, 0, 0, 0, 0, 0 }, { -3, -.5, 0, 0, 0, 0 }, { 1, 0, 0, 0, 0, 0 }, { -4, -1, 0, 0, 0, 0 }, { 12, 6, 0, 0, 0, 0 },
-        { -20, -5, 3, 0, 0, 0 }, { 2, 0, 0, 0, 0, 0 }, { 12, 2, 0, 0, 0, 1 }, { 0, 0, 0, 0, 0, 1 } };
+        { -20, -5, 3, 0, 0, 0 }, { 2, 0, 0, 0, 0, 0 }, { 12, 2, 0, 0, 0, 1 }, { 0, 0, 0, 0, 0, 1 },
+        { 3, 0, 0, -5, -12, 0 }, { -6, -1.5, 12, 0, -8, -.3 }, { -4, -.5, 8, 0, 0, 0 }, { -2, 0, 6, 0, -8, 0 } };
     // What an event costs her in energy (a failure and a lost match wear her out, a win lifts her), and what it leaves for tomorrow.
     static readonly double[] tiring = new double[Ev.Count], lasting = new double[Ev.Count];
     static Mind() {
-        tiring[Ev.TaskFail] = 2; tiring[Ev.Died] = 1; tiring[Ev.Aced] = 1; tiring[Ev.Lost] = 5; tiring[Ev.Shaken] = 3; tiring[Ev.Won] = -5;
-        lasting[Ev.TaskDone] = 1; lasting[Ev.TaskFail] = -1.5; lasting[Ev.Won] = 4; lasting[Ev.Lost] = -3; lasting[Ev.TooMany] = -2; lasting[Ev.Shaken] = -2; lasting[Ev.Special] = 3;
+        tiring[Ev.TaskFail] = 2; tiring[Ev.Died] = 1; tiring[Ev.Aced] = 1; tiring[Ev.Lost] = 5; tiring[Ev.Shaken] = 3; tiring[Ev.Won] = -5; tiring[Ev.Hurled] = 2; tiring[Ev.Bumped] = 2; tiring[Ev.Rushed] = 1;
+        lasting[Ev.TaskDone] = 1; lasting[Ev.TaskFail] = -1.5; lasting[Ev.Won] = 4; lasting[Ev.Lost] = -3; lasting[Ev.TooMany] = -2; lasting[Ev.Shaken] = -2; lasting[Ev.Hurled] = -1.5; lasting[Ev.Special] = 3;
         lasting[Ev.Tap] = lasting[Ev.DoubleTap] = lasting[Ev.TapPlay] = .5; lasting[Ev.Stroke] = 1;
     }
     static readonly string[] effectNames = { "سعادة", "مزاج", "انزعاج", "حاجة إليك", "ملل", "أُلفة", "طاقة" };
@@ -360,6 +363,8 @@ sealed class Mind {
     }
 
     public int CauseCount { get { return causeCount; } }
+    /// <summary>What the i-th latest thing that moved her was (-1: nothing).</summary>
+    public int CauseEv(int i) { return i >= 0 && i < causeCount ? causes[i].Ev : -1; }
     public Cause CauseAt(int i) { return causes[i]; }
     /// <summary>"task finished · joy +10 · 3 min ago", in the panel's language.</summary>
     public string CauseText(int i) {
@@ -613,10 +618,9 @@ sealed class Mind {
         Feel(Ev.Tap);
         if (cross) return Gentle ? Act.Shy : Act.Scold;                    // still cross: a tap does not make it better
         int feeling = Feeling, mild = Mild;
-        bool up = feeling == Band.Happy || feeling == Band.Excited, worn = feeling == Band.Tired || mild == Shade.Drowsy, longing = feeling == Band.Lonely || mild == Shade.Missing;
-        if (zone == Zone.Head) return Pick(now, Act.Pat, Act.Pat, personality == Caring || (longing && bond >= 40) ? Act.Heart : Act.Shy, up ? Act.Glad : 0);      // a pat on the head
+        bool worn = feeling == Band.Tired || mild == Shade.Drowsy, longing = feeling == Band.Lonely || mild == Shade.Missing;
+        if (zone == Zone.Head) return Pick(now, Act.Pat, Act.Pat, personality == Caring || (longing && bond >= 40) ? Act.Heart : Act.Shy);      // a pat on the head
         if (worn) return Pick(now, Act.Curious, Act.Shy);                  // worn out: no jokes and no dancing
-        if (up && zone == Zone.Body && random.Next(3) == 0) return Pick(now, Act.Glad, Act.Joke);
         if (zone == Zone.Legs) return personality == Timid ? Pick(now, Act.Shy, Act.Curious) : Pick(now, Act.Joke, Act.Butterfly, Act.Dance);
         switch (personality) {
             case Timid: return Pick(now, Act.Shy, Act.Shy, Act.Curious);
@@ -635,7 +639,11 @@ sealed class Mind {
     }
 
     /// <summary>She was shaken about while being carried.</summary>
-    public int Shaken() { Feel(Ev.Shaken); return irk > 50 && !Gentle ? Act.Scold : Act.Error; }
+    public int Shaken() { Feel(Ev.Shaken); return Dizzy(); }
+    /// <summary>How she shows that she was handled roughly: upset, or cross when she has had enough of it.</summary>
+    public int Dizzy() { return irk > 50 && !Gentle ? Act.Scold : Act.Error; }
+    /// <summary>Whether being whirled about is fun for her right now: in high spirits, or cheerful by nature and not cross.</summary>
+    public bool Thrilled { get { int f = Feeling; return irk < 20 && (f == Band.Excited || f == Band.Happy || personality == Cheerful); } }
 
     /// <summary>The hello for someone who was away: a wave, or open arms when she missed them.</summary>
     public int Welcome() { return company >= 50 ? Act.Glad : Act.Greet; }
@@ -907,6 +915,13 @@ static class Lines {
         { "put_down", new[] { "Safe landing!", "Here? Okay!", "Nice spot!", "Thanks for the ride!", "Home sweet home.", "And... landed!" } },
         { "shaken", new[] { "I'm dizzy!", "Easy, easy!", "Everything is spinning...", "The room won't stop!", "Whoa... I see stars...", "Please, no more shaking!" } },
         { "shaken.cross", new[] { "Stop shaking me! Hmph!" } },
+        { "dizzy", new[] { "Waaah, stop!", "S-slow down!", "I'm getting dizzy!", "Not so fast!", "My head is spinning!", "Eeek! Easy!" } },
+        { "dizzy.cross", new[] { "Stop it! Now!" } },
+        { "rushed", new[] { "Too fast, too fast!", "Slow dooown!", "Whoa, easy!", "Hold on, hold on!" } },
+        { "rushed.up", new[] { "Faster! Faster!", "Wheee! Zoom!" } },
+        { "thrown_hard", new[] { "Kyaaa!", "Too hard!", "Hey!! That was mean!", "Don't throw me like that!", "Aaaah!" } },
+        { "thrown_hard.cross", new[] { "That's it. I'm mad." } },
+        { "bumped", new[] { "Ouch!", "Ow, my head!", "Oof! The wall!", "That hurt...", "Owww..." } },
         { "wake", new[] { "Yawn... I'm up.", "Was I asleep?", "Oh! You're here!", "Mm... good timing.", "I had the nicest dream.", "*stretch* Okay, ready!" } },
         { "wake.up", new[] { "I'm up! What did I miss?" } },
         { "wake.lonely", new[] { "You're back! I waited so long.", "Oh! I dreamt you came back." } },

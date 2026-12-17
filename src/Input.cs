@@ -11,7 +11,10 @@ sealed partial class Azusa {
     const int HoldMs = 700;                 // a still press this long is a "hold"
     const int DragStart = 10;               // pixels before a press becomes a drag (and its direction is read)
     const double ThrowSpeed = .45, StopSpeed = .035, FrictionMs = 380, Bounce = .45;   // pixels per ms
-    const int ShakeTurns = 6;               // quick left-right reversals that count as shaking her
+    // Rough handling, measured from the hand itself: quick reversals in any direction add up (and fade in about a
+    // second), and so does distance covered at great speed. Speeds are in pixels per millisecond at her usual height.
+    const double RoughFadeMs = 1200, HardThrow = 1.5, BumpSpeed = .6, RushSpeed = 2.2;
+    static readonly double[] roughSteps = { 4, 8, 13 };      // reversals at which she protests, then protests again
     const double LevelSlope = .47;          // a drag flatter than about 25 degrees is "along the ground"
     const int TurnPixels = 14;              // travel against the walking direction before she turns round
     const int RestMs = 450;                 // with the pointer still this long, she stops mid-walk and stands
@@ -37,8 +40,10 @@ sealed partial class Azusa {
     int trailCount;
     double velocityX, velocityY, glideX, glideY;
     long glideAt;
-    int shakes, shakeDirection, shakeRun;
-    long shakeAt;
+    double rough, rushed;                   // reversals lately, and body lengths covered at great speed in this drag
+    int roughLevel, turnX, turnY, runX, runY, bumps;
+    long roughAt, nextDizzy;
+    bool hardThrow, rushSaid;
 
     // Stroking: the pointer going back and forth over her head with no button pressed.
     int strokeX, strokeDirection, strokeTurns, strokeRun, strokeTotal;
@@ -72,7 +77,35 @@ sealed partial class Azusa {
         down = Capture = true; dragging = false; gliding = false; carry = Carry.None;
         pressAt = screen; anchor = Location; pressTime = clock.ElapsedMilliseconds;
         tapZone = ZoneAt(at);
-        trailCount = 0; shakes = 0; shakeDirection = 0; shakeRun = 0; ledSaid = false;
+        trailCount = 0; ledSaid = false;
+        rough = rushed = 0; roughLevel = turnX = turnY = runX = runY = 0; rushSaid = false;
+    }
+
+    double Sized { get { return Math.Max(.35, Height / 564.0); } }
+
+    /// <summary>
+    /// The hand moved from "from" to "to" in "ms": is she being shaken or whirled about? Each time it gets worse she
+    /// feels it and says so at once, still in the hand, instead of only when she is let go.
+    /// </summary>
+    void Handled(Point from, Point to, long ms, long now) {
+        int dx = to.X - from.X, dy = to.Y - from.Y;
+        double speed = Math.Sqrt(dx * dx + dy * dy) / Math.Max(1, ms) / Sized;
+        rough *= Math.Exp(-(now - roughAt) / RoughFadeMs); roughAt = now;
+        int need = (int)(Height * .06);
+        if (dx != 0 && Math.Sign(dx) != turnX) { if (runX > need) rough++; turnX = Math.Sign(dx); runX = 0; }
+        if (dy != 0 && Math.Sign(dy) != turnY) { if (runY > need) rough++; turnY = Math.Sign(dy); runY = 0; }
+        runX += Math.Abs(dx); runY += Math.Abs(dy);
+        if (roughLevel < roughSteps.Length && rough >= roughSteps[roughLevel]) {
+            roughLevel++;
+            mind.Feel(Mind.Ev.Shaken);
+            if (now >= nextDizzy) { nextDizzy = now + 2500; Tell("dizzy"); }
+        }
+        if (speed >= RushSpeed) rushed += Math.Sqrt(dx * dx + dy * dy) / (double)Height;
+        if (!rushSaid && rushed >= 4 && roughLevel == 0) {         // swept across the screen and back: a thrill or too much, by how she feels
+            rushSaid = true;
+            mind.Feel(mind.Thrilled ? Mind.Ev.Tossed : Mind.Ev.Rushed);
+            if (now >= nextDizzy) { nextDizzy = now + 2500; Tell("rushed"); }
+        }
     }
 
     /// <summary>The pointer moved with the button down. "p" is in screen pixels.</summary>
@@ -84,36 +117,29 @@ sealed partial class Azusa {
             dragging = true; tapDue = 0; taps = 0;
             if (Level(dx, dy)) Lead(p, now); else Lift(p, now, true);
         }
-        int previousX = trailCount > 0 ? trail[(trailCount - 1) % trail.Length].X : p.X;
+        if (trailCount > 0) { int before = (trailCount - 1) % trail.Length; Handled(trail[before], p, now - trailTime[before], now); }
         trail[trailCount % trail.Length] = p; trailTime[trailCount % trail.Length] = now; trailCount++;
 
         if (carry == Carry.Walk) {
             // Pulled clearly off the ground line: she is lifted and floats instead.
             if (Math.Abs(dy) > Math.Max(36, Height / 9)) { Lift(p, now, false); return; }
-            int before = Left;
+            int leftBefore = Left;
             Location = Keep(new Rectangle(anchor.X + dx, anchor.Y, Width, Height)).Location;
             if (Left != anchor.X + dx) anchor.X = Left - dx;        // at the edge of the screen: the pull counts from here, so turning back moves her at once
-            Step(p.X, Left - before, now);
+            Step(p.X, Left - leftBefore, now);
             return;
         }
         Location = Keep(new Rectangle(anchor.X + dx, anchor.Y + dy, Width, Height)).Location;
         if (Left != anchor.X + dx) anchor.X = Left - dx;
         if (Top != anchor.Y + dy) anchor.Y = Top - dy;
-        if (RecentlyLevel(now)) { Lead(p, now); return; }       // carried along sideways: put her down to walk
-        // Quick left-right reversals while she is in the air shake her.
-        int direction = Math.Sign(p.X - previousX);
-        if (direction != 0 && direction != shakeDirection) {
-            if (shakeRun > 40) { shakes = now - shakeAt < 450 ? shakes + 1 : 1; shakeAt = now; }
-            shakeDirection = direction; shakeRun = 0;
-        }
-        shakeRun += Math.Abs(p.X - previousX);
+        if (roughLevel == 0 && RecentlyLevel(now)) { Lead(p, now); return; }       // carried along sideways: put her down to walk (not while she is being shaken)
     }
 
     /// <summary>Starts leading her along the ground from where she is now.</summary>
     void Lead(Point p, long now) {
         carry = Carry.Walk;
         pressAt = p; anchor = Location;             // measured from here on, so nothing jumps
-        walkLastX = p.X; walkTurn = 0; walkMovedAt = now; walkPhase = 0; shakes = 0;
+        walkLastX = p.X; walkTurn = 0; walkMovedAt = now; walkPhase = 0;
         int recent = trailCount > 1 ? p.X - trail[(trailCount - 2) % trail.Length].X : 0;
         int toward = recent != 0 ? recent : p.X - (Left + Width / 2);
         bool word = !ledSaid && now >= nextWalkLine && Answers(.4, now);     // once a press at most
@@ -126,7 +152,7 @@ sealed partial class Azusa {
     void Lift(Point p, long now, bool fresh) {
         carry = Carry.Float;
         pressAt = p; anchor = Location;
-        trailCount = 0; shakes = 0; shakeDirection = 0; shakeRun = 0;
+        trailCount = 0;
         Play(Act.Drag, fresh && Answers(.5, now) ? "carry" : null);
     }
 
@@ -189,10 +215,14 @@ sealed partial class Azusa {
         carry = Carry.None;
         if (dragging) {
             dragging = false;
+            bool shaken = roughLevel > 0 && now - roughAt < 1500;      // she already felt it while it happened: here she only shows it
+            if (shaken) { Play(mind.Dizzy(), "shaken"); return; }
             if (was == Carry.Walk) { Play(Rest(), null); return; }         // she stops where she was led to, and goes back to what she was at
-            if (shakes >= ShakeTurns && now - shakeAt < 900) { Play(mind.Shaken(), "shaken"); return; }
-            if (!Throw(now)) Play(Rest(), Answers(.35, now) ? "put_down" : null);
-            else if (Answers(.6, now)) Tell("thrown");          // a word only: she glides on in the same clip
+            if (!Throw(now)) { Play(Rest(), Answers(.35, now) ? "put_down" : null); return; }
+            // Thrown: a toss is fun, a hard throw is not. She glides on in the same clip and says so.
+            hardThrow = Math.Sqrt(velocityX * velocityX + velocityY * velocityY) / Sized >= HardThrow; bumps = 0;
+            if (hardThrow) { mind.Feel(Mind.Ev.Hurled); Tell("thrown_hard"); }
+            else { mind.Feel(Mind.Ev.Tossed); if (Answers(.6, now)) Tell("thrown"); }
             return;
         }
         if (clip == Act.Sleep) { greetAfterWake = false; mind.IdleAction(0, now); mind.Feel(Mind.Ev.Woken); Play(Act.Wake, "wake"); return; }
@@ -263,6 +293,8 @@ sealed partial class Azusa {
         double slow = Math.Exp(-dt / FrictionMs);
         velocityX *= slow; velocityY *= slow;
         Rectangle area = Screen.FromPoint(new Point((int)glideX + Width / 2, (int)glideY + Height / 2)).WorkingArea;
+        bool hit = glideX < area.Left || glideX > area.Right - Width || glideY < area.Top || glideY > area.Bottom - Height;
+        if (hit && Math.Sqrt(velocityX * velocityX + velocityY * velocityY) / Sized >= BumpSpeed && bumps++ == 0) { mind.Feel(Mind.Ev.Bumped); Tell("bumped"); }      // she hit the edge of the screen, and it hurt
         if (glideX < area.Left) { glideX = area.Left; velocityX = -velocityX * Bounce; }
         if (glideX > area.Right - Width) { glideX = area.Right - Width; velocityX = -velocityX * Bounce; }
         if (glideY < area.Top) { glideY = area.Top; velocityY = -velocityY * Bounce; }
@@ -270,7 +302,8 @@ sealed partial class Azusa {
         Location = new Point((int)Math.Round(glideX), (int)Math.Round(glideY));
         if (Math.Sqrt(velocityX * velocityX + velocityY * velocityY) < StopSpeed) {
             gliding = false;
-            if (clip == Act.Drag) Play(Rest(), null);       // anything that started meanwhile plays on
+            if (clip == Act.Drag) { if (hardThrow || bumps > 0) Play(mind.Dizzy(), null); else Play(Rest(), null); }       // anything that started meanwhile plays on
+            hardThrow = false; bumps = 0;
         }
         return gliding;
     }

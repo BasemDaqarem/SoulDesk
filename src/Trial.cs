@@ -246,24 +246,41 @@ sealed partial class Azusa {
         Grab(Zone.Body);
         Pull(-12, -12);
         Expect("a diagonal pull: she floats", carry == Carry.Float && clip == Act.Drag);
-        for (int i = 0; i < 8; i++) { Pull(-30, -12); yield return 16; }
+        for (int i = 0; i < 8; i++) { Pull(-9, -4); yield return 16; }
+        int crossBefore = mind.Get(Mind.Irk);
         Release();
-        Expect("released while moving fast: she slides on", gliding);
+        Expect("released while moving: she slides on", gliding);
+        Expect("a toss is fun, not an offence", mind.Get(Mind.Irk) == crossBefore && mind.CauseEv(0) == Mind.Ev.Tossed);
         foreach (int w in Wait("the slide comes to rest and she stands", () => !gliding && clip == Act.Idle, 5000)) yield return w;
         Expect("she is still on the screen", Inside());
 
         Location = new Point(area.Left + 80, area.Top + (area.Height - Height) / 2);
         Grab(Zone.Body); Pull(-11, -11);
         for (int i = 0; i < 6; i++) { Pull(-40, -6); yield return 16; }
+        crossBefore = mind.Get(Mind.Irk); int energyBefore = mind.Get(Mind.Energy);
         Release();
+        Expect("thrown hard: she cries out", said == "thrown_hard");
         foreach (int w in Wait("thrown at the screen edge: she bounces and stays inside", () => !gliding, 5000)) yield return w;
         Expect("inside the screen after the bounce", Inside());
+        Expect("the wall hurt: she says so, is upset, and it shows in her mood", said == "bumped" && In(Act.Scold, Act.Error)
+            && mind.Get(Mind.Irk) >= crossBefore + 8 && mind.Get(Mind.Energy) < energyBefore);
+        yield return 600; Play(Act.Idle, null);
 
         Centre(); yield return 100; said = null;
         Grab(Zone.Body); Pull(0, -14);
-        for (int i = 0; i < 9; i++) { Pull(i % 2 == 0 ? 30 : -30, 0); yield return 16; Pull(i % 2 == 0 ? 30 : -30, 0); yield return 16; }
+        crossBefore = mind.Get(Mind.Irk);
+        for (int i = 0; i < 7; i++) { Pull(i % 2 == 0 ? 30 : -30, 0); yield return 16; Pull(i % 2 == 0 ? 30 : -30, 0); yield return 16; }
+        Expect("shaken in the hand: she protests at once, before she is let go", said == "dizzy" && clip == Act.Drag && mind.Get(Mind.Irk) > crossBefore);
+        int crossOnce = mind.Get(Mind.Irk);
+        for (int i = 7; i < 15; i++) { Pull(i % 2 == 0 ? 30 : -30, 0); yield return 16; Pull(i % 2 == 0 ? 30 : -30, 0); yield return 16; }
+        Expect("the longer she is shaken, the crosser she gets", mind.Get(Mind.Irk) > crossOnce);
         Release();
         Expect("shaken about in the air: she is dizzy and cross", In(Act.Scold, Act.Error) && said == "shaken");
+        yield return 600; Play(Act.Idle, null); Centre(); yield return 100; said = null;
+        Grab(Zone.Body); Pull(14, 0);
+        for (int i = 0; i < 12; i++) { Pull(0, i % 2 == 0 ? 40 : -40); yield return 16; Pull(0, i % 2 == 0 ? 40 : -40); yield return 16; }
+        Release();
+        Expect("shaken up and down, even from a level pull: the same", In(Act.Scold, Act.Error) && said == "shaken");
         yield return 600; Play(Act.Idle, null); Centre();
 
         // ------------------------------------------------------------ helpers

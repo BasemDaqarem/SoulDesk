@@ -121,6 +121,7 @@ sealed partial class Azusa {
         mind.Select(Mind.Dynamic); mind.Settle(); mind.Put(Mind.Bond, 20);
         nextSulk = long.MaxValue;
         auto = false; link = true; speech = true; events = true; music = false; film = true; breaks = false; quiet = true; pace = 0;
+        focus = FocusAuto; saver = false; evGame = evClip = evDevice = evTyping = true; SetEvents(true);      // whatever the user's own settings say
         trialSure = true; ambient.PretendVideo(false, false);
         occasion = null; milestone = 0; nextLate = nextBattery = long.MaxValue; trialIdle = 0; finished = 0;
 

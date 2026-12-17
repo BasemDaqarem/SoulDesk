@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -22,7 +22,6 @@ sealed class Settings {
     /// <summary>When set, nothing is written to disk.</summary>
     public bool Frozen;
 
-    public bool Has(string key) { return values.ContainsKey(key); }
     public string Text(string key, string fallback) { string v; return values.TryGetValue(key, out v) ? v : fallback; }
     public int Int(string key, int fallback, int min, int max) {
         int v;

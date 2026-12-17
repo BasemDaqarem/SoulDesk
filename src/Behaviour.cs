@@ -28,7 +28,6 @@ sealed partial class Azusa {
     /// <summary>She is in the middle of saying something that matters: small things do not cut it short.</summary>
     bool Telling { get { return scene == null && (clip == Act.Celebrate || clip == Act.Error || clip == Act.Scold || clip == Act.Greet || clip == Act.Glad || clip == Act.Cheer || clip == Act.Laugh || clip == Act.Wake); } }
     /// <summary>The hello for someone who was away: a wave, or open arms when she missed them.</summary>
-    int Welcome() { return mind.Welcome(); }
     bool Hello { get { return helloShown && (clip == Act.Greet || clip == Act.Glad); } }
     bool helloShown;                        // the wave or sway on screen is a hello, not "a helper is waiting" or "the internet is back"
     /// <summary>
@@ -253,7 +252,6 @@ sealed partial class Azusa {
     long pauseUntil;                        // she stands for a moment between two steps
     bool sceneOwn;                          // the Play that follows is the story's own next step
     bool sceneDone;                         // the last story was told to its end
-    string sceneName;                       // the last story begun
     readonly System.Collections.Generic.List<int> sceneTrace = new System.Collections.Generic.List<int>();
     static readonly long[] sceneLineGap = { 15 * 60000, 20 * 60000, 30 * 60000 };
 
@@ -265,7 +263,7 @@ sealed partial class Azusa {
     }
 
     int SceneStart(int index, long now, out string line) {
-        scene = Scenes.All[index]; sceneIndex = index; sceneName = scene.Name; sceneDone = false; pauseUntil = 0;
+        scene = Scenes.All[index]; sceneIndex = index; sceneDone = false; pauseUntil = 0;
         sceneTrace.Clear();
         mind.Begin(index, now);
         return SceneStep(0, now, out line);
@@ -439,7 +437,7 @@ sealed partial class Azusa {
         // What the user turned off never reaches her: neither as a clip, nor as a line, nor as a feeling.
         if (!evGame && thing >= Happenings.GameStart) thing = 0;
         if (!evDevice) { power = 0; if (thing >= Happenings.Drive && thing <= Happenings.Speakers) thing = 0; }
-        if (!evClip) { news = ClipWatch.News.None; if (thing == Happenings.Pdf) thing = 0; }
+        if (!evClip) news = ClipWatch.News.None;
         if (thing == Happenings.Asked) { thing = 0; agents.Ask(); if (evt == 0) evt = Agents.Waiting; }      // Claude Code said so itself, through its hook
         if (thing >= Happenings.GameStart) lastRiftAt = now;
         if (session == 1) { locked = true; bubble.Dismiss(); SaveState(); }
@@ -463,7 +461,8 @@ sealed partial class Azusa {
             heldPower = heldThing = 0;
         }
         heldEvt = 0;
-        // Hidden behind a full-screen program nobody would see her answer either: it waits like the rest.
+        // Hidden behind a full-screen program nobody would see her answer either. What a helper reported waits like the
+        // rest; what happened to the computer meanwhile (a charger, the headphones) is let go: told hours later it is no news.
         // (The end of a match is the exception: its result brings her out over the closing screen.)
         bool result = thing == Happenings.Won || thing == Happenings.Lost;
         if (down || dragging || gliding || locked || (hiddenByQuiet && !result)) {
@@ -539,7 +538,7 @@ sealed partial class Azusa {
             Play(bored, bored == Act.Sleep ? "sleep" : bored == Act.Bored && (mind.Get(Mind.Boredom) >= 45 || trialSure) ? "bored" : null);
             return;
         }
-        if (clip == Act.Idle && was > AwayGreetMs && idle < 1500) Play(Welcome(), BackLine());
+        if (clip == Act.Idle && was > AwayGreetMs && idle < 1500) Play(mind.Welcome(), BackLine());
         // Back after a minute or a few: caught fixing her hair.
         else if (was > 60000 && was <= AwayGreetMs && idle < 1500 && now >= nextMirror && !Telling && !Working && clip != Act.Mirror && trialDir == null) {
             nextMirror = now + MirrorGapMs;
@@ -580,7 +579,7 @@ sealed partial class Azusa {
         if (clipAct != 0) { act = clipAct; line = clipLine; }
         else if (events && session == 2) {                            // the computer was unlocked
             greetAfterWake = false;
-            act = missed > 0 ? Act.Celebrate : Welcome(); line = BackLine();      // good news first: what finished meanwhile
+            act = missed > 0 ? Act.Celebrate : mind.Welcome(); line = BackLine();      // good news first: what finished meanwhile
         }
         else if (events && power == Ambient.Charged) { act = Act.Glad; line = "charged"; }
         else if (events && power == Ambient.Plugged) { act = Act.Heart; line = "plugged"; }
@@ -1115,6 +1114,7 @@ sealed partial class Azusa {
             }
             // A double click brings her back to the corner of the main screen, wherever she was left.
             tray.DoubleClick += delegate {
+                if (homeSaved) { Rectangle main = Screen.PrimaryScreen.WorkingArea; home.Location = new Point(main.Right - home.Width - 24, main.Bottom - home.Height); Changed(); return; }      // beside a film it is her own place that moves, for afterwards
                 Rectangle area = Screen.PrimaryScreen.WorkingArea;
                 Location = new Point(area.Right - Width - 24, area.Bottom - Height);
                 Settle();

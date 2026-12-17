@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -18,7 +18,9 @@ sealed class Player : IDisposable {
     readonly long budget;
     int[] wanted = new int[0];
     int width, height, generation;
-    long bytes, stamp, decodedAt = long.MinValue / 2;
+    long bytes, standing, stamp, decodedAt = long.MinValue / 2;     // standing: the part of "bytes" that is the standing loop
+    readonly FramePool pool = new FramePool();
+    const long Beside = 48L << 20;         // room kept for the other clips however large the standing loop is
     double decodeMs;                       // recent average time to prepare one frame
     readonly System.Diagnostics.Stopwatch clock;
     bool quit;
@@ -39,7 +41,8 @@ sealed class Player : IDisposable {
         lock (gate) {
             if (w == width && h == height) return;
             width = w; height = h; generation++;
-            cache.Clear(); failed.Clear(); bytes = 0;
+            cache.Clear(); failed.Clear(); bytes = standing = 0;
+            pool.Clear();                   // buffers of the old size fit nothing any more
             Monitor.PulseAll(gate);
         }
     }
@@ -52,7 +55,7 @@ sealed class Player : IDisposable {
             if (same) return;
             wanted = new int[count];
             Array.Copy(keys, wanted, count);
-            Monitor.PulseAll(gate);
+            if (FirstMissing() >= 0) Monitor.PulseAll(gate);       // all in memory already: the decoder sleeps on
         }
     }
 
@@ -102,7 +105,7 @@ sealed class Player : IDisposable {
     public double DecodeMs { get { lock (gate) return decodeMs; } }
 
     void Work() {
-        using (var scratch = new Scratch())
+        using (var scratch = new Scratch { Pool = pool })
             while (true) {
                 int key = -1, w, h, gen;
                 lock (gate) {
@@ -114,6 +117,7 @@ sealed class Player : IDisposable {
                 long started = clock.ElapsedMilliseconds;
                 try { frame = clips[key >> 16].Read(key & 0xFFFF, w, h, scratch); }
                 catch (Exception error) { Log.Write("frame " + (key >> 16) + ":" + (key & 0xFFFF), error); }
+                bool awaited;
                 lock (gate) {
                     decodedAt = clock.ElapsedMilliseconds;
                     decodeMs = decodeMs == 0 ? decodedAt - started : decodeMs * .8 + (decodedAt - started) * .2;
@@ -122,10 +126,13 @@ sealed class Player : IDisposable {
                     else {
                         frame.Stamp = ++stamp;
                         cache[key] = frame; bytes += frame.Bytes;
+                        if (key >> 16 == Act.Idle) standing += frame.Bytes;
                         Evict();
                     }
+                    // Only the frame the window is waiting for is worth an extra step: those prepared ahead are found at their own time.
+                    awaited = wanted.Length == 0 || key == wanted[0] || frame == null;
                 }
-                ready();
+                if (awaited) ready();
             }
     }
 
@@ -135,15 +142,22 @@ sealed class Player : IDisposable {
         return -1;
     }
 
-    /// <summary>Drops the least recently shown frames that are not part of the current request.</summary>
+    /// <summary>
+    /// Drops the least recently shown frames that are not part of the current request. The standing loop is never
+    /// dropped: it runs round and round, and a loop that does not fit whole would be decoded again on every pass.
+    /// At a very large size it takes more than the budget, and then the other clips still get some room beside it.
+    /// </summary>
     void Evict() {
-        while (bytes > budget) {
+        long limit = Math.Max(budget, standing + Beside);
+        while (bytes > limit) {
             int oldest = -1; long best = long.MaxValue;
             foreach (var pair in cache)
-                if (pair.Value.Stamp < best && Array.IndexOf(wanted, pair.Key) < 0) { best = pair.Value.Stamp; oldest = pair.Key; }
+                if (pair.Value.Stamp < best && pair.Key >> 16 != Act.Idle && Array.IndexOf(wanted, pair.Key) < 0) { best = pair.Value.Stamp; oldest = pair.Key; }
             if (oldest < 0) return;
-            bytes -= cache[oldest].Bytes;
+            Frame gone = cache[oldest];
+            bytes -= gone.Bytes;
             cache.Remove(oldest);
+            pool.Return(gone.Pixels);       // nothing else holds it: frames are only ever copied out of the cache, under the lock
         }
     }
 
@@ -184,7 +198,11 @@ sealed class Pacer : IDisposable {
     }
 
     /// <summary>Asks for a tick as soon as possible (a frame became ready, the state changed).</summary>
-    public void Now() { Interlocked.Exchange(ref due, 0); changed.Set(); }
+    public void Now() {
+        if (quit) return;
+        Interlocked.Exchange(ref due, 0);
+        try { changed.Set(); } catch (ObjectDisposedException) { }      // a frame finished on another thread while she was closing
+    }
 
     void Run() {
         var handles = new WaitHandle[] { changed, timer };

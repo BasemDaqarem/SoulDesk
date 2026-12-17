@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -19,7 +19,40 @@ sealed class Frame {
     public int Top;                   // first canvas row that crosses the figure (its crown, normally)
     public int HeadX;                 // horizontal centre of the figure just under Top
     public long Stamp;                // last use, for the cache
-    public int Bytes { get { return W * H * 4; } }
+    public int Bytes { get { return W * H * 4; } }       // what the picture needs; Pixels may be a little longer (a reused buffer)
+}
+
+/// <summary>
+/// The pixel buffers of frames that left the cache, kept for the next frames. Every frame is a large array, and large
+/// arrays that are simply dropped are collected rarely: without this, hundreds of megabytes of dead frames pile up
+/// between collections. Sizes go in steps so that a buffer fits the next frame of about the same size.
+/// </summary>
+sealed class FramePool {
+    const int Step = 32 << 10;
+    const long Keep = 24L << 20;            // spare buffers kept at most
+    readonly System.Collections.Generic.List<byte[]> spare = new System.Collections.Generic.List<byte[]>();
+    long kept;
+
+    public byte[] Rent(int bytes) {
+        int size = (bytes + Step - 1) / Step * Step;
+        lock (spare) {
+            int best = -1;
+            for (int i = 0; i < spare.Count; i++)
+                if (spare[i].Length >= bytes && spare[i].Length <= size + 2 * Step && (best < 0 || spare[i].Length < spare[best].Length)) best = i;
+            if (best >= 0) { byte[] found = spare[best]; spare.RemoveAt(best); kept -= found.Length; return found; }
+        }
+        return new byte[size];
+    }
+
+    public void Return(byte[] buffer) {
+        if (buffer == null || buffer.Length == 0) return;
+        lock (spare) {
+            if (kept + buffer.Length > Keep) return;
+            spare.Add(buffer); kept += buffer.Length;
+        }
+    }
+
+    public void Clear() { lock (spare) { spare.Clear(); kept = 0; } }
 }
 
 /// <summary>Working memory of one decoding thread, reused for every frame.</summary>
@@ -29,6 +62,8 @@ sealed class Scratch : IDisposable {
     public byte[] Full = new byte[0];     // the source frame, premultiplied, at its own size
     public byte[] HalfA = new byte[0], HalfB = new byte[0];   // the same, shrunk by two and by four
     public byte[] Canvas = new byte[0];   // the window-sized frame being drawn
+    public byte[] FileA = new byte[0], FileB = new byte[0];   // the two packed pictures as read from the clip (they only grow)
+    public FramePool Pool;                // where finished frames get their memory from; none: a new array each time
     public byte[] Rows = new byte[0];     // the frame after the horizontal pass of the resampler
     public int[] Sum = new int[0];        // one output row being accumulated
     GCHandle pin; Bitmap wrapper; int fullW, fullH;
@@ -110,14 +145,17 @@ sealed class Clip : IDisposable {
 
     /// <summary>Decodes one frame for a canvas of w x h. Safe to call from several threads, one Scratch each.</summary>
     public unsafe Frame Read(int index, int w, int h, Scratch scratch) {
-        byte[] colour = new byte[colourSize[index]], alpha = new byte[alphaSize[index]];
+        int colourBytes = colourSize[index], alphaBytes = alphaSize[index];
+        if (scratch.FileA.Length < colourBytes) scratch.FileA = new byte[colourBytes + colourBytes / 4];
+        if (scratch.FileB.Length < alphaBytes) scratch.FileB = new byte[alphaBytes + alphaBytes / 4];
+        byte[] colour = scratch.FileA, alpha = scratch.FileB;
         lock (file) {
             file.Position = offset[index];
-            Fill(colour); Fill(alpha);
+            Fill(colour, colourBytes); Fill(alpha, alphaBytes);
         }
         // The Windows imaging codecs decode these two pictures several times faster than GDI+ does.
-        BitmapSource rgb = Decode(new JpegBitmapDecoder(new MemoryStream(colour), BitmapCreateOptions.PreservePixelFormat | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None), System.Windows.Media.PixelFormats.Bgr24);
-        BitmapSource mask = Decode(new PngBitmapDecoder(new MemoryStream(alpha), BitmapCreateOptions.PreservePixelFormat | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None), System.Windows.Media.PixelFormats.Gray8);
+        BitmapSource rgb = Decode(new JpegBitmapDecoder(new MemoryStream(colour, 0, colourBytes, false), BitmapCreateOptions.PreservePixelFormat | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None), System.Windows.Media.PixelFormats.Bgr24);
+        BitmapSource mask = Decode(new PngBitmapDecoder(new MemoryStream(alpha, 0, alphaBytes, false), BitmapCreateOptions.PreservePixelFormat | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None), System.Windows.Media.PixelFormats.Gray8);
         int sw = rgb.PixelWidth, sh = rgb.PixelHeight;
         if (mask.PixelWidth != sw || mask.PixelHeight != sh) throw new InvalidDataException("clip " + Id + " frame " + index);
         scratch.Size(sw, sh);
@@ -138,12 +176,12 @@ sealed class Clip : IDisposable {
                 g.PixelOffsetMode = PixelOffsetMode.Half;
                 Place(g, scratch.Source(), pose, w, h);
             }
-        return Crop(scratch.Canvas, w, h);
+        return Crop(scratch.Canvas, w, h, scratch.Pool);
     }
 
-    void Fill(byte[] buffer) {
-        for (int done = 0; done < buffer.Length;) {
-            int n = file.Read(buffer, done, buffer.Length - done);
+    void Fill(byte[] buffer, int length) {
+        for (int done = 0; done < length;) {
+            int n = file.Read(buffer, done, length - done);
             if (n <= 0) throw new EndOfStreamException();
             done += n;
         }
@@ -199,7 +237,7 @@ sealed class Clip : IDisposable {
     }
 
     /// <summary>Keeps only the box that has alpha and notes where the top of the figure is.</summary>
-    static unsafe Frame Crop(byte[] canvas, int w, int h) {
+    static unsafe Frame Crop(byte[] canvas, int w, int h, FramePool pool) {
         var frame = new Frame { CanvasW = w, CanvasH = h, Top = -1, HeadX = w / 2, Pixels = new byte[0] };
         int x0 = w, x1 = -1, y0 = h, y1 = -1, wide = Math.Max(4, w / 20), headRows = Math.Max(4, h / 10);
         long sumX = 0, solid = 0;
@@ -226,7 +264,7 @@ sealed class Clip : IDisposable {
         if (frame.Top < 0) frame.Top = y0;
         if (solid > 0) frame.HeadX = (int)(sumX / solid);
         frame.X = x0; frame.Y = y0; frame.W = x1 - x0 + 1; frame.H = y1 - y0 + 1;
-        frame.Pixels = new byte[frame.W * frame.H * 4];
+        frame.Pixels = pool != null ? pool.Rent(frame.W * frame.H * 4) : new byte[frame.W * frame.H * 4];
         for (int y = 0; y < frame.H; y++)
             Buffer.BlockCopy(canvas, ((y0 + y) * w + x0) * 4, frame.Pixels, y * frame.W * 4, frame.W * 4);
         return frame;

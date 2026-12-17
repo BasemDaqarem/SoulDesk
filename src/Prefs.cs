@@ -86,8 +86,6 @@ sealed class SettingsWindow : Form {
 
     protected override void Dispose(bool disposing) { if (disposing) beat.Dispose(); base.Dispose(disposing); }
 
-    public int Page { get { return page; } set { page = Math.Max(0, Math.Min(pages.Length - 1, value)); focus = -1; scroll = 0; Invalidate(); } }
-    public int Pages { get { return pages.Length; } }
 
     public static Font Face(float size, FontStyle style, float scale) { return new Font("Segoe UI", size * scale, style, GraphicsUnit.Pixel); }
     Font Face(float size, FontStyle style) { return Face(size, style, s); }

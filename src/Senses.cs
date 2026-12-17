@@ -270,6 +270,8 @@ sealed class Agents : IDisposable {
         foreach (string path in files)
             try {
                 bool claude = path.StartsWith(claudeRoot, StringComparison.OrdinalIgnoreCase);
+                long read;
+                if (offsets.TryGetValue(path, out read) && read > 0 && new FileInfo(path).Length == read) continue;      // nothing was written since: the file is not even opened
                 using (var f = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
                     long start;
                     offsets.TryGetValue(path, out start);
@@ -311,9 +313,11 @@ sealed class Agents : IDisposable {
         return result;
     }
 
+    readonly byte[] scanBuffer = new byte[65536];
+
     /// <summary>Walks the complete new lines of a file, giving each line's first characters to "line".</summary>
     void Scan(FileStream f, string path, Action<byte> each, Func<string, int> line, ref int result) {
-        var buffer = new byte[65536]; var prefix = new StringBuilder(); int n;
+        byte[] buffer = scanBuffer; var prefix = new StringBuilder(); int n;
         while ((n = f.Read(buffer, 0, buffer.Length)) > 0)
             for (int i = 0; i < n; i++) {
                 byte b = buffer[i];
@@ -467,10 +471,11 @@ sealed class Ambient {
     /// <summary>The sound output in use: its identifier, and whether Windows calls it headphones or a headset.</summary>
     public static bool DefaultOutput(out string id, out bool headphones) {
         id = null; headphones = false;
+        IMMDevice device = null; IPropertyStore store = null;
         try {
-            var enumerator = (IMMDeviceEnumerator)new DeviceEnumerator();
-            IMMDevice device; IPropertyStore store;
-            if (enumerator.GetDefaultAudioEndpoint(0 /* playback */, 1 /* multimedia */, out device) != 0 || device == null) return false;
+            // Asked every two seconds: the list of devices is opened once and kept, and what is taken from it is given back at once.
+            if (outputs == null) outputs = (IMMDeviceEnumerator)new DeviceEnumerator();
+            if (outputs.GetDefaultAudioEndpoint(0 /* playback */, 1 /* multimedia */, out device) != 0 || device == null) return false;
             if (device.GetId(out id) != 0 || id == null) return false;
             if (device.OpenPropertyStore(0 /* read */, out store) == 0 && store != null) {
                 var formFactor = new PropertyKey { Id = new Guid("1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E"), Pid = 0 };
@@ -478,8 +483,13 @@ sealed class Ambient {
                 if (store.GetValue(ref formFactor, out value) == 0 && value.Type == 19 /* VT_UI4 */) headphones = value.Number == 3 || value.Number == 5;
             }
             return true;
-        } catch (COMException) { return false; } catch (InvalidCastException) { return false; }
+        } catch (COMException) { outputs = null; return false; } catch (InvalidCastException) { outputs = null; return false; }
+        finally {
+            if (store != null) Marshal.ReleaseComObject(store);
+            if (device != null) Marshal.ReleaseComObject(device);
+        }
     }
+    [ThreadStatic] static IMMDeviceEnumerator outputs;
     [Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IAudioMeterInformation { [PreserveSig] int GetPeakValue(out float peak); }
 

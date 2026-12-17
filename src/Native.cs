@@ -106,6 +106,53 @@ static class Native {
     /// <summary>The program in front (lower case, without ".exe") and the title of its window; empty when unknown.</summary>
     public static void Foreground(out string process, out string title) { bool self; Foreground(out process, out title, out self); }
 
+    public const int WM_POWERBROADCAST = 0x218, PBT_POWERSETTINGCHANGE = 0x8013;
+    [DllImport("user32.dll")] static extern IntPtr RegisterPowerSettingNotification(IntPtr window, ref Guid setting, int flags);
+    /// <summary>Asks Windows to tell this window when the display goes off and comes on again.</summary>
+    public static void WatchDisplay(IntPtr window) {
+        try { var display = new Guid("6FE69556-704A-47A0-8F24-C28D936FDA47"); RegisterPowerSettingNotification(window, ref display, 0); }
+        catch (Exception) { }       // an old Windows: she simply goes on drawing
+    }
+
+    [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int access, bool inherit, uint id);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageNameW(IntPtr process, int flags, System.Text.StringBuilder name, ref int size);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+    [DllImport("kernel32.dll")] static extern uint GetCurrentProcessId();
+
+    /// <summary>Her own process, asked once.</summary>
+    public static readonly uint OwnProcess = GetCurrentProcessId();
+
+    static readonly System.Collections.Generic.Dictionary<uint, string> names = new System.Collections.Generic.Dictionary<uint, string>();
+    static long namesAt;
+
+    /// <summary>
+    /// The name of a program, lower case, without ".exe": what the task manager shows. Asked of that one process
+    /// only (the general way lists every process on the computer each time, which costs milliseconds), and
+    /// remembered for a few seconds, since the program in front is asked about again and again.
+    /// </summary>
+    public static string ProcessName(uint id) {
+        long now = Environment.TickCount;
+        lock (names) {
+            if (now - namesAt > 5000 || now < namesAt || names.Count > 64) { names.Clear(); namesAt = now; }     // a process number is given out again after its program has gone
+            string known;
+            if (names.TryGetValue(id, out known)) return known;
+        }
+        string name = null;
+        IntPtr process = OpenProcess(0x1000 /* query limited information */, false, id);
+        if (process != IntPtr.Zero) {
+            try {
+                var path = new System.Text.StringBuilder(1024);
+                int size = path.Capacity;
+                if (QueryFullProcessImageNameW(process, 0, path, ref size)) name = System.IO.Path.GetFileNameWithoutExtension(path.ToString(0, size));
+            } finally { CloseHandle(process); }
+        }
+        if (string.IsNullOrEmpty(name))        // a protected program: the slow way still knows its name
+            using (var p = System.Diagnostics.Process.GetProcessById((int)id)) name = p.ProcessName;
+        name = name.ToLowerInvariant();
+        lock (names) names[id] = name;
+        return name;
+    }
+
     /// <summary>The same, with the window itself. "self": it is one of her own windows (her menu, the mood panel).</summary>
     public static IntPtr Foreground(out string process, out string title, out bool self) {
         process = ""; title = ""; self = false;
@@ -115,11 +162,11 @@ static class Native {
             uint id;
             GetWindowThreadProcessId(window, out id);
             if (id == 0) return window;
-            self = id == (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
+            self = id == OwnProcess;
             var text = new System.Text.StringBuilder(512);
             GetWindowTextW(window, text, text.Capacity);
             title = text.ToString();
-            process = System.Diagnostics.Process.GetProcessById((int)id).ProcessName.ToLowerInvariant();
+            process = ProcessName(id);
         } catch (Exception) { }
         return window;
     }
@@ -128,12 +175,6 @@ static class Native {
     /// A guess: the program in front is a game when it is none of the usual full-screen programs
     /// (browsers, players, slides, calls). Meant to be asked when the screen has just become busy.
     /// </summary>
-    public static bool ForegroundLooksLikeGame() {
-        string process, title; bool self;
-        Foreground(out process, out title, out self);
-        return !self && Kind(process, title) == KindGame;
-    }
-
     delegate bool WindowProc(IntPtr window, IntPtr data);
     [DllImport("user32.dll")] static extern bool EnumWindows(WindowProc each, IntPtr data);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
@@ -151,7 +192,7 @@ static class Native {
     public static bool FullScreenPlayer(out IntPtr window, out string process, out string title) {
         IntPtr found = IntPtr.Zero; string name = "", text = "";
         var decided = new System.Collections.Generic.List<System.Drawing.Rectangle>();
-        uint own = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
+        uint own = OwnProcess;
         try {
             EnumWindows((h, data) => {
                 RECT r;
@@ -167,7 +208,7 @@ static class Native {
                     uint id;
                     GetWindowThreadProcessId(h, out id);
                     if (id == 0 || id == own) return true;
-                    string p = System.Diagnostics.Process.GetProcessById((int)id).ProcessName.ToLowerInvariant();
+                    string p = ProcessName(id);
                     var caption = new System.Text.StringBuilder(512);
                     GetWindowTextW(h, caption, caption.Capacity);
                     if (p == "explorer" && caption.Length == 0) return true;      // the desktop itself and its helpers
@@ -191,7 +232,6 @@ static class Native {
     }
 
     /// <summary>True while a full-screen app, a full-screen game or presentation mode owns the screen.</summary>
-    public static bool ScreenIsBusy() { int state = ScreenState(); return state >= 2 && state <= 4; }
 
     /// <summary>
     /// A top-down 32-bit premultiplied bitmap that a layered window shows directly.

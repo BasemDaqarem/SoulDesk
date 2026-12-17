@@ -32,6 +32,7 @@ sealed class Bubble : Form {
     long from = -1, until;
     int tailX;                  // where the tail points, inside the bubble bitmap
     bool visible;
+    int shownOpacity = -1;              // what the window was last sent; -1: new words, not sent yet
     readonly float scale = Look.Scale();
 
     public Bubble() {
@@ -56,6 +57,7 @@ sealed class Bubble : Form {
     }
 
     public unsafe void Say(string text, long now) {
+        shownOpacity = -1;
         if (string.IsNullOrEmpty(text)) return;
         float pad = 13 * scale, tail = 9 * scale, edge = 5 * scale;
         using (var font = new Font("Segoe UI", 15 * scale, FontStyle.Regular, GraphicsUnit.Pixel))
@@ -101,7 +103,8 @@ sealed class Bubble : Form {
         if (Location.X != x || Location.Y != y) Location = new Point(x, y);
         long age = now - from, left = until + FadeOut - now;
         double alpha = Math.Min(1, Math.Min(age / (double)FadeIn, left / (double)FadeOut));
-        surface.Present(Handle, (byte)(255 * Math.Max(0, alpha)));
+        int opacity = (byte)(255 * Math.Max(0, alpha));
+        if (opacity != shownOpacity || !visible) { surface.Present(Handle, (byte)opacity); shownOpacity = opacity; }      // fully shown and still: nothing to send
         if (!visible) { Native.ShowWindow(Handle, Native.SW_SHOWNOACTIVATE); visible = true; }
         return age < FadeIn || now >= until;       // true while a fade is running
     }

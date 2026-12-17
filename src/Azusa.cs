@@ -19,7 +19,8 @@ sealed partial class Azusa : Form {
 
     readonly Clip[] clips = new Clip[Act.Count + 1];
     readonly Stopwatch clock = Stopwatch.StartNew();
-    readonly Random random = new Random();
+    // A trial draws the same numbers every time, so a failure can be seen again.
+    readonly Random random = Environment.GetEnvironmentVariable("AZUSA_TRIAL") != null ? new Random(20240) : new Random();
     readonly Settings settings = new Settings(Path.Combine(dir, "settings.txt"));
     readonly Mind mind;
     readonly Agents agents = new Agents();
@@ -63,6 +64,7 @@ sealed partial class Azusa : Form {
     protected override void OnShown(EventArgs e) {
         base.OnShown(e);
         pacer = new Pacer(Handle, clock);
+        if (trialDir == null) Native.WatchDisplay(Handle);
         player = new Player(clips, CacheBytes, clock, delegate { Pacer p = pacer; if (p != null) p.Now(); });
         ApplySize();
         MakeTrayIcon();
@@ -79,7 +81,14 @@ sealed partial class Azusa : Form {
         StartTrial();
     }
 
+    bool displayOff;                    // Windows turned the display off: nobody sees her, so nothing is drawn
+
     protected override void WndProc(ref Message m) {
+        if (m.Msg == Native.WM_POWERBROADCAST && (int)m.WParam == Native.PBT_POWERSETTINGCHANGE && m.LParam != IntPtr.Zero) {
+            // The setting's identifier (16 bytes), the length of its value (4), the value: 0 off, 1 on, 2 dimmed.
+            try { displayOff = System.Runtime.InteropServices.Marshal.ReadInt32(m.LParam, 20) == 0; } catch (Exception) { displayOff = false; }
+            if (!displayOff && pacer != null) pacer.Now();
+        }
         if (m.Msg != Native.WM_TICK) { base.WndProc(ref m); return; }
         if (pacer == null) return;          // a tick that was still queued when she was closed
         long next = clock.ElapsedMilliseconds + 100;
@@ -95,10 +104,10 @@ sealed partial class Azusa : Form {
         if (frozenAt >= 0) { resumed = true; long slept = now - frozenAt; begin += slept; swingAt += slept; danceUntil += slept; fightHoldUntil += slept; nextSelf += slept; if (pauseUntil > 0) pauseUntil += slept; frozenAt = -1; }      // the pause is taken out of every clock a clip runs on
         Demo(now);
         RunTrial(now);
+        if (pacer == null) return now + 1000;      // closed during this very step (the end of a trial or a demo): nothing more is looked at or drawn
         WatchPress(now);
         Think(now);
-        if (pacer == null) return now + 1000;      // closed during this very step (the end of a trial or a demo): the picture is gone, nothing more is drawn
-        if (hiddenByQuiet || locked) return now + 450;        // nobody can see her: nothing is drawn
+        if (hiddenByQuiet || locked || displayOff) return now + 450;        // nobody can see her: nothing is drawn
         bool moving = Glide(now);
         RestWhileLed(now);
 
@@ -120,7 +129,8 @@ sealed partial class Azusa : Form {
         Request(now, frame);
         // With the sword raised, the highest thing in the picture is the blade: the bubble stays where her head was.
         if (clip != Act.Fight || shown <= 8 || shown >= 209) { anchorX = headX; anchorTop = top; }
-        bool fading = bubble.Update(now, new Point(Left + anchorX, Top + anchorTop), Screen.FromRectangle(Bounds).WorkingArea);
+        // Where the screen ends matters only while there is a bubble to keep on it (asking costs a little, 24 times a second).
+        bool fading = bubble.Update(now, new Point(Left + anchorX, Top + anchorTop), bubble.Active ? Screen.FromRectangle(Bounds).WorkingArea : Rectangle.Empty);
 
         Snapshot(now, frame);
 
@@ -470,6 +480,7 @@ sealed partial class Azusa : Form {
     void NewDayCheck() {
         DateTime today = DateTime.Today;
         if (lastDay == today) return;
+        if (today < lastDay) { lastDay = today; return; }      // the clock was set back: not a day gained, and nothing to make up for
         days++;
         if (lastDay != DateTime.MinValue) mind.NewDay((int)Math.Min(365, (today - lastDay).TotalDays));
         if (Array.IndexOf(new[] { 7, 30, 50, 100, 200, 365, 500, 730, 1000 }, days) >= 0) milestone = days;
@@ -483,12 +494,14 @@ sealed partial class Azusa : Form {
     }
 
     void Shutdown() {
-        if (pacer != null) { pacer.Dispose(); pacer = null; }
+        SaveState();                    // first: whatever goes wrong while the rest is taken down, how she feels is kept
         Microsoft.Win32.SystemEvents.SessionSwitch -= OnSessionSwitch;
         Microsoft.Win32.SystemEvents.SessionEnding -= OnSessionEnding;
-        SaveState();
-        if (tray != null) { tray.Visible = false; tray.Dispose(); }
+        // The decoding threads wake the pacer when a frame is ready: they stop first, and the pacer is forgotten before it is closed.
         if (player != null) player.Dispose();
+        Pacer was = pacer; pacer = null;
+        if (was != null) was.Dispose();
+        if (tray != null) { tray.Visible = false; tray.Dispose(); }
         agents.Dispose(); happenings.Dispose(); if (rift != null) rift.Dispose(); if (clipWatch != null) clipWatch.Dispose(); bubble.Dispose(); scratch.Dispose();
         if (surface != null) { surface.Dispose(); surface = null; }
         foreach (Clip c in clips) if (c != null) c.Dispose();

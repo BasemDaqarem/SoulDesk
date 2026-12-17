@@ -70,7 +70,7 @@ sealed class Happenings : IDisposable {
 
     long pdfSince = -1, pdfSeen = -1;
     /// <summary>The user is reading: a PDF has been in front for twenty seconds, and has not been gone for more than twenty.</summary>
-    public volatile bool PdfOpen;
+    public bool PdfOpen;
     static readonly string[] readers = { "acrobat", "acrord32", "sumatrapdf", "foxitpdfreader", "foxitreader", "pdfxedit", "pdfxcview", "okular", "evince" };
 
     /// <summary>Is a PDF in front? A glance at another window and back does not end the reading.</summary>
@@ -218,7 +218,7 @@ sealed class ClipWatch : IDisposable {
     /// <summary>False in the trial: the hook and the listener are installed, but what really happens is ignored.</summary>
     public volatile bool Live;
     public volatile bool Installed, ListenerOk;
-    public int Copies, Cuts, Pastes, Hooks;
+    public int Copies, Cuts, Pastes;
     /// <summary>The three things read from Windows; the trial and the tests put their own in.</summary>
     public Func<uint> Sequence = GetClipboardSequenceNumber;
     public Func<int> Kind = Holds;
@@ -271,7 +271,7 @@ sealed class ClipWatch : IDisposable {
     void Hook() {
         if (keyHook != IntPtr.Zero) UnhookWindowsHookEx(keyHook);
         keyHook = SetWindowsHookExW(13 /* WH_KEYBOARD_LL */, keyProc, GetModuleHandleW(null), 0);
-        Installed = keyHook != IntPtr.Zero; Hooks++;
+        Installed = keyHook != IntPtr.Zero;
         if (!Installed && !complained) { complained = true; Log.Write("keyboard hook", new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error())); }
     }
 

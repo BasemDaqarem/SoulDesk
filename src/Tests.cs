@@ -299,7 +299,7 @@ static class Tests {
                         Check(frame.X >= 1 && frame.Y >= 1 && frame.X + frame.W <= 376, "clip " + k + " frame " + f + " touches the window edge");
                         Check(frame.Top >= frame.Y && frame.Top < 564 && frame.HeadX > 0 && frame.HeadX < 376, "clip " + k + " head position");
                         long solid = 0;
-                        for (int i = 3; i < frame.Pixels.Length; i += 4) {
+                        for (int i = 3; i < frame.Bytes; i += 4) {
                             byte a = frame.Pixels[i];
                             if (a > 200) solid++;
                             Check(frame.Pixels[i - 1] <= a && frame.Pixels[i - 2] <= a && frame.Pixels[i - 3] <= a, "clip " + k + " not premultiplied");

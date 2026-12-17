@@ -561,8 +561,6 @@ sealed class Mind {
 
     /// <summary>What yesterday left in her mood today, in points.</summary>
     public double Echo { get { return echo; } }
-    public double LoadMinutes { get { return loadMin; } }
-    internal double Novelty(int ev) { return novelty[ev]; }
 
     /// <summary>How well a kind of self-chosen behaviour fits her now, 0 to 1.</summary>
     public double Fit(int family, bool working) { return Clamp(Rank(family, working), 0, 1); }

@@ -164,6 +164,40 @@ static class Tests {
 
     static bool listing;        // "moods": every failed check is listed, instead of stopping at the first
     static void Check(bool pass, string what) { if (pass) return; if (listing) Say("FAILED: " + what); else throw new Exception("FAILED: " + what); }
+    /// <summary>Writes the program's icon: her smiling face in six sizes, each stored as a PNG.</summary>
+    static void MakeIcon(string path) {
+        int[] sizes = { 256, 64, 48, 32, 24, 16 };
+        var images = new System.Collections.Generic.List<byte[]>();
+        using (Clip greet = Open(Act.Greet)) using (var scratch = new Scratch()) using (System.Drawing.Bitmap face = SettingsWindow.Portrait(greet, 512, scratch))
+            foreach (int size in sizes)
+                using (var icon = new System.Drawing.Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+                using (var g = System.Drawing.Graphics.FromImage(icon))
+                using (var disc = new System.Drawing.Drawing2D.GraphicsPath())
+                using (var back = new System.Drawing.Drawing2D.LinearGradientBrush(new System.Drawing.Rectangle(0, 0, size, size), System.Drawing.Color.FromArgb(255, 226, 234), System.Drawing.Color.FromArgb(244, 168, 190), 90f))
+                using (var stream = new MemoryStream()) {
+                    g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                    g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                    g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                    disc.AddEllipse(0, 0, size - 1, size - 1);
+                    g.FillPath(back, disc);
+                    g.SetClip(disc);
+                    g.DrawImage(face, new System.Drawing.Rectangle(0, 0, size, size));
+                    icon.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
+                    images.Add(stream.ToArray());
+                }
+        using (var file = new BinaryWriter(File.Create(path))) {
+            file.Write((short)0); file.Write((short)1); file.Write((short)sizes.Length);
+            int at = 6 + 16 * sizes.Length;
+            for (int i = 0; i < sizes.Length; i++) {
+                file.Write((byte)(sizes[i] == 256 ? 0 : sizes[i])); file.Write((byte)(sizes[i] == 256 ? 0 : sizes[i]));
+                file.Write((byte)0); file.Write((byte)0); file.Write((short)1); file.Write((short)32);
+                file.Write(images[i].Length); file.Write(at);
+                at += images[i].Length;
+            }
+            foreach (byte[] image in images) file.Write(image);
+        }
+    }
+
     static Clip Open(int k) { return new Clip(Path.Combine(dir, "assets", k.ToString("00") + ".az"), Path.Combine(dir, "layout.txt")); }
 
     public static bool Run(string[] args) {
@@ -222,6 +256,7 @@ static class Tests {
                 case "loop": Loops(int.Parse(args[1])); break;      // AzusaTest.exe loop clip : where the clip can repeat without a jump
                 case "still": Still(int.Parse(args[1]), int.Parse(args[2]), args[3]); break;    // AzusaTest.exe still clip frame out.png : full size on chroma green
                 case "render": Render(int.Parse(args[1]), new[] { int.Parse(args[2]) }, int.Parse(args[3]), args[4]); break;
+                case "icon": MakeIcon(args[1]); break;      // AzusaTest.exe icon azusa.ico : the program's icon, her face on a soft disc
                 case "sheet": {
                     using (Clip c = Open(int.Parse(args[1]))) {
                         var frames = new int[12];

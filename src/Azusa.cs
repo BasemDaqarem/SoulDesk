@@ -92,6 +92,7 @@ sealed partial class Azusa : Form {
         Demo(now);
         RunTrial(now);
         Think(now);
+        if (pacer == null) return now + 1000;      // closed during this very step (the end of a trial or a demo): the picture is gone, nothing more is drawn
         if (hiddenByQuiet || locked) return now + 450;        // nobody can see her: nothing is drawn
         bool moving = Glide(now);
         RestWhileLed(now);
@@ -477,7 +478,7 @@ sealed partial class Azusa : Form {
         if (tray != null) { tray.Visible = false; tray.Dispose(); }
         if (player != null) player.Dispose();
         agents.Dispose(); happenings.Dispose(); if (rift != null) rift.Dispose(); if (clipWatch != null) clipWatch.Dispose(); bubble.Dispose(); scratch.Dispose();
-        if (surface != null) surface.Dispose();
+        if (surface != null) { surface.Dispose(); surface = null; }
         foreach (Clip c in clips) if (c != null) c.Dispose();
     }
 

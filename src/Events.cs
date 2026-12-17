@@ -610,6 +610,15 @@ static class ClaudeHook {
     }
 
     /// <summary>Turns the hook on or off. Returns null, or what went wrong (the file is then untouched).</summary>
+    /// <summary>Is the hook there, and does it run this copy of the program (and not another one elsewhere)?</summary>
+    public static bool PointsAt(string exe) {
+        try {
+            if (!Installed()) return false;
+            string text = File.ReadAllText(SettingsPath);
+            return text.IndexOf(exe.Replace("\\", "\\\\"), StringComparison.OrdinalIgnoreCase) >= 0 || text.IndexOf(exe.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase) >= 0;
+        } catch (Exception) { return false; }
+    }
+
     public static string Set(bool on, string exe) {
         string path = SettingsPath;
         try {

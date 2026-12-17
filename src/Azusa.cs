@@ -509,6 +509,8 @@ sealed partial class Azusa : Form {
     [STAThread]
     static void Main(string[] args) {
         if (args.Length > 1 && args[0] == "signal") { Happenings.Signal(Path.Combine(dir, "signals.txt"), args[1]); return; }      // run by the Claude Code hook
+        // Run by the uninstaller: the line in Claude Code's settings goes only if it points at this very copy.
+        if (args.Length > 0 && args[0] == "unhook") { if (ClaudeHook.PointsAt(Path.Combine(dir, "Azusa.exe"))) ClaudeHook.Set(false, Path.Combine(dir, "Azusa.exe")); return; }
         if (args.Length > 0 && Tests.Run(args)) return;
         bool first;
         using (var only = new Mutex(true, "AzusaFableDesktop", out first)) {

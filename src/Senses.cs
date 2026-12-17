@@ -301,8 +301,37 @@ sealed class Agents : IDisposable {
             }
     }
 
+    // Codex starts small threads of its own beside the user's (a "guardian review" of each command, for one): each
+    // has its own session file with tasks a few seconds long. Their end is not the end of the user's task.
+    readonly Dictionary<string, bool> aside = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+    static readonly byte[] threadSource = Encoding.ASCII.GetBytes("\"thread_source\":\""), userThread = Encoding.ASCII.GetBytes("user\"");
+
+    /// <summary>True for a session file whose header names a thread that is not the user's. Only the header's first part is looked at.</summary>
+    bool Aside(FileStream f, string path) {
+        bool known;
+        if (aside.TryGetValue(path, out known)) return known;
+        long back = f.Position;
+        var head = new byte[8192];
+        f.Position = 0;
+        int n = f.Read(head, 0, head.Length);
+        f.Position = back;
+        bool other = false, whole = false;
+        for (int i = 0; i + threadSource.Length <= n && !whole; i++) {
+            int k = 0;
+            while (k < threadSource.Length && head[i + k] == threadSource[k]) k++;
+            if (k < threadSource.Length) continue;
+            int at = i + k; whole = at + userThread.Length <= n;
+            if (!whole) break;
+            other = false;
+            for (int j = 0; j < userThread.Length; j++) if (head[at + j] != userThread[j]) other = true;
+        }
+        if (whole || n >= 2048) aside[path] = other;       // a header still being written is looked at again
+        return other;
+    }
+
     int ReadCodex(FileStream f, string path, long now) {
         int result = 0;
+        if (Aside(f, path)) { offsets[path] = f.Length; f.Position = f.Length; return 0; }
         Scan(f, path, null, text => {
             switch (codexKind.Match(text).Groups[1].Value) {
                 case "task_started": active[path] = now; return Started;

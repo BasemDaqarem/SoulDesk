@@ -69,7 +69,11 @@ sealed partial class Azusa : Form {
         string prefsDir = Environment.GetEnvironmentVariable("AZUSA_PREFS");     // a folder: draw the settings pages into it and leave
         if (prefsDir != null) BeginInvoke((Action)delegate { try { using (SettingsWindow w = MakeSettings()) w.SaveTo(prefsDir); } catch (Exception error) { Log.Write("settings", error); } Close(); });
         Play(Act.Greet, null);
-        Say(Lines.Greeting(random));
+        // Starting the program is the user coming back: without this she went on missing them for most of an hour after every night.
+        bool missed = trialDir == null && mind.ClosedSeconds >= 600 && mind.Feeling == Mind.Band.Lonely;
+        if (trialDir == null && mind.ClosedSeconds >= 600) mind.Feel(Mind.Ev.Back);
+        bool toned;
+        if (missed) Say(Lines.Pick("back", "lonely", random, out toned)); else Say(Lines.Greeting(random));
         greetingUntil = clock.ElapsedMilliseconds + 5000;
         SetEvents(events);
         StartTrial();
@@ -443,6 +447,8 @@ sealed partial class Azusa : Form {
         Bounds = Keep(new Rectangle(settings.Int("left", area.Right - width - 24, -100000, 100000), settings.Int("top", area.Bottom - height, -100000, 100000), width, height));
         auto = settings.Flag("auto", true); link = settings.Flag("helpers", true); speech = settings.Flag("speech", true);
         music = settings.Flag("music", true); breaks = settings.Flag("breaks", true); quiet = settings.Flag("quiet", true); film = settings.Flag("film", true); saver = settings.Flag("saver", true); events = settings.Flag("events", true);
+        evGame = settings.Flag("ev_game", true); evClip = settings.Flag("ev_clip", true); evDevice = settings.Flag("ev_device", true); evTyping = settings.Flag("ev_typing", true);
+        breakEvery = breakSteps[Math.Max(0, Array.IndexOf(breakSteps, settings.Int("break", 50, 30, 100)))];
         pace = settings.Int("pace", 0, 0, 2); focus = settings.Int("focus", FocusAuto, FocusAuto, FocusGame);
         mind.Select(settings.Int("personality", 0, 0, Mind.Personalities.Length - 1));
         mind.Restore(settings.Text("mood", null));
@@ -489,6 +495,7 @@ sealed partial class Azusa : Form {
         settings.Set("height", at.Height); settings.Set("left", at.Left); settings.Set("top", at.Top); settings.Set("pace", pace); settings.Set("focus", focus);
         settings.Set("auto", auto); settings.Set("helpers", link); settings.Set("speech", speech);
         settings.Set("music", music); settings.Set("breaks", breaks); settings.Set("quiet", quiet); settings.Set("film", film); settings.Set("saver", saver); settings.Set("events", events);
+        settings.Set("ev_game", evGame); settings.Set("ev_clip", evClip); settings.Set("ev_device", evDevice); settings.Set("ev_typing", evTyping); settings.Set("break", breakEvery);
         settings.Set("personality", mind.Personality); settings.Set("mood", mind.Serialize());
         settings.Set("days", days); settings.Set("day", DateTime.Today.ToString("yyyy-MM-dd"));
         settings.Save();

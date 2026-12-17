@@ -567,7 +567,7 @@ static class Tests {
             Mind m = NewMind(k, time);
             bool fine = true;
             for (int i = 0; i < 20000; i++) {
-                if (fuzz.Next(3) == 0) m.Advance(fuzz.NextDouble() * fuzz.Next(1, 43200), fuzz.Next(6)); else m.Feel(fuzz.Next(Mind.Ev.Count));
+                if (fuzz.Next(3) == 0) m.Advance(fuzz.NextDouble() * fuzz.Next(1, 43200), fuzz.Next(Mind.Doing.Count)); else m.Feel(fuzz.Next(Mind.Ev.Count));
                 for (int l = 0; l < Mind.Levels; l++) { int v = m.Get(l); if (v < 0 || v > 100) fine = false; }
                 if (m.Feeling < 0 || m.Feeling > Mind.Band.Cross || m.Best(i % 2 == 0) < 0) fine = false;
             }
@@ -608,7 +608,148 @@ static class Tests {
             if (busy.Feeling == Mind.Band.Lonely) lonely = true;
         }
         Check(busy.Get(Mind.Joy) > idle.Get(Mind.Joy) && !lonely, "a productive day leaves her happier than an empty one, and never lonely");
-        Check(idle.Feeling == Mind.Band.Bored && idle.Best(false) == Mind.Family.Restless, "hours with nothing to do: bored and restless");
+        Mind empty = NewMind(0, time);
+        for (int i = 0; i < 3; i++) empty.Advance(1800, Mind.Doing.Present);
+        Check(empty.Feeling == Mind.Band.Bored && empty.Best(false) == Mind.Family.Restless, "an hour and a half with nothing to do: bored and restless");
+
+        // ---- Energy follows the user's real session: an hour or two of work shows, a few minutes away do not undo it.
+        {
+            Mind w = NewMind(0, time);
+            int start = w.Get(Mind.Energy);
+            w.Advance(40 * 60, Mind.Doing.Working);
+            int after40 = w.Get(Mind.Energy);
+            Check(start - after40 >= 18 && start - after40 <= 26, "forty minutes of work cost about a fifth of her energy (" + start + " -> " + after40 + ")");
+            w.Advance(5 * 60, Mind.Doing.Away);
+            Check(w.Get(Mind.Energy) - after40 <= 2, "five minutes away give next to nothing back");
+            w.Advance(15 * 60, Mind.Doing.Napping);
+            int napped = w.Get(Mind.Energy);
+            Check(napped - after40 >= 4 && napped - after40 <= 8, "a nap of a quarter of an hour gives a little back (" + after40 + " -> " + napped + ")");
+            Mind d = NewMind(0, time), dil = NewMind(Mind.Diligent, time), sl = NewMind(Mind.Sleepy, time);
+            d.Advance(110 * 60, Mind.Doing.Working); dil.Advance(110 * 60, Mind.Doing.Working); sl.Advance(75 * 60, Mind.Doing.Working);
+            Check(d.Feeling == Mind.Band.Tired && d.WhyKey == "tired.load" && dil.Feeling != Mind.Band.Tired && sl.Feeling == Mind.Band.Tired,
+                "under two hours of work without a break tire her; the diligent one lasts longer, the sleepy one less");
+            d.Advance(3600, Mind.Doing.Resting);
+            Check(d.Feeling != Mind.Band.Tired && d.Get(Mind.Energy) >= 55, "an hour of real rest: no longer tired");
+            Mind g = NewMind(0, time);
+            g.Advance(60 * 60, Mind.Doing.Playing);
+            int played = g.Get(Mind.Energy);
+            g.Feel(Mind.Ev.Lost);
+            Check(played - g.Get(Mind.Energy) >= 4 && g.Feeling == Mind.Band.Sad && g.WhyKey == "sad.lost", "a lost match costs energy and saddens her");
+            g.Stroke(0);
+            Check(g.Feeling != Mind.Band.Sad, "and a stroke on the head ends the sadness");
+            Mind win = NewMind(0, time);
+            win.Advance(60 * 60, Mind.Doing.Playing);
+            int beforeWin = win.Get(Mind.Energy);
+            win.Feel(Mind.Ev.Won);
+            Check(win.Get(Mind.Energy) > beforeWin && win.Feeling >= Mind.Band.Happy && win.Feeling <= Mind.Band.Excited, "a win lifts her");
+        }
+        // ---- Nobody is nagged for simply working, whatever her personality.
+        for (int kind = 0; kind < Mind.Personalities.Length; kind++) {
+            Mind w = NewMind(kind, time);
+            bool nagged = false;
+            for (int minute = 0; minute < 150; minute++) {
+                w.Advance(60, Mind.Doing.Working);
+                if (minute % 6 == 5) w.TaskEvent(minute == 41 || minute == 71 ? Agents.Failed : Agents.Finished, minute / 6 + 1, 0);
+                int f = w.Feeling;
+                if (f == Mind.Band.Cross || f == Mind.Band.Lonely || f == Mind.Band.Bored || f == Mind.Band.Sad) nagged = true;
+            }
+            Check(!nagged, Mind.Personalities[kind] + ": two and a half hours of work with two failures never make her cross, lonely, bored or sad");
+        }
+        // ---- A run of finished tasks does not lift the mood without end, and is not a hop each time.
+        {
+            Mind r = NewMind(0, time);
+            int hops = 0;
+            for (int i = 1; i <= 12; i++) { if (r.TaskEvent(Agents.Finished, i * 5 + 1, 0) == Act.Celebrate) hops++; r.Advance(50, Mind.Doing.Working); }
+            for (int i = 0; i < 30; i++) r.Advance(60, Mind.Doing.Working);
+            Check(hops <= 5 && r.Get(Mind.Joy) <= 55 + 14, "twelve tasks in ten minutes: a few hops, then gladness; half an hour later the mood is near her own again (" + hops + ", " + r.Get(Mind.Joy) + ")");
+        }
+        // ---- The word does not flicker, and does not stay for ever.
+        {
+            Mind h = NewMind(0, time);
+            h.Put(Mind.Joy, 64); int first = h.Feeling;
+            h.Put(Mind.Joy, 64);
+            h.Advance(1, Mind.Doing.Present); int entered = h.Feeling;      // entered now; from here on nothing happens
+            int held = 0;
+            for (int i = 0; i < 170 && h.Feeling == Mind.Band.Happy; i++) { h.Advance(1, Mind.Doing.Present); held++; }
+            Check(first == Mind.Band.Happy && entered == Mind.Band.Happy, "a lift makes her happy");
+            Mind k = NewMind(0, time);
+            k.Put(Mind.Joy, 57.5); k.Put(Mind.Joy, 64);
+            Mind worn = NewMind(0, time);
+            int minutes = 0, longest = 0, run = 0;
+            for (; minutes < 180; minutes++) {
+                worn.Advance(60, Mind.Doing.Working);
+                if (minutes % 5 == 0) worn.Feel(Mind.Ev.Good);
+                if (minutes % 7 == 0) worn.Feel(Mind.Ev.Music);
+                if (worn.Feeling == Mind.Band.Happy || worn.Feeling == Mind.Band.Excited) { run++; longest = Math.Max(longest, run); } else run = 0;
+            }
+            Check(longest <= 75, "kept in high spirits by small good things, she still does not stay 'happy' for hours on end (longest " + longest + " min)");
+            Mind quiet = NewMind(0, time);
+            bool lonelyThere = false;
+            for (int i = 0; i < 180; i++) { quiet.Advance(60, i % 3 == 0 ? Mind.Doing.Reading : Mind.Doing.Present); if (quiet.Feeling == Mind.Band.Lonely) lonelyThere = true; }
+            Check(!lonelyThere, "three hours with the user there but never touching her: never 'lonely'");
+        }
+        // ---- Calm has shades, and each has its explanation.
+        {
+            Mind c = NewMind(0, time);
+            Check(c.Feeling == Mind.Band.Calm && c.Mild == Mind.Shade.Plain && c.Tone == null && c.WhyKey == "calm.plain", "at rest: plainly calm");
+            c.Put(Mind.Energy, 55);
+            Check(c.Mild == Mind.Shade.Drowsy && c.Tone == "sleepy" && c.WhyKey == "calm.drowsy", "energy half gone: calm but drowsy, and her words are sleepy");
+            c.Settle(); c.Put(Mind.Company, 50);
+            Check(c.Mild == Mind.Shade.Missing && c.Tone == null, "not touched for long: she misses the user a little, without the sad voice");
+            c.Settle(); c.Put(Mind.Boredom, 45);
+            Check(c.Mild == Mind.Shade.Restless, "a quiet stretch: looking for something to do");
+            c.Settle(); c.Put(Mind.Joy, 47);
+            Check(c.Mild == Mind.Shade.Low && c.Tone == "low", "a little down");
+            c.Settle(); c.Put(Mind.Joy, 60);
+            Check(c.Mild == Mind.Shade.Content, "content");
+            bool words = true;
+            foreach (int level in new[] { Mind.Joy, Mind.Energy, Mind.Irk, Mind.Company, Mind.Boredom }) {
+                foreach (double value in new[] { 5.0, 30, 47, 60, 70, 95 }) {
+                    c.Settle(); c.Put(level, value);
+                    foreach (string shown in new[] { c.Why(), c.Help(), c.EnergyNote(), MoodPanel.Word(c, false, false), MoodPanel.Word(c, true, false) }) {
+                        if (string.IsNullOrEmpty(shown) || shown.Length > 46) words = false;
+                        foreach (char ch in shown) if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')) words = false;
+                    }
+                }
+            }
+            Check(words, "the panel has a reason and an advice in Arabic for every state, each short enough for its line");
+            c.Settle(); c.Put(Mind.Joy, 70);
+            Check(MoodPanel.Word(c, true, false).StartsWith("مركّزة · ", StringComparison.Ordinal) && MoodPanel.Word(c, true, false).Contains(Mind.Band.Names[Mind.Band.Happy]), "working, the panel still says how she feels");
+        }
+        // ---- Yesterday leaves a small trace; the format before this one is still read.
+        {
+            Mind y = NewMind(0, time);
+            for (int i = 0; i < 6; i++) y.TaskEvent(Agents.Finished, i * 5 + 1, 0);
+            y.Feel(Mind.Ev.Won); y.Stroke(0);
+            string evening = y.Serialize();
+            time[0] = time[0].AddHours(10);
+            Mind next = NewMind(0, time);
+            next.Restore(evening); next.NewDay(1);
+            time[0] = time[0].AddHours(-10);
+            Mind bad = NewMind(0, time);
+            for (int i = 0; i < 4; i++) bad.Feel(Mind.Ev.TaskFail);
+            bad.Feel(Mind.Ev.Lost);
+            string badNight = bad.Serialize();
+            time[0] = time[0].AddHours(10);
+            Mind after = NewMind(0, time);
+            after.Restore(badNight); after.NewDay(1);
+            Mind running = NewMind(0, time);
+            for (int i = 0; i < 6; i++) running.TaskEvent(Agents.Finished, i * 5 + 1, 0);
+            running.NewDay(1);
+            time[0] = time[0].AddHours(-10);
+            Check(next.Echo >= 3 && next.Echo <= 6 && after.Echo <= -3 && after.Echo >= -6 && running.Echo == 0,
+                "a good day lifts the next morning a little, a bad one lowers it, and midnight in a running evening changes nothing (" + next.Echo.ToString("0.#") + ", " + after.Echo.ToString("0.#") + ")");
+            Check(evening.Split(' ').Length == 13 && evening.StartsWith("3 ", StringComparison.Ordinal) && Math.Abs(next.ClosedSeconds - 36000) < 5, "saved in the new format, and the time closed is known");
+            Mind old = NewMind(0, time);
+            long unix = (long)(time[0].ToUniversalTime() - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
+            old.Restore("2 7.51 0 81 5.24 31.65 0 23 3 20260105 " + unix);
+            Check(old.Get(Mind.Bond) == 23 && old.Get(Mind.Joy) <= 73 && old.Feeling != Mind.Band.Excited, "the format before this one still loads, with its crept-up mood half taken back (" + old.Get(Mind.Joy) + ")");
+            Mind lonely2 = NewMind(0, time);
+            lonely2.Put(Mind.Bond, 30); lonely2.Put(Mind.Company, 80);
+            bool longed = lonely2.Feeling == Mind.Band.Lonely;
+            lonely2.Feel(Mind.Ev.Back);
+            Check(longed && lonely2.Feeling != Mind.Band.Lonely, "her return ends the longing at once, even with the clock standing still");
+        }
         // Rest.
         Mind m3 = NewMind(0, time);
         m3.Put(Mind.Energy, 95);
@@ -814,6 +955,23 @@ static class Tests {
                     File.AppendAllText(rollout, "{\"timestamp\":\"2026-01-01T00:00:00Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"" + kinds[i] + "\"}}\n");
                     int got = wait();
                     Check(got == expect[i] && agents.Busy == (got == Agents.Started || got == Agents.Waiting), "codex " + kinds[i] + " -> " + got);
+                }
+                {   // a thread Codex runs by itself beside the user's: its little tasks are nobody's news
+                    string side = Path.Combine(codex, "rollout-side.jsonl");
+                    File.WriteAllText(side, "{\"timestamp\":\"2026-01-01T00:00:00Z\",\"type\":\"session_meta\",\"payload\":{\"session_id\":\"s\",\"parent_thread_id\":\"s\",\"originator\":\"Codex Desktop\",\"thread_source\":\"guardian_review\",\"model_provider\":\"x\"}}\n");
+                    bool quiet = true;
+                    foreach (string kind in new[] { "task_started", "task_complete", "task_started", "error" }) {
+                        File.AppendAllText(side, "{\"timestamp\":\"2026-01-01T00:00:00Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"" + kind + "\"}}\n");
+                        for (int i = 0; i < 12; i++) { Thread.Sleep(50); if (agents.Poll(now += 50) != 0 || agents.Busy) quiet = false; }
+                    }
+                    Check(quiet, "a Codex review thread beside the user's starts and ends nothing");
+                    string own = Path.Combine(codex, "rollout-own.jsonl");
+                    File.WriteAllText(own, "{\"timestamp\":\"2026-01-01T00:00:00Z\",\"type\":\"session_meta\",\"payload\":{\"session_id\":\"s\",\"originator\":\"Codex Desktop\",\"source\":\"vscode\",\"thread_source\":\"user\"}}\n");
+                    wait();
+                    File.AppendAllText(own, "{\"timestamp\":\"2026-01-01T00:00:00Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\"}}\n");
+                    Check(wait() == Agents.Started, "the user's own Codex thread still does");
+                    File.AppendAllText(own, "{\"timestamp\":\"2026-01-01T00:00:00Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\"}}\n");
+                    Check(wait() == Agents.Finished && !agents.Busy, "and its end is the end");
                 }
                 string head = "{\"parentUuid\":\"x\",\"isSidechain\":false,";
                 string filler = new string('z', 90000);     // real entries are long: the marker sits far into the line

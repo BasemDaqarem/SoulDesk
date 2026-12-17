@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -7,11 +8,13 @@ sealed partial class Azusa {
     const int PollMs = 450;
     const uint PresentMs = 22000;           // input within this time means the user is at the computer
     const long BatteryGapMs = 20 * 60000, AwayGreetMs = 5 * 60000;
-    const int BreakMinutes = 50;
+    static readonly int[] breakSteps = { 30, 50, 75, 100 };
+    int breakEvery = 50;                    // minutes of unbroken work before she suggests a pause
     const long TypingLineGapMs = 3 * 60000, LateGapMs = 45 * 60000, DanceAgainMs = 60000;
 
     // Options (menu and settings.txt).
     bool auto, link, speech, music, breaks, quiet, film, saver, events;
+    bool evGame = true, evClip = true, evDevice = true, evTyping = true;      // the kinds of things on the computer she reacts to, each of which can be turned off
     int days;                               // calendar days she has been started on
 
     bool asleep, greetAfterWake, walkBlocked;
@@ -117,7 +120,7 @@ sealed partial class Azusa {
         return null;
     }
     /// <summary>A match is running (League of Legends says so itself): her place is sword practice beside the player.</summary>
-    bool Playing { get { return events && rift != null && rift.InGame; } }
+    bool Playing { get { return events && evGame && rift != null && rift.InGame; } }
     bool clickThrough;                      // during a match clicks pass through her to the game
     long nextKillClip, nextDeathClip, nextAssist, nextObjective, nextAllyClip, nextTeamLine;
     int milestone;                          // a round number of days together, celebrated after the greeting
@@ -140,7 +143,7 @@ sealed partial class Azusa {
 
     /// <summary>A helper is busy, or the user is typing: her place is at her laptop.</summary>
     // Typing during a match is the game's chat. A helper at work counts during a match only when the user put the helpers first.
-    bool Working { get { return (link && (agents.Busy || trialHelper) && (!Playing || focus == FocusHelper)) || (events && ambient.Typing && !Playing); } }
+    bool Working { get { return (link && (agents.Busy || trialHelper) && (!Playing || focus == FocusHelper)) || (events && evTyping && ambient.Typing && !Playing); } }
     bool trialHelper;                       // for the trial: as if a helper were at work
 
     // A helper asked something in the middle of its work: after her wave she sits on the shelf and waits with the user,
@@ -254,7 +257,7 @@ sealed partial class Azusa {
             sceneStep = i; sceneOwn = true;
             sceneTrace.Add(next);
             // One line a story at most, and not in every story: she is seen all day.
-            if (step.Line != null && (step.Line != "sulk" || now >= nextSulk)
+            if (step.Line != null && (step.Line != "sulk" || (now >= nextSulk && mind.Feeling == Mind.Band.Cross))       // "hmph" is for when she is cross, not for when she is only sad
                 && Chats("scene", 1, (long)(sceneLineGap[pace] * (.8 + .6 * random.NextDouble())), true, now)) {
                 line = step.Line;
                 if (line == "sulk") nextSulk = now + 30 * 60000;
@@ -330,10 +333,13 @@ sealed partial class Azusa {
             moodAt = utc;
             uint idle = Idle();
             if (!locked) lockedAt = 0; else if (lockedAt == 0) lockedAt = now;
-            int doing = seconds > 300 || clip == Act.Sleep || (locked && now - lockedAt >= 600000) || idle >= 1800000 ? Mind.Doing.Resting
+            // A real rest is a long gap, a locked screen or half an hour away. Her own nap while the user reads is only a nap,
+            // and a pause of a few minutes is still the user being there.
+            bool rested = seconds > 300 || (locked && now - lockedAt >= 600000) || idle >= 1800000;
+            int doing = rested ? Mind.Doing.Resting : clip == Act.Sleep ? Mind.Doing.Napping
                 : Playing ? Mind.Doing.Playing : Watching || hiddenByQuiet ? Mind.Doing.Watching        // behind a film or a game the user is still there
                 : locked || idle > 300000 ? Mind.Doing.Away : Working ? Mind.Doing.Working
-                : music && ambient.Music ? Mind.Doing.Watching : idle > PresentMs ? Mind.Doing.Away : Mind.Doing.Present;
+                : music && ambient.Music ? Mind.Doing.Watching : idle > PresentMs ? Mind.Doing.Reading : Mind.Doing.Present;
             mind.Advance(seconds, doing);
             // Still cross: she lets it show now and then, without a clip.
             if (mind.Feeling == Mind.Band.Cross && clip == Act.Idle && now >= nextSulk && idle < PresentMs && !hiddenByQuiet && !bubble.Active && tapDue == 0) { nextSulk = now + 30 * 60000; Tell("sulk"); }
@@ -403,6 +409,10 @@ sealed partial class Azusa {
             if (trialThing != 0) { thing = trialThing; trialThing = 0; }
             power = trialPower; trialPower = 0;
         }
+        // What the user turned off never reaches her: neither as a clip, nor as a line, nor as a feeling.
+        if (!evGame && thing >= Happenings.GameStart) thing = 0;
+        if (!evDevice) { power = 0; if (thing >= Happenings.Drive && thing <= Happenings.Speakers) thing = 0; }
+        if (!evClip) { news = ClipWatch.News.None; if (thing == Happenings.Pdf) thing = 0; }
         if (thing == Happenings.Asked) { thing = 0; agents.Ask(); if (evt == 0) evt = Agents.Waiting; }      // Claude Code said so itself, through its hook
         if (thing >= Happenings.GameStart) lastRiftAt = now;
         if (session == 1) { locked = true; bubble.Dismiss(); SaveState(); }
@@ -483,7 +493,8 @@ sealed partial class Azusa {
         int bored = scene != null && clip != Act.Idle ? 0 : mind.IdleAction(away, now);       // a step on screen plays out first
         if (bored != 0) {
             if (bored == Act.Sleep) sleptAt = now;
-            Play(bored, bored == Act.Sleep ? "sleep" : bored == Act.Bored ? "bored" : null);
+            // The sigh is always seen; "I'm bored" is said only when she is.
+            Play(bored, bored == Act.Sleep ? "sleep" : bored == Act.Bored && (mind.Get(Mind.Boredom) >= 45 || trialSure) ? "bored" : null);
             return;
         }
         if (clip == Act.Idle && was > AwayGreetMs && idle < 1500) Play(Welcome(), BackLine());
@@ -505,7 +516,7 @@ sealed partial class Azusa {
         if (watching) watchSeen = now;
         if (watchBegan) { watchEndDue = 0; if (watchNew || watchFrom < 0) { watchFrom = now; watchMids = 0; nextWatchMid = now + 8 * 60000 + random.Next(4 * 60000); } }
         else if (!watching && wasWatching && watchFrom >= 0 && now - watchFrom >= 5 * 60000) watchEndDue = now + 20000;
-        bool typing = events && ambient.Typing && !Playing, sound = music && ambient.Music && !watching && !Playing;      // the sound of a video is not music to dance to
+        bool typing = events && evTyping && ambient.Typing && !Playing, sound = music && ambient.Music && !watching && !Playing;      // the sound of a video is not music to dance to
         bool typingBegan = typing && !wasTyping, musicBegan = sound && !wasMusic;
         wasTyping = typing; wasMusic = sound; wasWatching = watching;
         bool helping = link && agents.Busy;
@@ -522,8 +533,8 @@ sealed partial class Azusa {
             thing = 0;
             if (now >= nextTeamLine) { nextTeamLine = now + 20000; said = words; Say(Lines.Pick(words, random)); }
         }
-        else if (events && thing == Happenings.Killed && now < nextKillClip) { thing = 0; said = "kill"; Say(Lines.Pick("kill", random)); }
-        else if (events && thing == Happenings.Died && now < nextDeathClip) { thing = 0; said = "died"; Say(Lines.Pick("died", random)); }
+        else if (events && thing == Happenings.Killed && now < nextKillClip) { thing = 0; mind.Feel(Mind.Ev.Kill); Tell("kill"); }
+        else if (events && thing == Happenings.Died && now < nextDeathClip) { thing = 0; mind.Feel(Mind.Ev.Died); Tell("died"); }
         if (clipAct != 0) { act = clipAct; line = clipLine; }
         else if (events && session == 2) {                            // the computer was unlocked
             greetAfterWake = false;
@@ -567,7 +578,7 @@ sealed partial class Azusa {
             if (feeling == Mind.Band.Tired || feeling == Mind.Band.Cross) Tell("music");       // not in the mood to dance: a word about the song
             else { act = Act.Dance; line = "music"; }
         }
-        else if (breaks && !Playing && !Telling && ambient.WorkMinutes(now) >= BreakMinutes) { ambient.RestTaken(now); act = Act.Coffee; line = "break"; }
+        else if (breaks && !Playing && !Telling && ambient.WorkMinutes(now) >= breakEvery) { ambient.RestTaken(now); act = Act.Coffee; line = "break"; }
         else if (events && !Playing && DateTime.Now.Hour < 5 && idle < 60000 && now >= nextLate) { nextLate = now + LateGapMs; act = Act.Bored; line = "late"; }
         if (act == 0) return false;
         tapDue = 0; taps = 0;
@@ -630,13 +641,11 @@ sealed partial class Azusa {
     void SetEvents(bool on) {
         events = on;
         bool trial = Environment.GetEnvironmentVariable("AZUSA_TRIAL") != null;
-        if (on) {
-            if (clipWatch == null) clipWatch = new ClipWatch(() => clock.ElapsedMilliseconds, !trial);
-            if (rift == null && !trial) rift = new Rift(happenings.Post);
-        } else {
-            if (clipWatch != null) { clipWatch.Dispose(); clipWatch = null; }
-            if (rift != null) { rift.Dispose(); rift = null; }
-        }
+        // What is turned off is not merely ignored: nothing looks at the keyboard or asks the game any more.
+        if (on && evClip) { if (clipWatch == null) clipWatch = new ClipWatch(() => clock.ElapsedMilliseconds, !trial); }
+        else if (clipWatch != null) { clipWatch.Dispose(); clipWatch = null; }
+        if (on && evGame) { if (rift == null && !trial) rift = new Rift(happenings.Post); }
+        else if (rift != null) { rift.Dispose(); rift = null; }
     }
 
     bool ClipLine(int kind, string key, long now) {
@@ -760,43 +769,167 @@ sealed partial class Azusa {
         Play(first, words);
     }
 
+    static readonly string[] natures = {
+        "متوازنة في كل شيء: تفرح وتزعل باعتدال، وتتعب بعد نحو ساعتين من العمل.",
+        "يكفيها القليل لتفرح، لكن الفشل يؤلمها أكثر، وتصبر على النقر أقل. قلّما تغضب.",
+        "مزاجها عالٍ بطبعه، تنسى الزعل بسرعة، تملّ سريعاً إن لم يحدث شيء، وتتحمّل العمل أطول قليلاً.",
+        "هادئة ودافئة: قلّما تنزعج، وتردّ على التربيت بقلب.",
+        "مزاجها أدنى بطبعه: تنزعج بسرعة ويطول زعلها، وتلوم المهام الفاشلة.",
+        "تتحمّل العمل أطول من غيرها وتنام أبكر، ولا تملّ بسهولة.",
+        "تتعب أسرع من غيرها، تسهر أطول، وتغفو سريعاً إن تُركت وحدها." };
+    readonly Dictionary<int, Bitmap> shots = new Dictionary<int, Bitmap>();
+
+    Bitmap Shot(int act) {
+        Bitmap shot;
+        if (shots.TryGetValue(act, out shot)) return shot;
+        shot = SettingsWindow.Picture(clips[act], act == Act.Idle ? 0 : clips[act].Count / 2, 520, scratch);
+        shots[act] = shot;
+        return shot;
+    }
+
+    /// <summary>How she is right now, drawn on the first page of the settings: her picture, the feeling in a word, why, what helps, and the levels behind it.</summary>
+    void DrawState(Graphics g, RectangleF box, float s) {
+        int feeling = mind.Feeling;
+        int[] pose = { Act.Idle, Act.Glad, Act.Cheer, Act.Bored, Act.Sit, Act.Error, Act.Bored, Act.Scold };
+        int act = asleep ? Act.Sleep : Working ? Act.Work : Watching ? Act.Watch : pose[feeling];
+        using (var rtl = new StringFormat(StringFormatFlags.DirectionRightToLeft))
+        using (var one = new StringFormat(StringFormatFlags.DirectionRightToLeft | StringFormatFlags.NoWrap) { Trimming = StringTrimming.EllipsisCharacter })
+        using (var ink = new SolidBrush(Look.Ink)) using (var soft = new SolidBrush(SettingsWindow.Soft)) using (var deep = new SolidBrush(SettingsWindow.Deep))
+        using (var edge = new Pen(SettingsWindow.Line, 1)) {
+            // Her picture, in the pose of the moment.
+            var stage = new RectangleF(box.X, box.Y, 190 * s, box.Height);
+            using (var shape = Look.Rounded(stage, 16 * s)) {
+                using (var fill = new System.Drawing.Drawing2D.LinearGradientBrush(stage, Color.FromArgb(254, 236, 241), Color.FromArgb(249, 214, 224), 90f)) g.FillPath(fill, shape);
+                Bitmap shot = null;
+                try { shot = Shot(act); } catch (Exception error) { Log.Write("settings picture", error); }
+                if (shot != null) {
+                    float zoom = Math.Min((stage.Width - 10 * s) / shot.Width, (stage.Height - 14 * s) / shot.Height), pw = shot.Width * zoom, ph = shot.Height * zoom;
+                    System.Drawing.Drawing2D.GraphicsState before = g.Save();
+                    g.SetClip(shape, System.Drawing.Drawing2D.CombineMode.Intersect);
+                    g.DrawImage(shot, stage.X + (stage.Width - pw) / 2, stage.Bottom - ph, pw, ph);
+                    g.Restore(before);
+                }
+            }
+            // The feeling and its reason.
+            var card = new RectangleF(stage.Right + 14 * s, box.Y, box.Right - stage.Right - 14 * s, box.Height);
+            using (var fill = new SolidBrush(SettingsWindow.Card)) using (var shape = Look.Rounded(card, 16 * s)) { g.FillPath(fill, shape); g.DrawPath(edge, shape); }
+            float left = card.X + 20 * s, width = card.Width - 40 * s, y = card.Y + 16 * s;
+            using (var small = SettingsWindow.Face(12.5f, FontStyle.Regular, s)) using (var big = SettingsWindow.Face(25, FontStyle.Bold, s)) using (var body = SettingsWindow.Face(13.5f, FontStyle.Regular, s))
+            using (var bold = SettingsWindow.Face(13, FontStyle.Bold, s)) using (var tiny = SettingsWindow.Face(11.5f, FontStyle.Regular, s)) {
+                g.DrawString("تشعر الآن", small, soft, new RectangleF(left, y, width, 18 * s), one);
+                g.DrawString(MoodPanel.Word(mind, Working, asleep), big, ink, new RectangleF(left, y + 18 * s, width, 36 * s), one);
+                g.DrawString(mind.Why(), body, soft, new RectangleF(left, y + 58 * s, width, 20 * s), one);
+                g.DrawString("ما يساعدها: " + mind.Help(), body, deep, new RectangleF(left, y + 80 * s, width, 20 * s), one);
+                y += 112 * s;
+                g.DrawLine(edge, left, y, left + width, y);
+                y += 12 * s;
+                // The levels, three to a column.
+                float gap = 22 * s, column = (width - gap) / 2;
+                for (int i = 0; i < Mind.Levels; i++) {
+                    float x = left + (i < 3 ? column + gap : 0), top = y + (i % 3) * 40 * s;
+                    int value = mind.Get(i), trend = mind.Trend(i);
+                    g.DrawString(Mind.LevelNames[i], bold, ink, new RectangleF(x, top, column, 18 * s), one);
+                    using (var tint = new SolidBrush(Shade(Look.Levels[i])))
+                        g.DrawString(value + "%" + (trend > 0 ? " \u2191" : trend < 0 ? " \u2193" : ""), bold, tint, x, top);
+                    var track = new RectangleF(x, top + 23 * s, column, 7 * s);
+                    using (var back = new SolidBrush(Color.FromArgb(243, 234, 238))) using (var path = Look.Rounded(track, 3.5f * s)) g.FillPath(back, path);
+                    float fill = Math.Max(7 * s, column * value / 100f);
+                    if (value > 0) using (var tint = new SolidBrush(Look.Levels[i])) using (var path = Look.Rounded(new RectangleF(track.Right - fill, track.Y, fill, track.Height), 3.5f * s)) g.FillPath(tint, path);
+                }
+                y += 3 * 40 * s + 2 * s;
+                g.DrawLine(edge, left, y, left + width, y);
+                y += 10 * s;
+                double echo = mind.Echo;
+                string energy = asleep ? "الطاقة تعود وهي نائمة" : "الطاقة " + mind.EnergyNote();
+                g.DrawString(energy + (Math.Abs(echo) >= 1 ? "   ·   أثر أمس: " + (echo > 0 ? "يوم جميل" : "يوم صعب") : ""), tiny, soft, new RectangleF(left, y, width, 18 * s), one);
+                g.DrawString(mind.CauseCount > 0 ? "آخر ما أثّر فيها: " + mind.CauseText(0) : "لم يحدث شيء بعد منذ تشغيلها", tiny, soft, new RectangleF(left, y + 20 * s, width, 18 * s), one);
+            }
+        }
+    }
+
+    static Color Shade(Color c) { return Color.FromArgb((int)(c.R * .72), (int)(c.G * .72), (int)(c.B * .72)); }       // a level's colour, dark enough to read as text on white
+
+    void ToCorner(bool rightSide) {
+        Rectangle area = Screen.FromControl(this).WorkingArea;
+        Location = new Point(rightSide ? area.Right - Width - 24 : area.Left + 24, area.Bottom - Height);
+        Changed();
+    }
+
     PrefPage[] SettingsPages() {
         Bitmap[] art = {
             SettingsWindow.Picture(clips[Act.Idle], 0, 420, scratch), SettingsWindow.Picture(clips[Act.Work], 60, 420, scratch),
             SettingsWindow.Picture(clips[Act.Watch], 100, 420, scratch), SettingsWindow.Picture(clips[Act.Fight], 60, 420, scratch) };
+        Func<bool> reacting = () => events;
         return new[] {
-            new PrefPage("التركيز", "قد يعمل Claude، ويشتغل فيلم، وتبدأ مباراة في الوقت نفسه. اختر مع من تبقى أزوسا حينها.",
+            new PrefPage("حالها الآن", PrefPage.Heart, "كيف تشعر أزوسا في هذه اللحظة، ولماذا، وما الذي يغيّره.",
+                Pref.Draw(322, DrawState),
+                Pref.Group("كيف تتغيّر طاقتها"),
+                Pref.Say("العمل واللعب يأخذان نحو ثلث طاقتها في الساعة. غياب دقائق لا يعيد شيئاً يُذكر (نقطة كل 5 دقائق)؛ الذي يعيدها استراحة حقيقية: قفل الشاشة، أو ترك الجهاز نصف ساعة، أو إغلاق البرنامج."),
+                Pref.Do("لوحة المزاج", "نافذة صغيرة تبقى ظاهرة بجانبها", delegate { TogglePanel((ToolStripMenuItem)menu.Items[0]); }),
+                Pref.Do("ابدأ مزاجها من جديد", "يعيد المزاج والطاقة إلى البداية، وتبقى الأُلفة", delegate { mind.Settle(); Changed(); })) { Living = true },
+            new PrefPage("التركيز", PrefPage.Target, "قد يعمل Claude، ويشتغل فيلم، وتبدأ مباراة في الوقت نفسه. اختر مع من تبقى أزوسا حينها.",
                 Pref.Pictures(null,
                     new[] { "تلقائي", "Claude و Codex", "الفيلم", "اللعبة" },
                     new[] { "اللعبة، ثم الفيلم، ثم المساعد", "تبقى على لابتوبها تتابع الشغل", "تبقى جالسة تشاهد معك", "تبقى تتدرّب بسيفها" },
                     art, () => focus, k => { SetFocus(k); Changed(); }),
                 Pref.Say("هذا يحدّد ما تفعله بين الأحداث فقط. طلب موافقة من Claude، أو خطأ، أو قتل في المباراة يقاطعها دائماً ثم تعود إلى اختيارك."),
-                Pref.Toggle("تتابع Codex و Claude Code", "تجلس على لابتوبها ما دام مساعد يعمل", () => link, v => { link = v; Changed(); }),
-                Pref.Toggle("تشاهد معك الفيديو بملء الشاشة", "يوتيوب أو مشغّل فيديو: تجلس في الزاوية بدل أن تختفي", () => film, v => { film = v; Changed(); }),
-                Pref.Toggle("تتفاعل مع أحداث الجهاز والألعاب", "League of Legends، النسخ واللصق، الشاحن، الكتابة", () => events, v => { SetEvents(v); Changed(); })),
-            new PrefPage("الشخصية", "طبعها يحدّد ما تميل إليه حين تكون وحدها، وكيف تردّ عليك.",
+                Pref.Group("ما تتابعه"),
+                Pref.Toggle("Claude Code و Codex", "تجلس على لابتوبها ما دام مساعد يعمل، وتحتفل حين ينتهي", () => link, v => { link = v; Changed(); }),
+                Pref.Toggle("الفيديو بملء الشاشة", "يوتيوب أو مشغّل فيديو: تجلس في الزاوية وتشاهد معك", () => film, v => { film = v; Changed(); }),
+                Pref.Toggle("مباريات League of Legends", "تتدرّب بسيفها وتتفاعل مع القتل والموت والفوز", () => evGame, v => { evGame = v; SetEvents(events); Changed(); }).When(reacting)),
+            new PrefPage("المساعدون", PrefPage.Chat, "ما تفعله حين يعمل Claude Code أو Codex على جهازك.",
+                Pref.Toggle("تتابع Claude Code و Codex", "تفكّر عند بدء المهمة، تعمل معها، وتحتفل عند انتهائها", () => link, v => { link = v; Changed(); }),
+                Pref.Toggle("إشعار فوري من Claude Code", "تنبّهك حالما يطلب موافقة أو يسألك، دون انتظار", () => hook, v => { SetHook(v); Changed(); }).When(() => link),
+                Pref.Group("ما الذي ستراه"),
+                Pref.Say("بدء مهمة: تفكّر ثم تجلس على لابتوبها.  انتهاء المهمة: احتفال، ومع المهام المتتالية فرحة أهدأ حتى لا تتكرّر.  فشل: تأسف، ومع تكرار الفشل تنزعج.  سؤال في منتصف العمل: تلوّح لك ثم تجلس على الرف تنتظر جوابك وتذكّرك كل دقيقة ونصف."),
+                Pref.Say("في Codex تتابع محادثتك أنت فقط: المحادثات الجانبية التي يفتحها Codex لنفسه للمراجعة لا تُحسب مهمة، فلا تحتفل قبل أن ينتهي عملك فعلاً."),
+                Pref.Say("تقرأ من ملفات المساعدين نوع الحدث فقط (بدأ، انتهى، ينتظر). لا تقرأ ما تكتبه لهم ولا ما يردّون به.")),
+            new PrefPage("الشخصية", PrefPage.Face, "طبعها يحدّد ما تميل إليه حين تكون وحدها، وكيف تردّ عليك، وكم تتحمّل.",
                 Pref.Among("الطبع", Mind.Personalities, () => mind.Personality, k => { SetPersonality(k); Changed(); }),
-                Pref.Among("النشاط", new[] { "نشيطة", "متوسطة", "هادئة" }, () => pace, k => { SetPace(k, clock.ElapsedMilliseconds); Changed(); }),
-                Pref.Among("الحجم", new[] { "صغير", "وسط", "عادي", "كبير", "كبير جداً", "الأصلي" }, SizeStep, k => { SetHeight(sizeSteps[k]); Changed(); }),
+                Pref.Say(() => Mind.Personalities[mind.Personality] + ": " + natures[mind.Personality]),
+                Pref.Group("حضورها"),
+                Pref.Among("النشاط", new[] { "نشيطة", "متوسطة", "هادئة" }, () => pace, k => { SetPace(k, clock.ElapsedMilliseconds); Changed(); }).With("كم مرة تفعل شيئاً من نفسها"),
                 Pref.Toggle("تتصرّف من نفسها", "قصص قصيرة حسب مزاجها حين لا يحدث شيء", () => auto, v => { auto = v; Changed(); }),
-                Pref.Toggle("تتكلّم", "فقاعات كلام قصيرة فوق رأسها", () => speech, v => { speech = v; if (!v) bubble.Dismiss(); Changed(); }),
-                Pref.Do("لوحة المزاج", "كيف تشعر الآن ولماذا", delegate { TogglePanel((ToolStripMenuItem)menu.Items[0]); })),
-            new PrefPage("التفاعلات", "ما تنتبه له حولك. أطفئ ما لا تريده.",
-                Pref.Toggle("ترقص مع الموسيقى", "وتشاهد معك الفيديو في نافذة عادية", () => music, v => { music = v; Changed(); }),
-                Pref.Toggle("تذكّر بالاستراحة", "كل " + BreakMinutes + " دقيقة من العمل المتواصل", () => breaks, v => { breaks = v; Changed(); }),
+                Pref.Toggle("تتكلّم", "فقاعات كلام قصيرة فوق رأسها", () => speech, v => { speech = v; if (!v) bubble.Dismiss(); Changed(); })),
+            new PrefPage("المظهر", PrefPage.Frame, "حجمها ومكانها على الشاشة. يمكنك أيضاً سحبها بالفأرة إلى أي مكان.",
+                Pref.Among("الحجم", new[] { "صغير", "وسط", "عادي", "كبير", "كبير جداً", "الأصلي" }, SizeStep, k => { SetHeight(sizeSteps[k]); Changed(); }).With("الأصلي هو حجم المقاطع كما صُنعت، وهو الأوضح"),
+                Pref.Do("الزاوية اليمنى", "تعود إلى أسفل يمين الشاشة", delegate { ToCorner(true); }),
+                Pref.Do("الزاوية اليسرى", "تنتقل إلى أسفل يسار الشاشة", delegate { ToCorner(false); }),
+                Pref.Group("مع ملء الشاشة"),
                 Pref.Toggle("تختفي مع ملء الشاشة", "في الألعاب والعروض حتى لا تغطّي شيئاً", () => quiet, v => { quiet = v; Changed(); }),
-                Pref.Toggle("إشعار فوري من Claude Code", "تنبّهك حالما يطلب الموافقة", () => hook, v => { SetHook(v); Changed(); }),
+                Pref.Toggle("حركة أخف على البطارية", "إطارات أقل حين يعمل الجهاز على البطارية", () => saver, v => { saver = v; Changed(); })),
+            new PrefPage("التفاعلات", PrefPage.Bolt, "ما تنتبه له حولك. أطفئ ما لا تريده، كلٌّ على حدة.",
+                Pref.Toggle("ترقص مع الموسيقى", "وتشاهد معك الفيديو في نافذة عادية", () => music, v => { music = v; Changed(); }),
+                Pref.Toggle("تذكّر بالاستراحة", "كوب قهوة بعد عمل متواصل", () => breaks, v => { breaks = v; Changed(); }),
+                Pref.Among("بعد كم من العمل المتواصل", new[] { "30 دقيقة", "50 دقيقة", "75 دقيقة", "100 دقيقة" }, () => Math.Max(0, Array.IndexOf(breakSteps, breakEvery)), k => { breakEvery = breakSteps[k]; Changed(); }).When(() => breaks),
+                Pref.Group("أحداث الجهاز"),
+                Pref.Toggle("تتفاعل مع أحداث الجهاز", "المفتاح الرئيسي لكل ما تحته", () => events, v => { SetEvents(v); Changed(); }),
+                Pref.Toggle("النسخ واللصق والقراءة", "تنسخ معك، تلصق معك، وتقرأ حين تفتح ملف PDF", () => evClip, v => { evClip = v; SetEvents(events); Changed(); }).When(reacting),
+                Pref.Toggle("الكتابة", "تجلس تعمل بجانبك حين تكتب متواصلاً", () => evTyping, v => { evTyping = v; Changed(); }).When(reacting),
+                Pref.Toggle("الشاحن والشبكة والأجهزة", "الشاحن، انقطاع الإنترنت، USB، السماعات، انتهاء تنزيل", () => evDevice, v => { evDevice = v; Changed(); }).When(reacting),
+                Pref.Toggle("League of Legends", "القتل والموت والأهداف والفوز والخسارة", () => evGame, v => { evGame = v; SetEvents(events); Changed(); }).When(reacting),
+                Pref.Group("مناسبات"),
                 Pref.Do("عيد ميلادي…", "اليوم الذي تهنّئك فيه", delegate { AskBirthday(); })),
-            new PrefPage("النظام", "التشغيل والبطارية.",
+            new PrefPage("النظام", PrefPage.Gear, "التشغيل والإيقاف.",
                 Pref.Toggle("تشتغل مع ويندوز", "تظهر تلقائياً بعد تسجيل الدخول", Autostart, v => { SetAutostart(v); }),
-                Pref.Toggle("حركة أخف على البطارية", "إطارات أقل حين يعمل الجهاز على البطارية", () => saver, v => { saver = v; Changed(); }),
                 Pref.Toggle("إيقاف مؤقت", "تقف مكانها دون حركة ولا تفاعل", () => paused, v => { paused = v; if (pacer != null) pacer.Now(); }),
-                Pref.Do("أعدها إلى الزاوية", "إن ضاعت خارج الشاشة", delegate {
-                    Rectangle area = Screen.PrimaryScreen.WorkingArea;
-                    Location = new Point(area.Right - Width - 24, area.Bottom - Height);
-                    Changed();
+                Pref.Do("مجلد البرنامج", "الإعدادات وملف السجل azusa.log", delegate {
+                    try { System.Diagnostics.Process.Start(AppDomain.CurrentDomain.BaseDirectory); } catch (Exception error) { Log.Write("folder", error); }
                 }),
-                Pref.Do("إغلاق أزوسا", null, delegate { Close(); })) };
+                Pref.Do("إغلاق أزوسا", "مزاجها يُحفظ، ووقت الإغلاق يُحسب لها راحة", delegate { Close(); })),
+            new PrefPage("الخصوصية", PrefPage.Shield, "ما تنظر إليه أزوسا على جهازك، وما لا تنظر إليه أبداً.",
+                Pref.Group("لوحة المفاتيح"),
+                Pref.Say("ترصد اختصارات النسخ والقص واللصق فقط، وتعرف أنك تكتب من توقيت الضغطات لا من الحروف. لا تقرأ ما تكتبه، ولا تحفظه، ولا ترسله. وإن أطفأت «النسخ واللصق والقراءة» في صفحة التفاعلات توقّف هذا الرصد كلياً."),
+                Pref.Group("الحافظة"),
+                Pref.Say("تعرف أن شيئاً نُسخ وهل هو نص أو صورة لتختار ردّها. لا تفتح محتواه ولا تحفظه ولا ترسله."),
+                Pref.Group("النوافذ"),
+                Pref.Say("تقرأ اسم البرنامج الذي أمامك وعنوان نافذته لتعرف نوعه فقط: متصفح، مشغّل فيديو، لعبة. لا تسجّل العناوين."),
+                Pref.Group("Claude Code و Codex"),
+                Pref.Say("تقرأ من ملفاتهما نوع الحدث وتوقيته فقط. محادثاتك وعملك لا تُقرأ."),
+                Pref.Group("الإنترنت"),
+                Pref.Say("لا ترسل أزوسا شيئاً إلى الإنترنت. الاتصال الوحيد محلي على جهازك نفسه: مع League of Legends أثناء المباراة لمعرفة أحداثها."),
+                Pref.Group("ما يُحفظ"),
+                Pref.Say("ملف الإعدادات بجانب البرنامج: خياراتك، مكانها، مزاجها، وعدد أيامكما معاً. لا شيء غير ذلك.")) };
     }
 
     int SizeStep() {
@@ -807,7 +940,8 @@ sealed partial class Azusa {
 
     SettingsWindow MakeSettings() {
         return new SettingsWindow(SettingsPages(), SettingsWindow.Portrait(clips[Act.Idle], 256, scratch),
-            () => Mind.Personalities[mind.Personality] + "، " + (days <= 1 ? "أول يوم معاً" : days + " يوماً معاً"), tray != null ? tray.Icon : null);
+            () => Mind.Personalities[mind.Personality] + "، " + (days <= 1 ? "أول يوم معاً" : days + " يوماً معاً"),
+            () => MoodPanel.Word(mind, Working, asleep), tray != null ? tray.Icon : null);
     }
 
     void ShowSettings() {

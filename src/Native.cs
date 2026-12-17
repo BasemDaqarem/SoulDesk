@@ -64,25 +64,53 @@ static class Native {
 
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
-    static readonly string[] notGames = { "chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "vlc", "mpv", "mpc-hc", "mpc-hc64", "mpc-be64", "wmplayer",
-        "video.ui", "applicationframehost", "powerpnt", "explorer", "photos", "obs64", "zoom", "ms-teams", "teams", "acrobat", "acrord32", "code", "devenv", "windowsterminal",
+    // What kind of program has the whole screen. The lists are the usual full-screen programs; anything else is taken for a game.
+    public const int KindUnknown = 0, KindGame = 1, KindBrowser = 2, KindPlayer = 3, KindCall = 4, KindSlides = 5, KindOther = 6, KindFrame = 7;
+    public static readonly string[] KindNames = { "unknown", "game", "browser", "player", "call", "slides", "other", "app frame" };
+    static readonly string[] browsers = { "chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "chromium", "librewolf", "waterfox" };
+    static readonly string[] players = { "vlc", "mpv", "mpvnet", "mpc-hc", "mpc-hc64", "mpc-be", "mpc-be64", "wmplayer", "video.ui", "microsoft.media.player",
+        "potplayer", "potplayermini", "potplayermini64", "kmplayer", "smplayer", "gom" };
+    static readonly string[] calls = { "zoom", "ms-teams", "teams", "skype", "discord", "slack", "webex", "atmgr" };
+    static readonly string[] slides = { "powerpnt", "soffice.bin" };
+    static readonly string[] others = { "explorer", "photos", "obs64", "acrobat", "acrord32", "code", "devenv", "windowsterminal",
         "league of legends", "leagueclientux", "leagueclient", "riot client" };       // that game tells her itself when a match starts
+    static readonly string[] callTitles = { "Meet - ", "Google Meet", "Zoom", "Microsoft Teams", "Jitsi", "Whereby" };       // a call in a browser tab
+
+    /// <summary>The kind of the program in front, from its process name (lower case) and the title of its window.</summary>
+    public static int Kind(string process, string title) {
+        if (string.IsNullOrEmpty(process)) return KindUnknown;
+        if (Array.IndexOf(calls, process) >= 0) return KindCall;
+        if (Array.IndexOf(browsers, process) >= 0) {
+            foreach (string t in callTitles) if (title != null && title.IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0) return KindCall;
+            return KindBrowser;
+        }
+        if (Array.IndexOf(players, process) >= 0) return KindPlayer;
+        if (Array.IndexOf(slides, process) >= 0) return KindSlides;
+        if (process == "applicationframehost") return KindFrame;      // the window of a Store app: a player (Films & TV) as well as anything else
+        return Array.IndexOf(others, process) >= 0 ? KindOther : KindGame;
+    }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr window, System.Text.StringBuilder text, int max);
 
     /// <summary>The program in front (lower case, without ".exe") and the title of its window; empty when unknown.</summary>
-    public static void Foreground(out string process, out string title) {
-        process = ""; title = "";
+    public static void Foreground(out string process, out string title) { bool self; Foreground(out process, out title, out self); }
+
+    /// <summary>The same, with the window itself. "self": it is one of her own windows (her menu, the mood panel).</summary>
+    public static IntPtr Foreground(out string process, out string title, out bool self) {
+        process = ""; title = ""; self = false;
+        IntPtr window = IntPtr.Zero;
         try {
-            IntPtr window = GetForegroundWindow();
+            window = GetForegroundWindow();
             uint id;
             GetWindowThreadProcessId(window, out id);
-            if (id == 0) return;
+            if (id == 0) return window;
+            self = id == (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
             var text = new System.Text.StringBuilder(512);
             GetWindowTextW(window, text, text.Capacity);
             title = text.ToString();
             process = System.Diagnostics.Process.GetProcessById((int)id).ProcessName.ToLowerInvariant();
         } catch (Exception) { }
+        return window;
     }
 
     /// <summary>
@@ -90,20 +118,20 @@ static class Native {
     /// (browsers, players, slides, calls). Meant to be asked when the screen has just become busy.
     /// </summary>
     public static bool ForegroundLooksLikeGame() {
-        try {
-            uint id;
-            GetWindowThreadProcessId(GetForegroundWindow(), out id);
-            if (id == 0) return false;
-            string name = System.Diagnostics.Process.GetProcessById((int)id).ProcessName.ToLowerInvariant();
-            return Array.IndexOf(notGames, name) < 0;
-        } catch (Exception) { return false; }
+        string process, title; bool self;
+        Foreground(out process, out title, out self);
+        return !self && Kind(process, title) == KindGame;
+    }
+
+    /// <summary>What Windows says about the screen: 2 a full-screen program, 3 a full-screen game (exclusive), 4 presentation mode; anything else is free.</summary>
+    public const int ScreenFull = 2;
+    public static int ScreenState() {
+        int state;
+        return SHQueryUserNotificationState(out state) == 0 ? state : 0;
     }
 
     /// <summary>True while a full-screen app, a full-screen game or presentation mode owns the screen.</summary>
-    public static bool ScreenIsBusy() {
-        int state;
-        return SHQueryUserNotificationState(out state) == 0 && state >= 2 && state <= 4;
-    }
+    public static bool ScreenIsBusy() { int state = ScreenState(); return state >= 2 && state <= 4; }
 
     /// <summary>
     /// A top-down 32-bit premultiplied bitmap that a layered window shows directly.

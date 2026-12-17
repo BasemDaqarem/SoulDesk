@@ -72,7 +72,7 @@ sealed partial class Azusa {
         down = Capture = true; dragging = false; gliding = false; carry = Carry.None;
         pressAt = screen; anchor = Location; pressTime = clock.ElapsedMilliseconds;
         tapZone = ZoneAt(at);
-        trailCount = 0; shakes = 0; shakeDirection = 0; shakeRun = 0;
+        trailCount = 0; shakes = 0; shakeDirection = 0; shakeRun = 0; ledSaid = false;
     }
 
     /// <summary>The pointer moved with the button down. "p" is in screen pixels.</summary>
@@ -116,7 +116,10 @@ sealed partial class Azusa {
         walkLastX = p.X; walkTurn = 0; walkMovedAt = now; walkPhase = 0; shakes = 0;
         int recent = trailCount > 1 ? p.X - trail[(trailCount - 2) % trail.Length].X : 0;
         int toward = recent != 0 ? recent : p.X - (Left + Width / 2);
-        Play(toward >= 0 ? Act.WalkRight : Act.WalkLeft, null);
+        bool word = !ledSaid && now >= nextWalkLine && Answers(.4, now);     // once a press at most
+        ledSaid = true;
+        if (word) nextWalkLine = now + 60000;
+        Play(toward >= 0 ? Act.WalkRight : Act.WalkLeft, word ? "walk" : null);
     }
 
     /// <summary>Starts carrying her through the air.</summary>
@@ -124,7 +127,7 @@ sealed partial class Azusa {
         carry = Carry.Float;
         pressAt = p; anchor = Location;
         trailCount = 0; shakes = 0; shakeDirection = 0; shakeRun = 0;
-        Play(Act.Drag, fresh && random.Next(4) == 0 ? "carry" : null);
+        Play(Act.Drag, fresh && Answers(.5, now) ? "carry" : null);
     }
 
     /// <summary>
@@ -188,7 +191,8 @@ sealed partial class Azusa {
             dragging = false;
             if (was == Carry.Walk) { Play(Rest(), null); return; }         // she stops where she was led to, and goes back to what she was at
             if (shakes >= ShakeTurns && now - shakeAt < 900) { Play(mind.Shaken(), "shaken"); return; }
-            if (!Throw(now)) Play(Rest(), null);
+            if (!Throw(now)) Play(Rest(), Answers(.35, now) ? "put_down" : null);
+            else if (Answers(.6, now)) Tell("thrown");          // a word only: she glides on in the same clip
             return;
         }
         if (clip == Act.Sleep) { greetAfterWake = false; mind.IdleAction(0, now); mind.Feel(Mind.Ev.Woken); Play(Act.Wake, "wake"); return; }
@@ -202,9 +206,12 @@ sealed partial class Azusa {
     void ResolveTaps(long now) {
         tapDue = 0;
         bool tooMuch = mind.TooMuch(taps);
-        int answer = mind.Tap(taps, tapZone, now);
+        int count = taps, answer = mind.Tap(taps, tapZone, now);
         taps = 0;
-        Play(answer, tooMuch ? "annoyed" : answer == Act.Heart ? "heart" : null);
+        string key = TapLine(count, answer, tooMuch);
+        // A protest, a heart and a cross answer always come with their word; the other taps mostly do.
+        bool always = key == "annoyed" || key == "heart" || key == "heart_dance" || key == "tap_scold";
+        Play(answer, key != null && (always || Answers(count == 1 ? .7 : .85, now)) ? key : null);
     }
 
     void Hover(Point at) {

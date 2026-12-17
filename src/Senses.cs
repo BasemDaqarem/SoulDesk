@@ -459,13 +459,30 @@ sealed class Ambient {
         wasOnline = online; wasFull = full;
 
         BatteryLow = OnBattery && power.BatteryLifePercent > 0 && power.BatteryLifePercent <= .15f;
-        if (!listen) { Music = false; heard = samples = 0; return; }
-        Peak = ReadPeak(now);
+        if (!listen) { Music = Video = false; heard = samples = loudRun = 0; return; }
+        Peak = pretend ? (pretendSound ? .2f : 0f) : ReadPeak(now);
+        bool loud = Peak > .015f;
         samples = Math.Min(samples + 1, 22);
-        heard = Math.Max(0, Math.Min(22, heard + (Peak > .015f ? 1 : -3)));
+        heard = Math.Max(0, Math.Min(22, heard + (loud ? 1 : -3)));
+        loudRun = loud ? Math.Min(loudRun + 1, 1000) : 0;
         Music = samples >= 22 && heard >= 19;
-        Video = Music && ScreenKeptOn();
+        keptOn = pretend ? pretendKept : ScreenKeptOn();
+        Video = Music && keptOn;
+        if (Video) videoAt = now;
     }
+
+    int loudRun; bool keptOn; long videoAt = long.MinValue / 2;
+    bool pretend, pretendSound, pretendKept;
+    /// <summary>A program keeps the display on (read together with the sound).</summary>
+    public bool KeptOn { get { return keptOn; } }
+    /// <summary>When Video was last true.</summary>
+    public long VideoAt { get { return videoAt; } }
+    /// <summary>Sound without a single gap for about ten seconds: not a quiet scene.</summary>
+    public bool Steady { get { return loudRun >= 22; } }
+    /// <summary>For the trial and the checks: sound and "display kept on" as told, without listening to the computer.</summary>
+    public void PretendVideo(bool sound, bool kept) { pretend = true; pretendSound = sound; pretendKept = kept; }
+    /// <summary>For the trial: as if this sound had been going for ten seconds already.</summary>
+    public void Prime() { samples = 22; heard = pretendSound ? 22 : 0; loudRun = pretendSound ? 22 : 0; }
 
     /// <summary>Sound is playing while a program keeps the screen on, as players and browsers do for a running video.</summary>
     public bool Video { get; private set; }

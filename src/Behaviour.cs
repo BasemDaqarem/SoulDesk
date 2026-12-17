@@ -11,7 +11,7 @@ sealed partial class Azusa {
     const long TypingLineGapMs = 3 * 60000, LateGapMs = 45 * 60000, DanceAgainMs = 60000;
 
     // Options (menu and settings.txt).
-    bool auto, link, speech, music, breaks, quiet, saver, events;
+    bool auto, link, speech, music, breaks, quiet, film, saver, events;
     int days;                               // calendar days she has been started on
 
     bool asleep, greetAfterWake, walkBlocked;
@@ -28,8 +28,93 @@ sealed partial class Azusa {
     int Welcome() { return mind.Welcome(); }
     bool Hello { get { return helloShown && (clip == Act.Greet || clip == Act.Glad); } }
     bool helloShown;                        // the wave or sway on screen is a hello, not "a helper is waiting" or "the internet is back"
-    /// <summary>A video is running: she sits down with popcorn for as long as it does.</summary>
-    bool Watching { get { return music && ambient.Video && !Playing; } }
+    /// <summary>
+    /// A video is running. A quiet scene does not end it: the sound may pause for as long as the player keeps the
+    /// display awake (up to 45 s), and for ten seconds otherwise, before she takes it for over.
+    /// </summary>
+    bool VideoOn { get { return !Playing && (ambient.Video || clock.ElapsedMilliseconds - ambient.VideoAt < (ambient.KeptOn ? 45000 : 10000)); } }
+    /// <summary>She sits down with popcorn for as long as the video runs.</summary>
+    bool Watching { get { return (music || filming) && VideoOn; } }
+
+    // ------------------------------------------------------------------ a film on the whole screen
+    // A browser or a player in full screen with a video running does not hide her (the option "watches the
+    // full-screen video with you"): she takes a small seat in the corner, above the player's controls, and goes
+    // back to her own place and size when it is over. A game, a call or a presentation still hides her.
+
+    bool filming, homeSaved, filmHello, gameBack;
+    Rectangle home;                         // her own place and size, while she sits beside the film
+    long nextFilmHello, gameCheerAt;
+    int lastScreen, lastKind; string lastFront = "";
+
+    /// <summary>Her seat beside a film: at most 28% of the screen high and never larger than she is, in the bottom right corner, clear of the player's bar.</summary>
+    internal static Rectangle FilmSeat(Rectangle screen, int ownHeight) {
+        int h = Math.Min(ownHeight, Math.Max(MinHeight, screen.Height * 28 / 100)), w = h * 2 / 3;
+        int x = screen.Right - w - screen.Width * 2 / 100, y = screen.Bottom - h - screen.Height * 11 / 100;
+        return new Rectangle(Math.Max(screen.Left, x), Math.Max(screen.Top, y), w, h);
+    }
+
+    void EnterFilm(long now, IntPtr window) {
+        filming = true; filmHello = true;
+        EndScene(now);
+        Rectangle screen = (window != IntPtr.Zero ? Screen.FromHandle(window) : Screen.FromRectangle(Bounds)).Bounds;
+        if (screen.Contains(Left + Width / 2, Top + Height / 2)) {       // on another screen she is in nobody's way: she watches from where she is
+            home = Bounds; homeSaved = true;
+            Bounds = FilmSeat(screen, Height);
+            ApplySize();
+        }
+        if (clip != Act.Watch && !Working) Play(Act.Watch, null);
+    }
+
+    void LeaveFilm() {
+        filming = false; filmHello = false;
+        if (!homeSaved) return;
+        homeSaved = false;
+        Bounds = Keep(home);
+        ApplySize();
+    }
+
+    long watchSeen = long.MinValue / 2, watchFrom = -1, nextWatchMid, watchEndDue, lastRiftAt, nextFightLine, nextWalkLine;
+    int watchMids;
+    int plays;                              // clips started so far (the trial tells a restart by it)
+    bool ledSaid;
+
+    // ------------------------------------------------------------------ answers to being touched
+    bool shownNews;                         // the bubble on screen is news (a task, the battery, the match), not small talk
+    readonly long[] touchTimes = { long.MinValue / 2, long.MinValue / 2, long.MinValue / 2, long.MinValue / 2 };
+    int touchAt;
+    static readonly string[] smallTalk = { "heart", "heart_dance", "annoyed", "curious", "held", "stroke", "carry", "walk", "thrown", "put_down", "sit", "sulk", "fight_quiet", "game_back" };
+    static bool Small(string key) { return key.StartsWith("tap_") || key.StartsWith("self_") || key.StartsWith("watch_") || Array.IndexOf(smallTalk, key) >= 0; }
+
+    /// <summary>
+    /// A touch gets a word with these odds: not over news that is still being read, and less often once four
+    /// touches in two minutes have had theirs. The clip always answers.
+    /// </summary>
+    bool Answers(double odds, long now) {
+        if (!speech || hiddenByQuiet || locked) return false;
+        if (bubble.Active && shownNews && now < shownEnd) return false;
+        if (now - touchTimes[touchAt] < 120000) odds *= .4;
+        if (!trialSure && random.NextDouble() >= odds) return false;
+        touchTimes[touchAt] = now; touchAt = (touchAt + 1) % touchTimes.Length;
+        return true;
+    }
+
+    /// <summary>The words that go with an answer to taps, by what she does.</summary>
+    internal static string TapLine(int taps, int answer, bool tooMuch) {
+        if (tooMuch) return "annoyed";
+        switch (answer) {
+            case Act.Heart: return "heart";
+            case Act.Dance: return taps == 2 ? "heart_dance" : "tap_dance";
+            case Act.Pat: return "tap_pat";
+            case Act.Shy: return "tap_shy";
+            case Act.Joke: return "tap_joke";
+            case Act.Laugh: return "tap_laugh";
+            case Act.Butterfly: return "tap_butterfly";
+            case Act.Curious: return "curious";
+            case Act.Greet: return "tap_greet";
+            case Act.Scold: return "tap_scold";
+        }
+        return null;
+    }
     /// <summary>A match is running (League of Legends says so itself): her place is sword practice beside the player.</summary>
     bool Playing { get { return events && rift != null && rift.InGame; } }
     bool clickThrough;                      // during a match clicks pass through her to the game
@@ -78,6 +163,7 @@ sealed partial class Azusa {
         string text = Lines.Pick(key, tone, random, out toned);
         said = key; saidTone = toned ? tone : null;
         Say(text);
+        shownNews = !Small(key);
         int felt;
         if (feltBy.TryGetValue(key, out felt)) mind.Feel(felt);
     }
@@ -230,20 +316,33 @@ sealed partial class Azusa {
 
     void Sense(long now) {
         uint idle = Idle();
-        ambient.Sample(now, idle, music);
+        ambient.Sample(now, idle, music || film);         // the film option also needs to hear whether a video is running
         player.MinStep = saver && ambient.OnBattery ? 2 : 1;       // on battery the CPU is throttled: prepare half as many new frames
 
         // Stay out of the way of full-screen apps, games and presentations.
-        bool busyNow = trialDir == null ? Native.ScreenIsBusy() : trialScreen;
+        int screen = trialDir == null ? Native.ScreenState() : trialScreen ? trialState : 0;
+        bool busyNow = screen >= 2 && screen <= 4;
+        string front = "", title = ""; bool self = false; IntPtr frontWindow = IntPtr.Zero;
+        if (busyNow || filming) { if (trialDir == null) frontWindow = Native.Foreground(out front, out title, out self); else front = trialFront ?? ""; }
+        int kind = Native.Kind(front, title);
+        if (self) { screen = lastScreen; busyNow = wasBusy; front = lastFront; kind = lastKind; }      // her own menu or panel is in front: nothing is decided from that
+        lastScreen = screen; lastFront = front; lastKind = kind;
         // A game has just taken the whole screen: she cheers the player on, and only then steps aside.
-        if (busyNow && !wasBusy && events && trialDir == null && !locked && Native.ForegroundLooksLikeGame()) {
-            cheerUntil = now + 160L * 1000 / Clip.Fps;
+        if (busyNow && !wasBusy && events && !locked && kind == Native.KindGame) {
+            cheerUntil = now + 160L * 1000 / Clip.Fps; gameCheerAt = now;
             Play(Act.Cheer, "game");
         }
+        if (!busyNow && wasBusy && gameCheerAt > 0) { gameBack = now - gameCheerAt >= 5 * 60000; gameCheerAt = 0; }
         wasBusy = busyNow;
-        bool busyScreen = quiet && busyNow && now >= cheerUntil && !Playing;       // she stays for a match she reacts to
+        // A film in full screen: she moves to her small seat instead of hiding, for as long as it runs.
+        bool fits = film && screen == Native.ScreenFull && (kind == Native.KindBrowser || kind == Native.KindPlayer || kind == Native.KindFrame) && VideoOn && !locked && !Playing;
+        if (!down && !dragging && !gliding) {
+            if (!filming && fits) EnterFilm(now, frontWindow);
+            else if (filming && !fits) LeaveFilm();
+        }
+        bool busyScreen = quiet && busyNow && now >= cheerUntil && !Playing && !filming;       // she stays for a match she reacts to, and for a film
         if (Playing != clickThrough) {          // over a game a click meant for the game must not land on her
-            clickThrough = Playing;
+            clickThrough = Playing; lastRiftAt = now;
             Native.ClickThrough(Handle, clickThrough);
         }
         if (busyScreen != hiddenByQuiet) {
@@ -251,6 +350,8 @@ sealed partial class Azusa {
             if (busyScreen) bubble.Dismiss();
             Native.ShowWindow(Handle, busyScreen ? Native.SW_HIDE : Native.SW_SHOWNOACTIVATE);
         }
+        if (filmHello && !hiddenByQuiet) { filmHello = false; if (now >= nextFilmHello) { nextFilmHello = now + 20 * 60000; Tell("watch_full"); } }
+        if (gameBack && !hiddenByQuiet) { gameBack = false; if (Chats("game_back", 1, 30 * 60000, false, now)) Tell("game_back"); }
 
         int evt = agents.Poll(now);
         int power = ambient.TakePowerEvent();
@@ -263,11 +364,12 @@ sealed partial class Azusa {
             power = trialPower; trialPower = 0;
         }
         if (thing == Happenings.Asked) { thing = 0; if (evt == 0) evt = Agents.Waiting; }      // Claude Code said so itself, through its hook
+        if (thing >= Happenings.GameStart) lastRiftAt = now;
         if (session == 1) { locked = true; bubble.Dismiss(); SaveState(); }
         else if (session == 2) { locked = false; if (clipWatch != null) clipWatch.Refresh(); }
         // Her own story stops when there is work, a film or a match, and when nobody can see her. This also covers the
         // step in which she sits at her laptop by herself: typing that begins then starts no clip, so nothing else would end it.
-        if (scene != null && (Working || Watching || Playing || hiddenByQuiet || locked || asleep)) EndScene(now);
+        if (scene != null && (Working || Watching || Playing || filming || hiddenByQuiet || locked || asleep)) EndScene(now);
 
         // Whatever happens while she is in the user's hand, or while the computer is locked, waits until
         // she is free again: a finished task is still celebrated, a plugged charger still noticed.
@@ -297,6 +399,19 @@ sealed partial class Azusa {
         uint was = lastIdle;
         lastIdle = idle;
         if (React(now, idle, power, session, thing, news)) return;
+        // Small talk beside a film and during a long quiet stretch of a match: rare, and never right after a quiet scene.
+        if (watchEndDue > 0 && now >= watchEndDue) {
+            watchEndDue = 0; watchFrom = -1;
+            if (!Watching && !asleep && Chats("watch_end", 1, 20 * 60000, false, now)) Tell("watch_end");
+        }
+        if (Watching && clip == Act.Watch && ambient.Steady && watchMids < 3 && now >= nextWatchMid && Chats("watch_mid", 1, 10 * 60000, false, now)) {
+            watchMids++; nextWatchMid = now + 10 * 60000 + random.Next(6 * 60000);
+            Tell("watch_mid");
+        }
+        if (Playing && (clip == Act.Fight || clip == Act.Idle) && now - lastRiftAt >= 4 * 60000 && now >= nextFightLine && Chats("fight_quiet", 1, 0, false, now)) {
+            nextFightLine = now + 6 * 60000 + random.Next(3 * 60000);
+            Tell("fight_quiet");
+        }
         // Back at the computer after a task finished unseen: she tells the good news.
         if (missed > 0 && !asleep && was > 60000 && idle < 1500 && !(link && agents.Busy)) {
             missed = 0; mind.IdleAction(0, now); taskEnd = now;
@@ -305,7 +420,7 @@ sealed partial class Azusa {
         }
         // During a match: after a short stand she takes up the sword again.
         if (Playing && clip == Act.Idle && now >= fightRestUntil && !asleep && !down && tapDue == 0 && !menu.Visible) { Play(Act.Fight, null); return; }
-        if (!auto || tapDue != 0 || menu.Visible || (link && agents.Busy) || Watching) return;      // nor does she get bored or sleepy during a film
+        if (!auto || tapDue != 0 || menu.Visible || (link && agents.Busy) || Watching || filming) return;      // nor does she get bored or sleepy during a film
 
         uint away = (uint)Math.Min((long)idle, now - taskEnd);
         if (asleep) {
@@ -338,6 +453,10 @@ sealed partial class Azusa {
     /// </summary>
     bool React(long now, uint idle, int power, int session, int thing, ClipWatch.News news) {
         bool watching = Watching, watchBegan = watching && !wasWatching;
+        bool watchNew = now - watchSeen > 180000;            // not the same film after a pause
+        if (watching) watchSeen = now;
+        if (watchBegan) { watchEndDue = 0; if (watchNew || watchFrom < 0) { watchFrom = now; watchMids = 0; nextWatchMid = now + 8 * 60000 + random.Next(4 * 60000); } }
+        else if (!watching && wasWatching && watchFrom >= 0 && now - watchFrom >= 5 * 60000) watchEndDue = now + 20000;
         bool typing = events && ambient.Typing && !Playing, sound = music && ambient.Music && !watching && !Playing;      // the sound of a video is not music to dance to
         bool typingBegan = typing && !wasTyping, musicBegan = sound && !wasMusic;
         wasTyping = typing; wasMusic = sound; wasWatching = watching;
@@ -393,7 +512,7 @@ sealed partial class Azusa {
             if (clip != Act.Work) { act = Act.Work; line = words; }
             else if (words != null) { said = words; Say(Lines.Pick(words, random)); }      // she had just sat down to it by herself
         }
-        else if (watchBegan && !helping) { act = Act.Watch; line = "watch"; }
+        else if (watchBegan && !helping && clip != Act.Watch) { act = Act.Watch; line = watchNew && !filming ? "watch" : null; }      // in her seat beside a full-screen film she says so there
         else if (musicBegan && !helping && now >= nextDance && idle < 120000) {
             nextDance = now + DanceAgainMs;
             int feeling = mind.Feeling;
@@ -433,6 +552,7 @@ sealed partial class Azusa {
         }
         if (Working) return Act.Work;
         if (Watching) return Act.Watch;         // back to the film after whatever interrupted it
+        if (filming) return Act.Idle;           // the film is paused: she waits in her seat
         if (scene != null) return SceneNext(now, out line);
         if (!auto || clip != Act.Idle || menu.Visible || Idle() > PresentMs || now < nextSelf) return Act.Idle;
         return SceneBegin(now, out line);
@@ -587,6 +707,7 @@ sealed partial class Azusa {
         Option("ترقص مع الموسيقى", () => music, v => music = v);
         Option("تذكّر بالاستراحة كل " + BreakMinutes + " دقيقة", () => breaks, v => breaks = v);
         Option("تختفي مع ملء الشاشة", () => quiet, v => quiet = v);
+        Option("تشاهد معك الفيديو بملء الشاشة", () => film, v => film = v);
         Option("حركة أخف على البطارية", () => saver, v => saver = v);
         Option("تتفاعل مع أحداث الجهاز", () => events, SetEvents);
         Option("إشعار فوري من Claude Code عند طلب الموافقة", () => hook, SetHook);

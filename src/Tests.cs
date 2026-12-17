@@ -169,7 +169,7 @@ static class Tests {
     public static bool Run(string[] args) {
         try {
             switch (args[0]) {
-                case "test": Clips(); Blending(); Moods(); Stories(); Pulls(); Helpers(); Things(); Copying(); League(); SettingsFile(); Decoder(); Say("ALL OK"); break;
+                case "test": Clips(); Blending(); Moods(); Stories(); Words(); Pulls(); Helpers(); Things(); Copying(); League(); SettingsFile(); Decoder(); Say("ALL OK"); break;
                 case "hook": {      // AzusaTest.exe hook on|off|check : the Claude Code hook that points at Azusa.exe
                     if (args[1] == "check") {
                         string text = File.ReadAllText(ClaudeHook.SettingsPath), same = ClaudeHook.Apply(text, ClaudeHook.Installed(), Path.Combine(dir, "Azusa.exe"));
@@ -192,7 +192,21 @@ static class Tests {
                     }
                     break;
                 }
-                case "moods": listing = true; Moods(); Stories(); break;       // AzusaTest.exe moods : the mood checks alone, listing every failure
+                case "moods": listing = true; Moods(); Stories(); Words(); break;
+                case "front": {     // AzusaTest.exe front [seconds] : what she would make of the program in front, once a second (for checking a real full-screen video)
+                    var ears = new Ambient();
+                    for (int i = 0, n = (args.Length > 1 ? int.Parse(args[1]) : 30) * 2; i < n; i++) {
+                        ears.Sample(i * 500L, 0, true);
+                        if (i % 2 == 1) {
+                            string process, title; bool self;
+                            Native.Foreground(out process, out title, out self);
+                            int state = Native.ScreenState();
+                            Say(string.Format("screen={0} front={1} kind={2} sound={3} kept-on={4} video={5}", state, process, Native.KindNames[Native.Kind(process, title)], ears.Music, ears.KeptOn, ears.Video));
+                        }
+                        System.Threading.Thread.Sleep(500);
+                    }
+                    break;
+                }       // AzusaTest.exe moods : the mood checks alone, listing every failure
                 case "mood": MoodDay(args.Length > 1 ? args[1] : "0", args.Length > 2 ? args[2] : "productive"); break;      // AzusaTest.exe mood [0-6|all] [scenario] : her levels over a scripted day
                 case "lol": Say(Rift.Probe()); break;       // AzusaTest.exe lol : what League of Legends serves right now
                 case "screen": {    // AzusaTest.exe screen : is the "a program keeps the screen on" reading alive?
@@ -289,6 +303,96 @@ static class Tests {
     static bool Same(Mind a, Mind b) {
         for (int i = 0; i < Mind.Levels; i++) if (Math.Abs(a.Get(i) - b.Get(i)) > 1) return false;
         return true;
+    }
+
+    /// <summary>What she says: every line is short, in English, said by one moment only, and not said twice running.</summary>
+    static void Words() {
+        string[] banned = { "love you", "in love", "kiss", "sexy", "hot", "body", "date", "darling", "babe", "touch", "naughty", "cuddle", "bed with" };
+        string[] often = { "tap_pat", "tap_shy", "tap_joke", "tap_greet", "tap_laugh", "tap_butterfly", "tap_dance", "curious", "heart", "annoyed", "held", "carry", "walk", "thrown", "put_down",
+            "start", "done", "kill", "died", "watch", "watch_mid", "fight_quiet", "typing", "music" };
+        var where = new System.Collections.Generic.Dictionary<string, string>();
+        int keys = 0, lines = 0;
+        foreach (string key in Lines.Keys) {
+            string[] set = Lines.All(key);
+            keys++; lines += set.Length;
+            bool plain = key.IndexOf('.') < 0;
+            Check(set.Length >= (Array.IndexOf(often, key) >= 0 ? 6 : plain ? 2 : 1), "enough lines for " + key + " (" + set.Length + ")");
+            foreach (string line in set) {
+                string shown = string.Format(line, 12);
+                Check(shown.Length > 0 && shown.Length <= 45, "a line fits its bubble: " + key + " \"" + line + "\" (" + shown.Length + ")");
+                foreach (char c in line) Check((c >= ' ' && c < 127) || c == '\u2661' || c == '\u266A', "plain characters only: " + key + " \"" + line + "\"");
+                string lower = " " + line.ToLowerInvariant() + " ";
+                foreach (string word in banned)
+                    foreach (string edge in new[] { " ", ".", "!", "?", ",", "~" }) Check(lower.IndexOf(" " + word + edge, StringComparison.Ordinal) < 0, "nothing that could be read the wrong way: " + key + " \"" + line + "\"");
+                string other;
+                if (where.TryGetValue(line, out other)) Check(other.Split('.')[0] == key.Split('.')[0] && other != key, "a sentence belongs to one moment: \"" + line + "\" (" + other + ", " + key + ")");
+                else where[line] = key;
+            }
+        }
+        // Not twice running, and with eight lines not within five.
+        var dice = new Random(7);
+        foreach (string key in Lines.Keys) {
+            string[] set = Lines.All(key);
+            if (set.Length < 2 || key.IndexOf('.') >= 0) continue;
+            Lines.Forget();
+            var said = new System.Collections.Generic.List<string>();
+            int bar = set.Length * 2 / 3;
+            for (int i = 0; i < 300; i++) {
+                string line = Lines.Pick(key, dice);
+                for (int back = 1; back <= bar && back <= said.Count; back++) Check(said[said.Count - back] != line, "not said again so soon: " + key);
+                said.Add(line);
+            }
+            var all = new System.Collections.Generic.HashSet<string>(said);
+            Check(all.Count == set.Length, "every line of " + key + " gets its turn");
+        }
+        Lines.Forget();
+        bool toned;
+        string first = Lines.Pick("back", "lonely", dice, out toned), second = Lines.Pick("back", "lonely", dice, out toned);
+        Check(toned && first != second, "the lines in a tone do not repeat either");
+        Lines.Forget();
+        // Every answer to a tap has its words.
+        foreach (int answer in new[] { Act.Heart, Act.Dance, Act.Pat, Act.Shy, Act.Joke, Act.Laugh, Act.Butterfly, Act.Curious, Act.Greet, Act.Scold })
+            for (int n = 1; n <= 3; n++) Check(Lines.Pick(Azusa.TapLine(n, answer, false), dice) != null, "a tap answered with " + Act.Names[answer] + " has words");
+        Check(Azusa.TapLine(9, Act.Error, true) == "annoyed" && Azusa.TapLine(2, Act.Dance, false) == "heart_dance" && Azusa.TapLine(1, Act.Idle, false) == null, "protest, the dance after a heart, and nothing for nothing");
+        Lines.Forget();
+        // The program in front.
+        foreach (string name in new[] { "chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "vlc", "mpv", "mpc-hc", "mpc-hc64", "mpc-be64", "wmplayer", "video.ui", "applicationframehost", "powerpnt",
+            "explorer", "photos", "obs64", "zoom", "ms-teams", "teams", "acrobat", "acrord32", "code", "devenv", "windowsterminal", "league of legends", "leagueclientux", "leagueclient", "riot client" })
+            Check(Native.Kind(name, "") != Native.KindGame && Native.Kind(name, "") != Native.KindUnknown, "an ordinary full-screen program is not taken for a game: " + name);
+        Check(Native.Kind("eldenring", "ELDEN RING") == Native.KindGame && Native.Kind("", "") == Native.KindUnknown, "an unknown program in full screen is taken for a game");
+        Check(Native.Kind("chrome", "Cats - YouTube - Google Chrome") == Native.KindBrowser && Native.Kind("vlc", "film.mkv") == Native.KindPlayer && Native.Kind("applicationframehost", "Films & TV") == Native.KindFrame, "browsers and players can show a film");
+        Check(Native.Kind("chrome", "Meet - abc-defg-hij - Google Chrome") == Native.KindCall && Native.Kind("zoom", "Zoom Meeting") == Native.KindCall && Native.Kind("powerpnt", "Slides") == Native.KindSlides, "a call or a presentation is not a film");
+        // Her seat beside a film.
+        foreach (Rectangle screen in new[] { new Rectangle(0, 0, 1920, 1080), new Rectangle(0, 0, 1366, 768), new Rectangle(1920, 0, 2560, 1440), new Rectangle(-1280, 0, 1280, 1024), new Rectangle(0, 0, 3840, 2160) })
+            foreach (int own in new[] { 200, 300, 564, 900, 1152 }) {
+                Rectangle seat = Azusa.FilmSeat(screen, own);
+                Check(screen.Contains(seat) && seat.Width == seat.Height * 2 / 3 && seat.Height <= own && seat.Height <= Math.Max(200, screen.Height * 28 / 100), "her seat is small, never larger than she is, and inside the screen (" + screen.Width + "x" + screen.Height + ", " + own + ")");
+                Check(seat.Right > screen.Right - screen.Width / 4 && screen.Bottom - seat.Bottom >= screen.Height / 12, "in the bottom right corner, clear of the player's bar");
+            }
+        // Listening for a film.
+        var ear = new Ambient();
+        ear.PretendVideo(true, true);
+        long at = 0;
+        for (int i = 0; i < 21; i++) ear.Sample(at += 450, 0, true);
+        Check(!ear.Video && !ear.Steady, "nine seconds of sound are not yet a video");
+        ear.Sample(at += 450, 0, true);
+        Check(ear.Video && ear.Steady && ear.Music && ear.VideoAt == at, "ten seconds of sound while the display is kept on: a video");
+        ear.PretendVideo(false, true);
+        ear.Sample(at += 450, 0, true);
+        Check(ear.Music && !ear.Steady, "one quiet moment: still playing, but no longer without a gap");
+        ear.Sample(at += 450, 0, true);
+        Check(!ear.Video && ear.KeptOn && at - ear.VideoAt <= 450, "a quiet scene ends the sound, not the display being kept on");
+        ear.PretendVideo(true, true);
+        for (int i = 0; i < 21; i++) ear.Sample(at += 450, 0, true);
+        Check(ear.Video && !ear.Steady, "the sound is back, but only just");
+        ear.Sample(at += 450, 0, true);
+        Check(ear.Steady, "ten seconds without a gap again");
+        ear.PretendVideo(true, false);
+        ear.Sample(at += 450, 0, true);
+        Check(!ear.Video && ear.Music, "sound without the display kept on is music, not a video");
+        ear.Sample(at += 450, 0, false);
+        Check(!ear.Video && !ear.Music && !ear.Steady, "not listening: nothing is heard");
+        Say("words ok: " + keys + " keys, " + lines + " lines");
     }
 
     static int Frames(int clip) {

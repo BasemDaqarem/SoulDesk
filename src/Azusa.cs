@@ -203,7 +203,7 @@ sealed partial class Azusa : Form {
             fadeFrom = now;
         }
         if (clip == Act.Fight && next != Act.Fight && shown < 209) fightCutAt = now;     // the sword practice was cut short
-        clip = next; begin = now; painted = -1; swingDir = 0;
+        clip = next; begin = now; painted = -1; swingDir = 0; plays++;
         if (next == Act.Fight) {
             // Sword practice never turns back inside a stroke: it only lingers, swaying, in one of its two
             // still poses (sword held high, or standing at ease), and then plays on to its end.
@@ -227,7 +227,7 @@ sealed partial class Azusa : Form {
     void Say(string text) {
         if (!speech || text == null || hiddenByQuiet) return;
         long now = clock.ElapsedMilliseconds;
-        shownEnd = now + 1700 + 60 * text.Length;
+        shownEnd = now + 1700 + 60 * text.Length; shownNews = true;
         bubble.Say(text, now);
     }
 
@@ -366,8 +366,9 @@ sealed partial class Azusa : Form {
                 bubble.DrawTo(g, new Point(Left - side, Top - headroom));
                 scene.Save(Path.Combine(snapDir, "snap_" + snaps.ToString("00") + ".png"), System.Drawing.Imaging.ImageFormat.Png);
             }
-            File.AppendAllText(Path.Combine(snapDir, "snap.txt"), string.Format("{0:00} t={1} clip={2} frame={3} busy={4} asleep={5} idle={6} peak={7:0.000} music={8} cache={9}MB/{10} at={11},{12}\r\n",
-                snaps, now, clip, frame, agents.Busy, asleep, Native.IdleMs(), ambient.Peak, ambient.Music, player.CachedBytes >> 20, player.CachedFrames, Left, Top));
+            File.AppendAllText(Path.Combine(snapDir, "snap.txt"), string.Format("{0:00} t={1} clip={2} frame={3} busy={4} asleep={5} idle={6} peak={7:0.000} music={8} cache={9}MB/{10} at={11},{12} screen={13} front={14} kind={15} kept={16} video={17} film={18}\r\n",
+                snaps, now, clip, frame, agents.Busy, asleep, Native.IdleMs(), ambient.Peak, ambient.Music, player.CachedBytes >> 20, player.CachedFrames, Left, Top,
+                lastScreen, lastFront, Native.KindNames[lastKind], ambient.KeptOn, ambient.Video, filming));
             snaps++;
         } catch (Exception error) { Log.Write("snapshot", error); }
     }
@@ -437,7 +438,7 @@ sealed partial class Azusa : Form {
         int height = Math.Min(settings.Int("height", DefaultHeight, MinHeight, MaxHeight), area.Height), width = height * 2 / 3;
         Bounds = Keep(new Rectangle(settings.Int("left", area.Right - width - 24, -100000, 100000), settings.Int("top", area.Bottom - height, -100000, 100000), width, height));
         auto = settings.Flag("auto", true); link = settings.Flag("helpers", true); speech = settings.Flag("speech", true);
-        music = settings.Flag("music", true); breaks = settings.Flag("breaks", true); quiet = settings.Flag("quiet", true); saver = settings.Flag("saver", true); events = settings.Flag("events", true);
+        music = settings.Flag("music", true); breaks = settings.Flag("breaks", true); quiet = settings.Flag("quiet", true); film = settings.Flag("film", true); saver = settings.Flag("saver", true); events = settings.Flag("events", true);
         pace = settings.Int("pace", 0, 0, 2);
         mind.Select(settings.Int("personality", 0, 0, Mind.Personalities.Length - 1));
         mind.Restore(settings.Text("mood", null));
@@ -480,9 +481,10 @@ sealed partial class Azusa : Form {
     /// <summary>Writes the options and how she feels. Done every few minutes as well as on the way out, so being switched off loses little.</summary>
     void SaveState() {
         if (trialDir != null) settings.Frozen = true;       // a trial leaves the user's settings as they were
-        settings.Set("height", Height); settings.Set("left", Left); settings.Set("top", Top); settings.Set("pace", pace);
+        Rectangle at = homeSaved ? home : Bounds;        // in her seat beside a film she is only a guest: what is kept is her own place and size
+        settings.Set("height", at.Height); settings.Set("left", at.Left); settings.Set("top", at.Top); settings.Set("pace", pace);
         settings.Set("auto", auto); settings.Set("helpers", link); settings.Set("speech", speech);
-        settings.Set("music", music); settings.Set("breaks", breaks); settings.Set("quiet", quiet); settings.Set("saver", saver); settings.Set("events", events);
+        settings.Set("music", music); settings.Set("breaks", breaks); settings.Set("quiet", quiet); settings.Set("film", film); settings.Set("saver", saver); settings.Set("events", events);
         settings.Set("personality", mind.Personality); settings.Set("mood", mind.Serialize());
         settings.Set("days", days); settings.Set("day", DateTime.Today.ToString("yyyy-MM-dd"));
         settings.Save();

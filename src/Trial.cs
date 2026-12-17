@@ -20,6 +20,8 @@ sealed partial class Azusa {
     long trialDue, trialLog;
     int trialIdle = -1, trialThing, trialPower, trialChecks, trialFails;
     bool trialScreen, trialTyping, trialLow;
+    int trialState = Native.ScreenFull;     // what Windows would say about the screen while trialScreen is set
+    string trialFront;                      // the program in front then (null: unknown)
     uint trialSeq, trialClipIdle; int trialKind;    // the pretended clipboard: its change counter, what it holds, how long nobody touched anything
 
     /// <summary>One of the watched keys goes down and up, through the same door the keyboard hook uses.</summary>
@@ -118,7 +120,8 @@ sealed partial class Azusa {
         mind.Clock = () => trialTime;
         mind.Select(Mind.Dynamic); mind.Settle(); mind.Put(Mind.Bond, 20);
         nextSulk = long.MaxValue;
-        auto = false; link = true; speech = true; events = true; music = false; breaks = false; quiet = true; pace = 0;
+        auto = false; link = true; speech = true; events = true; music = false; film = true; breaks = false; quiet = true; pace = 0;
+        trialSure = true; ambient.PretendVideo(false, false);
         occasion = null; milestone = 0; nextLate = nextBattery = long.MaxValue; trialIdle = 0; finished = 0;
 
         // ------------------------------------------------------------ start
@@ -589,7 +592,75 @@ sealed partial class Azusa {
         trialIdle = 0; yield return 300;
         SetPace(2, clock.ElapsedMilliseconds); Play(Act.Idle, null);
         foreach (int w in Stay("calm: she stays quiet for a good while", () => clip == Act.Idle && scene == null, 16000)) yield return w;
-        auto = false; SetPace(0, clock.ElapsedMilliseconds); trialSure = false;
+        auto = false; SetPace(0, clock.ElapsedMilliseconds);
+
+        // ------------------------------------------------------------ what she says when touched
+        Section("a word for a touch");
+        mind.Select(Mind.Dynamic); mind.Settle(); mind.Put(Mind.Bond, 20);
+        Play(Act.Idle, null); Centre(); yield return 300; Hush(); said = null;
+        TapOn(Zone.Head, 1);
+        foreach (int w in Wait("a tap on the head is answered with a word too", () => In(Act.Pat, Act.Shy) && (said == "tap_pat" || said == "tap_shy"), 1500)) yield return w;
+        yield return 400; Play(Act.Idle, null); said = null;
+        TapOn(Zone.Body, 3);
+        foreach (int w in Wait("three taps: she plays, and says so", () => In(Act.Joke, Act.Laugh, Act.Butterfly) && said != null && said.StartsWith("tap_"), 1500)) yield return w;
+        yield return 400; Play(Act.Idle, null); bubble.Dismiss(); said = null;
+        Say("Task done!"); TapOn(Zone.Body, 1);
+        foreach (int w in Wait("while news is being read a tap is answered by the clip alone", () => clip != Act.Idle, 1500)) yield return w;
+        Expect("the news stays on screen", said == null && bubble.Active);
+        yield return 400; Play(Act.Idle, null); Hush(); said = null;
+        Grab(Zone.Body); Pull(0, -40);
+        Expect("lifted: a word about it", clip == Act.Drag && said == "carry");
+        yield return 300; said = null; Release();
+        Expect("put down gently: a word about that", clip == Act.Idle && said == "put_down");
+        yield return 300; Hush(); said = null;
+        Grab(Zone.Body); for (int k = 0; k < 6; k++) { Pull(8, 0); yield return 16; }
+        Expect("led by the hand: a word, once", Act.IsWalk(clip) && said == "walk");
+        Release(); yield return 300; Play(Act.Idle, null); Centre(); Hush(); said = null;
+
+        // ------------------------------------------------------------ a video, in a window and on the whole screen
+        Section("watching a video with the user");
+        Rectangle own = Bounds;
+        music = true; ambient.PretendVideo(true, true); ambient.Prime();
+        foreach (int w in Wait("a video starts: she sits down with popcorn and says so", () => clip == Act.Watch && said == "watch", 3000)) yield return w;
+        yield return 1500;
+        int sat = plays; said = null;
+        ambient.PretendVideo(false, true);
+        foreach (int w in Stay("a quiet scene of six seconds: she goes on watching, is not started again, says nothing", () => clip == Act.Watch && plays == sat && said == null && !asleep, 6000)) yield return w;
+        ambient.PretendVideo(true, true); ambient.Prime(); yield return 1200;
+        Expect("the sound returns: still the same sitting, no second hello", clip == Act.Watch && plays == sat && said == null);
+        Hush(); nextWatchMid = 0;
+        foreach (int w in Wait("now and then, over steady sound, a small remark", () => said == "watch_mid" && clip == Act.Watch, 3000)) yield return w;
+        yield return 600; Hush(); said = null;
+        trialFront = "chrome"; trialScreen = true;
+        foreach (int w in Wait("the browser goes full screen: she is not hidden, she takes her seat in the corner", () => filming && !hiddenByQuiet && clip == Act.Watch && said == "watch_full", 2500)) yield return w;
+        Rectangle whole = Screen.FromRectangle(own).Bounds;
+        Expect("small, in the bottom right corner, her own shape", Bounds == FilmSeat(whole, own.Height) && Width == Height * 2 / 3 && Height <= own.Height && !clickThrough);
+        yield return 1500;
+        Expect("and is drawn there", Drawn(Act.Watch));
+        ambient.PretendVideo(false, true);
+        foreach (int w in Stay("a quiet scene in full screen: she stays in her seat", () => filming && clip == Act.Watch && !hiddenByQuiet, 4000)) yield return w;
+        ambient.PretendVideo(true, true); ambient.Prime(); yield return 600;
+        trialScreen = false;
+        foreach (int w in Wait("full screen ends: back to her own place and size, still watching", () => !filming && Bounds == own && clip == Act.Watch && !hiddenByQuiet, 2500)) yield return w;
+        trialFront = "powerpnt"; trialScreen = true;
+        foreach (int w in Wait("a presentation in full screen is not a film: she steps aside", () => hiddenByQuiet && !filming, 2500)) yield return w;
+        trialScreen = false; yield return 800;
+        trialFront = "chrome"; trialState = 3; trialScreen = true;
+        foreach (int w in Wait("nor is a program that owns the screen the way a game does", () => hiddenByQuiet && !filming, 2500)) yield return w;
+        trialScreen = false; trialState = Native.ScreenFull; yield return 800;
+        film = false; trialScreen = true;
+        foreach (int w in Wait("with the option off she hides as before", () => hiddenByQuiet && !filming && Bounds == own, 2500)) yield return w;
+        trialScreen = false; film = true; yield return 800; said = null;
+        ambient.PretendVideo(false, false);
+        foreach (int w in Wait("the video stops: after a moment she stands", () => clip == Act.Idle, 22000)) yield return w;
+        Expect("in her own place", Bounds == own && !hiddenByQuiet);
+        music = false; yield return 600; said = null;
+        trialFront = "eldenring"; trialScreen = true;
+        foreach (int w in Wait("a game takes the whole screen: she cheers the player on first", () => clip == Act.Cheer && said == "game" && !hiddenByQuiet, 2500)) yield return w;
+        foreach (int w in Wait("and then steps aside", () => hiddenByQuiet, 9000)) yield return w;
+        trialScreen = false; trialFront = null; cheerUntil = 0; gameCheerAt = 0;
+        foreach (int w in Wait("the game is over: she is back", () => !hiddenByQuiet, 2500)) yield return w;
+        Play(Act.Idle, null); yield return 300; said = null;
         Centre(); x0 = Left;
         Play(Act.WalkRight, null);
         foreach (int w in Wait("a walk by herself ends", () => !Act.IsWalk(clip), 10000)) yield return w;

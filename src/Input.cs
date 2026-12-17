@@ -9,7 +9,9 @@ using System.Windows.Forms;
 sealed partial class Azusa {
     const int TapMs = 350;                  // taps closer than this belong together
     const int HoldMs = 700;                 // a still press this long is a "hold"
-    const int DragStart = 10;               // pixels before a press becomes a drag (and its direction is read)
+    const int GoneMs = 200;                 // the button up this long with no word of it: the press is over
+    /// <summary>Pixels before a press becomes a drag (and its direction is read): more on a large figure and a fine screen, where a hand resting on the button drifts further.</summary>
+    int DragStart { get { return Math.Max(10, Height / 32); } }
     const double ThrowSpeed = .45, StopSpeed = .035, FrictionMs = 380, Bounce = .45;   // pixels per ms
     // Rough handling, measured from the hand itself: quick reversals in any direction add up (and fade in about a
     // second), and so does distance covered at great speed. Speeds are in pixels per millisecond at her usual height.
@@ -25,7 +27,7 @@ sealed partial class Azusa {
     bool down, dragging, gliding;
     Carry carry;
     Point pressAt, anchor;
-    long pressTime, lastTap = -5000, tapDue;
+    long pressTime, lastTap = -5000, tapDue, goneSince;
     int taps;
     Zone tapZone;
 
@@ -54,7 +56,6 @@ sealed partial class Azusa {
         MouseDown += (s, e) => { if (trialDir == null && e.Button == MouseButtons.Left) Press(e.Location, Cursor.Position); };
         MouseMove += (s, e) => { if (trialDir != null) return; if (down) Drag(Cursor.Position); else Hover(e.Location); };
         MouseUp += (s, e) => { if (trialDir != null) return; if (e.Button == MouseButtons.Left) Release(); else if (e.Button == MouseButtons.Right) ShowMenu(); };
-        MouseCaptureChanged += delegate { if (trialDir == null && down && !Capture) Release(); };       // the screen locked or a system prompt took the mouse: she is let go
         MouseWheel += (s, e) => { if (!down && trialDir == null) SetHeight((int)Math.Round(Height * Math.Pow(1.08, e.Delta / 120.0))); };
         MouseEnter += delegate {
             long now = clock.ElapsedMilliseconds;
@@ -75,7 +76,7 @@ sealed partial class Azusa {
     internal static bool Level(int dx, int dy) { return Math.Abs(dy) <= Math.Abs(dx) * LevelSlope; }
 
     void Press(Point at, Point screen) {
-        down = Capture = true; dragging = false; gliding = false; carry = Carry.None;
+        down = Capture = true; dragging = false; gliding = false; carry = Carry.None; goneSince = 0;
         pressAt = screen; anchor = Location; pressTime = clock.ElapsedMilliseconds;
         tapZone = ZoneAt(at);
         trailCount = 0; ledSaid = false;
@@ -115,7 +116,8 @@ sealed partial class Azusa {
         long now = clock.ElapsedMilliseconds;
         int dx = p.X - pressAt.X, dy = p.Y - pressAt.Y;
         if (!dragging) {
-            if (dx * dx + dy * dy <= DragStart * DragStart) return;
+            int slack = DragStart;
+            if (dx * dx + dy * dy <= slack * slack) return;
             dragging = true; tapDue = 0; taps = 0;
             if (Level(dx, dy)) Lead(p, now); else Lift(p, now, true);
         }
@@ -209,26 +211,52 @@ sealed partial class Azusa {
         return now - trailTime[oldest] > 200 && Math.Abs(dx) > Math.Max(70, Height / 6) && Math.Abs(dy) <= Math.Abs(dx) * .22;
     }
 
+    /// <summary>
+    /// A press whose end never reached her (the screen was locked, a system prompt took the mouse) must not leave her
+    /// stuck to the pointer. Asked of the button itself at every step, not of what the window was told: if it has
+    /// been up for a moment, she is let go. In the air that is an ordinary putting down; a press that never moved
+    /// simply ends, with none of the answers a tap or a long press gets.
+    /// </summary>
+    void WatchPress(long now) {
+        if (!down || trialDir != null) return;
+        if (Native.ButtonDown()) { goneSince = 0; return; }
+        if (goneSince == 0) { goneSince = now; return; }
+        if (now - goneSince < GoneMs) return;
+        if (dragging) Release(); else { down = Capture = false; carry = Carry.None; }
+    }
+
+    /// <summary>The button came up. What that was is decided here, and only here: the end of a carry, a long still press, or a tap.</summary>
     void Release() {
         if (!down) return;
         down = Capture = false;
         long now = clock.ElapsedMilliseconds;
         Carry was = carry;
         carry = Carry.None;
-        if (dragging) {
-            dragging = false;
-            bool shaken = roughLevel > 0 && now - roughHitAt < 2500;      // she already felt it while it happened: here she only shows it
-            if (shaken) { Play(mind.Dizzy(), "shaken"); return; }
-            if (was == Carry.Walk) { Play(Rest(), null); return; }         // she stops where she was led to, and goes back to what she was at
-            if (!Throw(now)) { Play(Rest(), Answers(.35, now) ? "put_down" : null); return; }
-            // Thrown: a toss is fun, a hard throw is not. She glides on in the same clip and says so.
-            hardThrow = Math.Sqrt(velocityX * velocityX + velocityY * velocityY) / Math.Max(1, Sized) >= HardThrow; bumps = 0;      // small, she is not thrown "harder" by the same hand
-            if (hardThrow) { mind.Feel(Mind.Ev.Hurled); Tell("thrown_hard"); }
-            else { mind.Feel(Mind.Ev.Tossed); if (Answers(.6, now)) Tell("thrown"); }
-            return;
-        }
-        if (clip == Act.Sleep) { greetAfterWake = false; mind.IdleAction(0, now); mind.Feel(Mind.Ev.Woken); Play(Act.Wake, "wake"); return; }
-        if (now - pressTime > HoldMs) { tapDue = 0; taps = 0; Play(Act.Shy, "held"); return; }      // a long still press makes her shy
+        if (dragging) { dragging = false; PutDown(was, now); }
+        else if (clip == Act.Sleep) { greetAfterWake = false; mind.IdleAction(0, now); mind.Feel(Mind.Ev.Woken); Play(Act.Wake, "wake"); }
+        else if (now - pressTime > HoldMs) Held();
+        else Tapped(now);
+    }
+
+    /// <summary>She was moved and is let go: dizzy from a shaking, set down where she was led or carried, or thrown.</summary>
+    void PutDown(Carry was, long now) {
+        if (roughLevel > 0 && now - roughHitAt < 2500) { Play(mind.Dizzy(), "shaken"); return; }      // she already felt it while it happened: here she only shows it
+        if (was == Carry.Walk) { Play(Rest(), null); return; }         // she stops where she was led to, and goes back to what she was at
+        if (!Throw(now)) { Play(Rest(), Answers(.35, now) ? "put_down" : null); return; }
+        // Thrown: a toss is fun, a hard throw is not. She glides on in the same clip and says so.
+        hardThrow = Math.Sqrt(velocityX * velocityX + velocityY * velocityY) / Math.Max(1, Sized) >= HardThrow; bumps = 0;      // small, she is not thrown "harder" by the same hand
+        if (hardThrow) { mind.Feel(Mind.Ev.Hurled); Tell("thrown_hard"); }
+        else { mind.Feel(Mind.Ev.Tossed); if (Answers(.6, now)) Tell("thrown"); }
+    }
+
+    /// <summary>
+    /// A long press that never moved her. She does not like being held on to: she draws her arms in and asks to be let
+    /// go, and it weighs on her mood. Always this one clip, whatever her mood: the upset ones belong to being shaken.
+    /// </summary>
+    void Held() { tapDue = 0; taps = 0; Play(Act.Shy, "held"); }
+
+    /// <summary>A short press: counted, and answered when no further tap follows.</summary>
+    void Tapped(long now) {
         taps = now - lastTap < TapMs ? taps + 1 : 1;
         lastTap = now; tapDue = now + TapMs;
         if (pacer != null) pacer.Now();

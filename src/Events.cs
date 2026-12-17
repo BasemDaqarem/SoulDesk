@@ -68,17 +68,20 @@ sealed class Happenings : IDisposable {
 
     // ------------------------------------------------------------------ reading
 
-    long pdfSince = -1, pdfReady;
+    long pdfSince = -1, pdfSeen = -1;
+    /// <summary>The user is reading: a PDF has been in front for twenty seconds, and has not been gone for more than twenty.</summary>
+    public volatile bool PdfOpen;
     static readonly string[] readers = { "acrobat", "acrord32", "sumatrapdf", "foxitpdfreader", "foxitreader", "pdfxedit", "pdfxcview", "okular", "evince" };
 
-    /// <summary>A PDF has been in front for twenty seconds: once, and then not again for ten minutes.</summary>
+    /// <summary>Is a PDF in front? A glance at another window and back does not end the reading.</summary>
     void Reading(long now) {
         string process, title;
         Native.Foreground(out process, out title);
         bool pdf = Array.IndexOf(readers, process) >= 0 || title.IndexOf(".pdf", StringComparison.OrdinalIgnoreCase) >= 0;
-        if (!pdf) { pdfSince = -1; return; }
+        if (!pdf) { if (pdfSeen < 0 || now - pdfSeen > 20000) { pdfSince = -1; PdfOpen = false; } return; }
         if (pdfSince < 0) pdfSince = now;
-        if (now - pdfSince >= 20000 && now >= pdfReady) { pdfReady = now + 600000; Post(Pdf); }
+        pdfSeen = now;
+        if (now - pdfSince >= 20000) PdfOpen = true;
     }
 
     /// <summary>The next thing that happened, or 0. Called about twice a second.</summary>

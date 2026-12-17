@@ -95,6 +95,7 @@ sealed partial class Azusa : Form {
         if (frozenAt >= 0) { resumed = true; long slept = now - frozenAt; begin += slept; swingAt += slept; danceUntil += slept; fightHoldUntil += slept; nextSelf += slept; if (pauseUntil > 0) pauseUntil += slept; frozenAt = -1; }      // the pause is taken out of every clock a clip runs on
         Demo(now);
         RunTrial(now);
+        WatchPress(now);
         Think(now);
         if (pacer == null) return now + 1000;      // closed during this very step (the end of a trial or a demo): the picture is gone, nothing more is drawn
         if (hiddenByQuiet || locked) return now + 450;        // nobody can see her: nothing is drawn
@@ -136,6 +137,7 @@ sealed partial class Azusa : Form {
             case Act.Work: return Working && Lead() == FocusHelper;
             case Act.Sleep: return asleep;
             case Act.Sit: return Awaiting;
+            case Act.Read: return readPhase && scene == null && Lead() == FocusAuto && !Awaiting;
             case Act.Drag: return dragging || gliding;
             case Act.Dance: return music && ambient.Music && now < danceUntil;
             case Act.Watch: return Watching && Lead() != FocusHelper && Lead() != FocusGame;

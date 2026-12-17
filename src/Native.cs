@@ -36,6 +36,9 @@ static class Native {
     }
     public static bool IsClickThrough(IntPtr hwnd) { return (GetWindowLongW(hwnd, -20) & WS_EX_TRANSPARENT) != 0; }
     [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr icon);
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+    /// <summary>Is the main mouse button down right now? (The right one for a left-handed mouse.) Only the button: no key is looked at.</summary>
+    public static bool ButtonDown() { return GetAsyncKeyState(System.Windows.Forms.SystemInformation.MouseButtonsSwapped ? 2 : 1) < 0; }
     [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
     [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
     [DllImport("gdi32.dll")] static extern IntPtr CreateDIBSection(IntPtr dc, ref BITMAPINFOHEADER info, int usage,

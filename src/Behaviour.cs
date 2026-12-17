@@ -175,7 +175,28 @@ sealed partial class Azusa {
     }
 
     /// <summary>What she goes back to when a reaction is over or she is put down.</summary>
-    int Rest() { if (Awaiting) return Act.Sit; int lead = Lead(); return lead == FocusGame ? Act.Fight : lead == FocusFilm ? Act.Watch : lead == FocusHelper ? Act.Work : Act.Idle; }
+    int Rest() { if (Awaiting) return Act.Sit; int lead = Lead(); return lead == FocusGame ? Act.Fight : lead == FocusFilm ? Act.Watch : lead == FocusHelper ? Act.Work : readPhase ? Act.Read : Act.Idle; }
+
+    // Reading along. While the user has a PDF in front she reads her own book beside them, in turns: two minutes over the
+    // book, then three minutes to herself (her little stories, a look around), and again, for as long as the PDF is there.
+    // Like her place at the laptop or beside a film, whatever happens interrupts it and she goes back to it afterwards.
+    // A match, a film and a helper at work come before it.
+    const long ReadMs = 2 * 60000, ReadFreeMs = 3 * 60000, ReadLineGapMs = 10 * 60000;
+    bool readOpen, readPhase, trialPdf;     // a PDF is in front; and this is one of the turns over her book
+    long readFrom, nextReadLine;
+
+    void ReadAlong(long now) {
+        bool open = events && evClip && (trialDir == null ? happenings.PdfOpen : trialPdf);
+        if (open && !readOpen) readFrom = now;          // the turns are counted from the moment the reading began
+        readOpen = open;
+        readPhase = open && (now - readFrom) % (ReadMs + ReadFreeMs) < ReadMs;
+        if (!readPhase || down || dragging || gliding || asleep || tapDue != 0 || menu.Visible || Awaiting || Lead() != FocusAuto) return;
+        if (scene != null) EndScene(now);
+        if (clip != Act.Idle) return;                   // a reaction plays out first; she picks the book up after it (see Next)
+        bool word = now >= nextReadLine && !Telling;
+        if (word) nextReadLine = now + ReadLineGapMs;
+        Play(Act.Read, word ? "read" : null);
+    }
 
     /// <summary>The words for the user's return: what was finished meanwhile, or a plain welcome.</summary>
     string BackLine() { if (missed == 0) return "back"; missed = 0; return "missed"; }
@@ -345,7 +366,7 @@ sealed partial class Azusa {
             int doing = rested ? Mind.Doing.Resting
                 : Playing ? Mind.Doing.Playing : Watching || hiddenByQuiet ? Mind.Doing.Watching        // behind a film or a game the user is still there
                 : locked || idle > 300000 ? Mind.Doing.Away : clip == Act.Sleep ? Mind.Doing.Napping : Working ? Mind.Doing.Working
-                : music && ambient.Music ? Mind.Doing.Watching : idle > PresentMs ? Mind.Doing.Reading : Mind.Doing.Present;
+                : music && ambient.Music ? Mind.Doing.Watching : readOpen || idle > PresentMs ? Mind.Doing.Reading : Mind.Doing.Present;
             mind.Advance(seconds, doing);
             // Still cross: she lets it show now and then, without a clip.
             if (mind.Feeling == Mind.Band.Cross && clip == Act.Idle && now >= nextSulk && idle < PresentMs && !hiddenByQuiet && !bubble.Active && tapDue == 0) { nextSulk = now + 30 * 60000; Tell("sulk"); }
@@ -476,6 +497,7 @@ sealed partial class Azusa {
         if (wasAwaiting && !awaiting && clip == Act.Sit && scene == null) Play(Rest(), null);       // answered: straight back to what goes on
         wasAwaiting = awaiting;
         if (React(now, idle, power, session, thing, news)) return;
+        ReadAlong(now);
         if (awaiting && clip == Act.Sit && now >= nextAwaitLine && !bubble.Active) { nextAwaitLine = now + 90000; Tell("waiting_sit"); }       // a gentle reminder now and then
         // Small talk beside a film and during a long quiet stretch of a match: rare, and never right after a quiet scene.
         if (watchEndDue > 0 && now >= watchEndDue) {
@@ -498,7 +520,7 @@ sealed partial class Azusa {
         }
         // During a match: after a short stand she takes up the sword again.
         if (Playing && Lead() == FocusGame && clip == Act.Idle && now >= fightRestUntil && !asleep && !down && tapDue == 0 && !menu.Visible) { Play(Act.Fight, null); return; }
-        if (!auto || tapDue != 0 || menu.Visible || (link && agents.Busy) || Watching || filming) return;      // nor does she get bored or sleepy during a film
+        if (!auto || tapDue != 0 || menu.Visible || (link && agents.Busy) || Watching || filming || readPhase) return;      // nor does she get bored or sleepy during a film, or over her book
 
         uint away = (uint)Math.Min(Math.Min((long)idle, now - taskEnd), now - presentAt);
         if (asleep) {
@@ -582,7 +604,6 @@ sealed partial class Azusa {
         else if (events && thing == Happenings.Won) { cheerUntil = now + 8000; act = Act.Dance; line = "won"; }
         else if (events && thing == Happenings.Lost) { cheerUntil = now + 8000; act = Act.Error; line = "lost"; }
         else if (events && thing == Happenings.Ended) { cheerUntil = now + 8000; act = Act.Heart; line = "gg"; }
-        else if (events && thing == Happenings.Pdf && !Telling) { act = Act.Read; line = "read"; }
         // Almost empty: she asks for the charger, but only of someone who is there, and without cutting what she was just telling.
         else if (events && evDevice && (trialDir == null ? ambient.BatteryLow : trialLow) && now >= nextBattery && idle < PresentMs && !Telling) { nextBattery = now + BatteryGapMs; act = Act.Scold; line = "battery"; }
         else if (typingBegan && !helping) {                       // ten seconds of typing: she works alongside, for as long as it lasts
@@ -638,6 +659,7 @@ sealed partial class Azusa {
         if (lead == FocusHelper) return Act.Work;
         if (Watching) return Act.Watch;         // back to the film after whatever interrupted it
         if (filming) return Act.Idle;           // the film is paused: she waits in her seat
+        if (readPhase) return Act.Read;         // back to her book beside the reader
         if (scene != null) return SceneNext(now, out line);
         if (!auto || clip != Act.Idle || menu.Visible || Idle() > PresentMs || now < nextSelf) return Act.Idle;
         return SceneBegin(now, out line);
@@ -687,15 +709,18 @@ sealed partial class Azusa {
         bool seated = clip == Act.Work || clip == Act.Watch || clip == Act.Dance || Working || Watching;
         if (n.ShotAt >= 0 && !copied && !not && !seated && now >= burstUntil && now >= nextShot) { nextShot = now + ShotGapMs; act = Act.Mirror; line = "shot"; return; }
         if (!copied && !pasted) return;
-        if (not) { if (copied) storyAt = -1; return; }
-        if (copied) { clipTimes[clipTimeAt] = now; clipTimeAt = (clipTimeAt + 1) % clipTimes.Length; }      // six copies in a minute, of those she could have answered
-
-        // Six in a minute: she stops answering each one for a while.
-        long oldest = clipTimes[clipTimeAt];
-        if (now >= burstUntil && oldest > 0 && now - oldest <= BurstMs) {
-            burstUntil = now + BurstQuietMs; storyAt = -1;
-            if (now >= nextBurstLine) { nextBurstLine = now + BurstLineGapMs; said = "burst"; Say(Lines.Pick("burst", random)); }
+        // Six copies in a minute: she stops answering each one for a while. Copies made while she is out of it altogether
+        // (hidden, asleep, beside a match) are not counted; those made while she was only busy with an answer are.
+        bool away = hiddenByQuiet || asleep || (rift != null && rift.InGame);
+        if (copied && !away) {
+            clipTimes[clipTimeAt] = now; clipTimeAt = (clipTimeAt + 1) % clipTimes.Length;
+            long oldest = clipTimes[clipTimeAt];
+            if (now >= burstUntil && oldest > 0 && now - oldest <= BurstMs) {
+                burstUntil = now + BurstQuietMs; storyAt = -1;
+                if (now >= nextBurstLine) { nextBurstLine = now + BurstLineGapMs; said = "burst"; Say(Lines.Pick("burst", random)); }
+            }
         }
+        if (not) { if (copied) storyAt = -1; return; }
         bool after = pasted && (!copied || n.PasteAt >= n.CopyAt);
         if (clip == Act.Copy) { if (after) pasteNext = true; return; }      // still writing: the paste waits for the pen
         if (now < burstUntil) return;
@@ -954,7 +979,7 @@ sealed partial class Azusa {
                 Pref.Group("ما تقدّمه"),
                 Pref.Draw(324, DrawOffers),
                 Pref.Group("كيف تتعامل معها"),
-                Pref.Say("نقرة: تردّ عليك.  نقرتان: قلب.  ثلاث نقرات: تلعب معك.  مسح على رأسها بالفأرة: تهدأ وتفرح.  ضغطة طويلة: تخجل."),
+                Pref.Say("نقرة: تردّ عليك.  نقرتان: قلب.  ثلاث نقرات: تلعب معك.  مسح على رأسها بالفأرة: تهدأ وتفرح.  ضغطة طويلة: تتضايق وتطلب أن تتركها."),
                 Pref.Say("سحب أفقي: تمشي معك.  سحب للأعلى: تحملها وتضعها حيث تشاء.  رمية خفيفة تسلّيها؛ الهزّ والسحب العنيف والرمي القوي يدوّخانها ويزعجانها."),
                 Pref.Say("زر يمين عليها أو على أيقونتها بجانب الساعة: القائمة. نقرتان على الأيقونة تعيدانها إلى زاوية الشاشة.")),
             new PrefPage("التركيز", PrefPage.Target, "قد يعمل Claude، ويشتغل فيلم، وتبدأ مباراة في الوقت نفسه. اختر مع من تبقى أزوسا حينها.",
@@ -994,7 +1019,7 @@ sealed partial class Azusa {
                 Pref.Among("بعد كم من العمل المتواصل", new[] { "30 دقيقة", "50 دقيقة", "75 دقيقة", "100 دقيقة" }, () => Math.Max(0, Array.IndexOf(breakSteps, breakEvery)), k => { breakEvery = breakSteps[k]; Changed(); }).When(() => breaks),
                 Pref.Group("أحداث الجهاز"),
                 Pref.Toggle("تتفاعل مع أحداث الجهاز", "المفتاح الرئيسي لكل ما تحته", () => events, v => { SetEvents(v); Changed(); }),
-                Pref.Toggle("النسخ واللصق والقراءة", "تنسخ معك، تلصق معك، وتقرأ حين تفتح ملف PDF", () => evClip, v => { evClip = v; SetEvents(events); Changed(); }).When(reacting),
+                Pref.Toggle("النسخ واللصق والقراءة", "تنسخ معك، تلصق معك، وتقرأ كتابها بجانبك ما دام ملف PDF مفتوحاً", () => evClip, v => { evClip = v; SetEvents(events); Changed(); }).When(reacting),
                 Pref.Toggle("الكتابة", "تجلس تعمل بجانبك حين تكتب متواصلاً", () => evTyping, v => { evTyping = v; Changed(); }).When(reacting),
                 Pref.Toggle("الشاحن والشبكة والأجهزة", "الشاحن، انقطاع الإنترنت، USB، السماعات، انتهاء تنزيل", () => evDevice, v => { evDevice = v; Changed(); }).When(reacting),
                 Pref.Toggle("League of Legends", "القتل والموت والأهداف والفوز والخسارة", () => evGame, v => { evGame = v; SetEvents(events); Changed(); }).When(reacting),

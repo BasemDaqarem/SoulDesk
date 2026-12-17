@@ -43,6 +43,7 @@ static class Act {
             case Sleep: from = 93; to = 145; break;
             case Drag: from = 40; to = 152; break;
             case Watch: from = 36; to = 204; break;       // two calm moments; between them she never changes her look
+            case Read: from = 26; to = 234; break;        // over her book beside a reader: the two calmest frames of the clip
             case Sit: from = 21; to = count - 1; break;   // on the shelf, legs swinging, for as long as she waits for an answer
             default: return false;
         }
@@ -122,7 +123,7 @@ sealed class Mind {
     // What each event does: joy of the moment, the slow mood, irritation, need for company, boredom, bond.
     static readonly double[,] effect = {
         { 0, 0, 0, 0, -10, 0 }, { 10, 1, -8, 0, -15, .2 }, { -8, -2.5, 12, 0, 0, 0 }, { 0, 0, 0, 0, -5, 0 }, { 3, .5, 0, -8, -6, .1 },
-        { 5, 1, 0, -12, -8, .25 }, { 8, 1, 0, -10, -20, .1 }, { -6, -2, 18, 0, -5, -.5 }, { 10, 1.5, -3, -20, -8, .5 }, { 3, 0, 0, -10, -5, 0 },
+        { 5, 1, 0, -12, -8, .25 }, { 8, 1, 0, -10, -20, .1 }, { -6, -2, 18, 0, -5, -.5 }, { 10, 1.5, -3, -20, -8, .5 }, { -4, -.5, 9, 0, -5, -.1 },
         { -5, -2, 14, 0, 0, -.3 }, { 0, 0, 5, 0, 0, 0 }, { 4, 2, 0, -25, -10, 0 }, { 4, 0, 0, 0, -5, 0 }, { 3, 1, 0, 0, -10, 0 },
         { 1, 0, 0, 0, -5, 0 }, { 3, 0, 0, 0, 0, 0 }, { -4, 0, 0, 0, 0, 0 }, { 0, 0, 3, 0, 0, 0 }, { 4, 0, 0, 0, -15, 0 }, { 4, .3, 0, 0, 0, 0 },
         { 2, 0, 0, 0, 0, 0 }, { 6, 0, 0, 0, 0, 0 }, { -3, -.5, 0, 0, 0, 0 }, { 1, 0, 0, 0, 0, 0 }, { -4, -1, 0, 0, 0, 0 }, { 12, 6, 0, 0, 0, 0 },
@@ -343,7 +344,7 @@ sealed class Mind {
             case Ev.Back: j = 4 * company / 50; c = -Math.Max(25, .6 * company); break;      // the more she missed the user, the happier the return, and the more of the longing it takes away
             case Ev.Won: irk *= .7; break;
         }
-        if (ev == Ev.Tap || ev == Ev.DoubleTap || ev == Ev.TapPlay || ev == Ev.Stroke || ev == Ev.Held || ev == Ev.Back) touchMin = 0;
+        if (ev == Ev.Tap || ev == Ev.DoubleTap || ev == Ev.TapPlay || ev == Ev.Stroke || ev == Ev.Back) touchMin = 0;
         j *= j > 0 ? T(TJoyGain) * (ev == Ev.TaskDone ? 1 : damp) : T(THurt);
         // The slow mood has a ceiling and a floor: the higher it is, the less a good thing adds, so a run of finished tasks cannot lift it for hours.
         double basis = T(TBase);
@@ -922,10 +923,10 @@ static class Lines {
         { "annoyed.low", new[] { "P-please stop...", "That's too much...", "I'm not in the mood..." } },
         { "annoyed.sleepy", new[] { "Mmh... let me rest...", "Too sleepy for this..." } },
         { "annoyed.cross", new[] { "That's it. I'm upset now!", "Stop it! I mean it!" } },
-        { "held", new[] { "H-hey...", "Eep!", "Um... did you need me?", "Y-you caught me!", "Oh! I'm... shy, okay?", "Wh-what? Hehe..." } },
-        { "held.cross", new[] { "...What is it?", "Not now, please." } },
-        { "held.sleepy", new[] { "Mm...? Oh, it's you..." } },
-        { "held.lonely", new[] { "Oh... you're staying? Hehe." } },
+        { "held", new[] { "Um... please let go.", "Hey... that's long enough.", "I don't like being held on to...", "C-could you stop, please?", "Eep! Not so long!", "Let go, okay?" } },
+        { "held.cross", new[] { "I said let go!", "Stop that. Please." } },
+        { "held.sleepy", new[] { "Mm... let go, I'm tired..." } },
+        { "held.lonely", new[] { "I missed you, but... not like this." } },
         { "stroke", new[] { "Hehe \u2661", "Head pats! Hehe.", "My hair's all fluffy now!", "Pat pat pat~", "I feel better already." } },
         { "stroke.up", new[] { "Hehe, best day! \u2661", "Yay! More pats! \u266A" } },
         { "stroke.low", new[] { "Thank you... I needed that.", "That helps. Really." } },

@@ -193,8 +193,26 @@ sealed partial class Azusa {
         TapOn(Zone.Body, 9);
         foreach (int w in Wait("nine taps: she protests", () => In(Act.Scold, Act.Error) && said == "annoyed", 1500)) yield return w;
         yield return 500; Play(Act.Idle, null);
+        int irkBefore = mind.Get(Mind.Irk);
         Grab(Zone.Body); yield return 850; Release();
-        Expect("a long still press: she is shy", clip == Act.Shy && said == "held");
+        Expect("a long still press: she draws her arms in and asks to be let go", clip == Act.Shy && said == "held");
+        Expect("... and she does not like it", mind.Get(Mind.Irk) > irkBefore && mind.CauseEv(0) == Mind.Ev.Held);
+        yield return 500; Play(Act.Idle, null); yield return 300;
+        // The hand is never perfectly still: a few pixels of drift do not turn a long press into a carry.
+        Grab(Zone.Body); Pull(3, 2); yield return 450; Pull(-2, 2); yield return 450; Release();
+        Expect("a long press with a trembling hand is still a long press, not a carry", clip == Act.Shy && said == "held" && !gliding);
+        yield return 500; Play(Act.Idle, null); yield return 300;
+        // Even when she is cross it is this clip: the upset ones belong to being shaken.
+        mind.Put(Mind.Irk, 70); said = null;
+        Grab(Zone.Body); yield return 850; Release();
+        Expect("a long press while she is cross: the same clip, never the one for a shaking", clip == Act.Shy && said == "held");
+        mind.Put(Mind.Irk, 0);
+        yield return 500; Play(Act.Idle, null); yield return 300;
+        // Held still first and only then moved: that is a carry, and letting go is a putting down.
+        said = null; Grab(Zone.Body); yield return 900; Pull(0, -Height / 6); yield return 60;
+        Expect("held still and then lifted: she floats", clip == Act.Drag && carry == Carry.Float);
+        yield return 200; Release();
+        Expect("... and is put down, with no long-press answer", clip != Act.Shy && said != "held" && !down);
         yield return 500; Play(Act.Idle, null); yield return 300;
         for (int i = 0; i < 90 && clip != Act.Heart; i++) {
             int phase = i % 20, x = Width * 3 / 10 + (phase < 10 ? phase : 20 - phase) * Width / 25;
@@ -244,7 +262,7 @@ sealed partial class Azusa {
 
         Centre(); yield return 100;
         Grab(Zone.Body);
-        Pull(-12, -12);
+        Pull(-DragStart - 2, -DragStart - 2);
         Expect("a diagonal pull: she floats", carry == Carry.Float && clip == Act.Drag);
         for (int i = 0; i < 8; i++) { Pull(-9, -4); yield return 16; }
         int crossBefore = mind.Get(Mind.Irk);
@@ -255,7 +273,7 @@ sealed partial class Azusa {
         Expect("she is still on the screen", Inside());
 
         Location = new Point(area.Left + 80, area.Top + (area.Height - Height) / 2);
-        Grab(Zone.Body); Pull(-11, -11);
+        Grab(Zone.Body); Pull(-DragStart - 2, -DragStart - 2);
         for (int i = 0; i < 6; i++) { Pull(-64, -10); yield return 16; }
         crossBefore = mind.Get(Mind.Irk); int energyBefore = mind.Get(Mind.Energy);
         Release();
@@ -267,7 +285,7 @@ sealed partial class Azusa {
         yield return 600; Play(Act.Idle, null);
 
         Centre(); yield return 100; said = null;
-        Grab(Zone.Body); Pull(0, -14);
+        Grab(Zone.Body); Pull(0, -DragStart - 4);
         crossBefore = mind.Get(Mind.Irk);
         for (int i = 0; i < 7; i++) { Pull(i % 2 == 0 ? 30 : -30, 0); yield return 16; Pull(i % 2 == 0 ? 30 : -30, 0); yield return 16; }
         Expect("shaken in the hand: she protests at once, before she is let go", said == "dizzy" && clip == Act.Drag && mind.Get(Mind.Irk) > crossBefore);
@@ -277,7 +295,7 @@ sealed partial class Azusa {
         Release();
         Expect("shaken about in the air: she is dizzy and cross", In(Act.Scold, Act.Error) && said == "shaken");
         yield return 600; Play(Act.Idle, null); Centre(); yield return 100; said = null;
-        Grab(Zone.Body); Pull(14, 0);
+        Grab(Zone.Body); Pull(DragStart + 4, 0);
         for (int i = 0; i < 12; i++) { Pull(0, i % 2 == 0 ? 40 : -40); yield return 16; Pull(0, i % 2 == 0 ? 40 : -40); yield return 16; }
         Release();
         Expect("shaken up and down, even from a level pull: the same", In(Act.Scold, Act.Error) && said == "shaken");
@@ -416,17 +434,37 @@ sealed partial class Azusa {
         // ------------------------------------------------------------ device events
         Section("events on the computer");
         int[] things = { Happenings.Offline, Happenings.Online, Happenings.Drive, Happenings.Downloaded, Happenings.Headphones, Happenings.Speakers,
-            Happenings.Pdf, Happenings.GameStart, Happenings.Died, Happenings.Killed, Happenings.Streak, Happenings.Won, Happenings.Lost };
+            Happenings.GameStart, Happenings.Died, Happenings.Killed, Happenings.Streak, Happenings.Won, Happenings.Lost };
         int[] answers = { Act.Error, Act.Glad, Act.Curious, Act.Heart, Act.Curious, Act.Curious,
-            Act.Read, Act.Cheer, Act.Error, Act.Dance, Act.Cheer, Act.Dance, Act.Error };
+            Act.Cheer, Act.Error, Act.Dance, Act.Cheer, Act.Dance, Act.Error };
         string[] words = { "offline", "online", "drive", "download", "headphones", "speakers",
-            "read", "game", "died", "kill", "streak", "won", "lost" };
+            "game", "died", "kill", "streak", "won", "lost" };
         for (int i = 0; i < things.Length; i++) {
             int k = i;
             said = null; trialThing = things[k];
             foreach (int w in Wait("event \"" + words[k] + "\" gets its reaction", () => clip == answers[k] && said == words[k], 2000)) yield return w;
             yield return 500;
         }
+        // Reading along: two minutes over her book, three to herself, for as long as the PDF is in front.
+        Play(Act.Idle, null); yield return 300;
+        long selfWas = nextSelf; said = null; nextReadLine = 0; nextSelf = long.MaxValue; trialPdf = true;
+        foreach (int w in Wait("a PDF in front: she takes her book and says so", () => clip == Act.Read && said == "read", 2000)) yield return w;
+        foreach (int w in Stay("she goes on reading past the end of the clip", () => clip == Act.Read, 13000)) yield return w;
+        said = null; trialThing = Happenings.Headphones;
+        foreach (int w in Wait("something happens meanwhile: she looks up for it", () => clip == Act.Curious && said == "headphones", 2000)) yield return w;
+        foreach (int w in Wait("... and goes back to her book", () => clip == Act.Read, 15000)) yield return w;
+        TapOn(Zone.Body, 2);
+        foreach (int w in Wait("a tap while she reads is answered", () => In(Act.Heart, Act.Dance), 1500)) yield return w;
+        foreach (int w in Wait("... and she reads on", () => clip == Act.Read, 15000)) yield return w;
+        readFrom = clock.ElapsedMilliseconds - ReadMs - 1000;
+        foreach (int w in Wait("after her two minutes she puts the book down", () => clip == Act.Idle && !readPhase, 14000)) yield return w;
+        foreach (int w in Stay("three minutes are her own: no book", () => clip != Act.Read, 3000)) yield return w;
+        readFrom = clock.ElapsedMilliseconds - ReadMs - ReadFreeMs - 500;
+        foreach (int w in Wait("then she reads again", () => clip == Act.Read, 3000)) yield return w;
+        trialPdf = false;
+        foreach (int w in Wait("the PDF is closed: she puts the book away", () => clip == Act.Idle && !readPhase, 14000)) yield return w;
+        nextSelf = selfWas;
+
         int[] powers = { Ambient.Plugged, Ambient.Unplugged, Ambient.Charged };
         int[] powerAnswers = { Act.Heart, Act.Error, Act.Glad };
         string[] powerWords = { "plugged", "unplugged", "charged" };

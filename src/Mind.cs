@@ -22,6 +22,8 @@ static class Act {
         else if (clip == Scold) first = 28;
         else if (clip == Pat) first = 8;
         else if (clip == Fight) end = Math.Min(238, count);
+        // The first and last half second of the popcorn clip were drawn in another style (a join made for looping): they are left out.
+        else if (clip == Watch) { first = 12; end = Math.Min(212, count); }
         else if (clip == Cheer) end = Math.Min(160, count);      // after this the camera of the clip jumps closer and her feet leave the picture
         first = Math.Min(first, count - 1);
     }
@@ -40,6 +42,7 @@ static class Act {
             case Work: from = 55; to = 465; break;
             case Sleep: from = 93; to = 145; break;
             case Drag: from = 40; to = 152; break;
+            case Watch: from = 36; to = 204; break;       // two calm moments; between them she never changes her look
             default: return false;
         }
         to = Math.Min(to, count - 1);

@@ -359,6 +359,11 @@ static class Tests {
         foreach (string name in new[] { "chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "vlc", "mpv", "mpc-hc", "mpc-hc64", "mpc-be64", "wmplayer", "video.ui", "applicationframehost", "powerpnt",
             "explorer", "photos", "obs64", "zoom", "ms-teams", "teams", "acrobat", "acrord32", "code", "devenv", "windowsterminal", "league of legends", "leagueclientux", "leagueclient", "riot client" })
             Check(Native.Kind(name, "") != Native.KindGame && Native.Kind(name, "") != Native.KindUnknown, "an ordinary full-screen program is not taken for a game: " + name);
+        Check(Native.Kind("qqplayer", "") == Native.KindPlayer && Native.Kind("someplayer", "holiday.MP4 - Some Player") == Native.KindPlayer && Native.Kind("someplayer", "film.mkv") == Native.KindPlayer
+            && Native.Kind("somegame", "Level.tsx editor") == Native.KindGame && Native.Kind("somegame", ".mp4") == Native.KindGame, "a program showing a video file is a player, whatever it is called");
+        { int w0, w1, s0, s1;
+          Act.Range(Act.Watch, 249, out w0, out w1);
+          Check(w0 >= 10 && w1 <= 213 && Act.Swing(Act.Watch, 249, out s0, out s1) && s0 >= w0 && s1 < w1, "the popcorn clip stays inside the part drawn in one style"); }
         Check(Native.Kind("eldenring", "ELDEN RING") == Native.KindGame && Native.Kind("", "") == Native.KindUnknown, "an unknown program in full screen is taken for a game");
         Check(Native.Kind("chrome", "Cats - YouTube - Google Chrome") == Native.KindBrowser && Native.Kind("vlc", "film.mkv") == Native.KindPlayer && Native.Kind("applicationframehost", "Films & TV") == Native.KindFrame, "browsers and players can show a film");
         Check(Native.Kind("chrome", "Meet - abc-defg-hij - Google Chrome") == Native.KindCall && Native.Kind("zoom", "Zoom Meeting") == Native.KindCall && Native.Kind("powerpnt", "Slides") == Native.KindSlides, "a call or a presentation is not a film");

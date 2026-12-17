@@ -335,7 +335,8 @@ sealed partial class Azusa {
         if (!busyNow && wasBusy && gameCheerAt > 0) { gameBack = now - gameCheerAt >= 5 * 60000; gameCheerAt = 0; }
         wasBusy = busyNow;
         // A film in full screen: she moves to her small seat instead of hiding, for as long as it runs.
-        bool fits = film && screen == Native.ScreenFull && (kind == Native.KindBrowser || kind == Native.KindPlayer || kind == Native.KindFrame) && VideoOn && !locked && !Playing;
+        // A player often takes the screen the way a game does (3): for a known player that is still a film.
+        bool fits = film && ((screen == Native.ScreenFull && (kind == Native.KindBrowser || kind == Native.KindFrame)) || (kind == Native.KindPlayer && busyNow && screen != 4)) && VideoOn && !locked && !Playing;
         if (!down && !dragging && !gliding) {
             if (!filming && fits) EnterFilm(now, frontWindow);
             else if (filming && !fits) LeaveFilm();

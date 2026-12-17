@@ -646,8 +646,20 @@ sealed partial class Azusa {
         foreach (int w in Wait("a presentation in full screen is not a film: she steps aside", () => hiddenByQuiet && !filming, 2500)) yield return w;
         trialScreen = false; yield return 800;
         trialFront = "chrome"; trialState = 3; trialScreen = true;
-        foreach (int w in Wait("nor is a program that owns the screen the way a game does", () => hiddenByQuiet && !filming, 2500)) yield return w;
-        trialScreen = false; trialState = Native.ScreenFull; yield return 800;
+        foreach (int w in Wait("nor is a browser that owns the screen the way a game does", () => hiddenByQuiet && !filming, 2500)) yield return w;
+        trialScreen = false; yield return 800; said = null;
+        trialFront = "qqplayer"; trialScreen = true;
+        foreach (int w in Wait("a video player that takes the screen that way is a film all the same: her seat, no cheer", () => filming && !hiddenByQuiet && clip == Act.Watch && said != "game", 2500)) yield return w;
+        {
+            int low, high, jump = 0, last = shown, least = 999, most = 0;
+            Act.Swing(Act.Watch, clips[Act.Watch].Count, out low, out high);
+            for (long until = clock.ElapsedMilliseconds + 16000; clock.ElapsedMilliseconds < until && clip == Act.Watch;) {
+                yield return 15;
+                jump = Math.Max(jump, Math.Abs(shown - last)); last = shown; least = Math.Min(least, shown); most = Math.Max(most, shown);
+            }
+            Expect("watching repeats without a jump and stays in the part drawn in one style (largest step " + jump + ", frames " + least + ".." + most + ")", clip == Act.Watch && jump <= 4 && least >= 12 && most <= high);
+        }
+        trialScreen = false; trialState = Native.ScreenFull; trialFront = "chrome"; yield return 800;
         film = false; trialScreen = true;
         foreach (int w in Wait("with the option off she hides as before", () => hiddenByQuiet && !filming && Bounds == own, 2500)) yield return w;
         trialScreen = false; film = true; yield return 800; said = null;

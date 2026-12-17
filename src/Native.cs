@@ -69,7 +69,8 @@ static class Native {
     public static readonly string[] KindNames = { "unknown", "game", "browser", "player", "call", "slides", "other", "app frame" };
     static readonly string[] browsers = { "chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "chromium", "librewolf", "waterfox" };
     static readonly string[] players = { "vlc", "mpv", "mpvnet", "mpc-hc", "mpc-hc64", "mpc-be", "mpc-be64", "wmplayer", "video.ui", "microsoft.media.player",
-        "potplayer", "potplayermini", "potplayermini64", "kmplayer", "smplayer", "gom" };
+        "potplayer", "potplayermini", "potplayermini64", "kmplayer", "kmplayer64", "smplayer", "gom", "gomplayer", "qqplayer", "5kplayer", "mediaplayer", "movies & tv", "zune" };
+    static readonly string[] films = { ".mp4", ".mkv", ".avi", ".mov", ".webm", ".wmv", ".m4v", ".flv", ".ts", ".mpg", ".mpeg" };
     static readonly string[] calls = { "zoom", "ms-teams", "teams", "skype", "discord", "slack", "webex", "atmgr" };
     static readonly string[] slides = { "powerpnt", "soffice.bin" };
     static readonly string[] others = { "explorer", "photos", "obs64", "acrobat", "acrord32", "code", "devenv", "windowsterminal",
@@ -87,7 +88,10 @@ static class Native {
         if (Array.IndexOf(players, process) >= 0) return KindPlayer;
         if (Array.IndexOf(slides, process) >= 0) return KindSlides;
         if (process == "applicationframehost") return KindFrame;      // the window of a Store app: a player (Films & TV) as well as anything else
-        return Array.IndexOf(others, process) >= 0 ? KindOther : KindGame;
+        if (Array.IndexOf(others, process) >= 0) return KindOther;
+        // Any other program whose window is named after a video file is a player too, whatever it is called.
+        if (title != null) foreach (string f in films) { int at = title.IndexOf(f, StringComparison.OrdinalIgnoreCase); if (at > 0 && (at + f.Length == title.Length || !char.IsLetterOrDigit(title[at + f.Length]))) return KindPlayer; }
+        return KindGame;
     }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr window, System.Text.StringBuilder text, int max);

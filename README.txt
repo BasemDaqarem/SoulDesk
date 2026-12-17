@@ -125,7 +125,7 @@
   AzusaTest.exe loop NN  يقيس هل آخر إطار يطابق أول إطار.
 
 التجربة الآلية الموسعة
-  AZUSA_TRIAL=مجلد مع CLAUDE_CONFIG_DIR و CODEX_HOME يشيران لمجلدين تجريبيين: تمرّ على 281 فحصاً بإدخال مكتوب
+  AZUSA_TRIAL=مجلد مع CLAUDE_CONFIG_DIR و CODEX_HOME يشيران لمجلدين تجريبيين: تمرّ على 283 فحصاً بإدخال مكتوب
   (لا يُحرَّك مؤشرك ولا تتغير إعداداتك) وتكتب النتيجة في trial.txt.
 
 إشعار فوري من Claude Code (Hook)

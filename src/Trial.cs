@@ -667,6 +667,12 @@ sealed partial class Azusa {
         foreach (int w in Wait("the video stops: after a moment she stands", () => clip == Act.Idle, 22000)) yield return w;
         Expect("in her own place", Bounds == own && !hiddenByQuiet);
         music = false; yield return 600; said = null;
+        trialFront = "qqplayer"; trialScreen = true;
+        foreach (int w in Wait("a video file in a player on the whole screen, without any sound: a film all the same", () => filming && !hiddenByQuiet && clip == Act.Watch && said != "game", 2500)) yield return w;
+        foreach (int w in Stay("she watches for as long as it has the screen", () => filming && clip == Act.Watch && !hiddenByQuiet, 4000)) yield return w;
+        trialScreen = false;
+        foreach (int w in Wait("the player leaves full screen: back to her own place, and she stands", () => !filming && Bounds == own && clip == Act.Idle && !hiddenByQuiet, 14000)) yield return w;
+        yield return 300; said = null;
         trialFront = "eldenring"; trialScreen = true;
         foreach (int w in Wait("a game takes the whole screen: she cheers the player on first", () => clip == Act.Cheer && said == "game" && !hiddenByQuiet, 2500)) yield return w;
         foreach (int w in Wait("and then steps aside", () => hiddenByQuiet, 9000)) yield return w;

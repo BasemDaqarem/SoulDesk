@@ -34,7 +34,8 @@ sealed partial class Azusa {
     /// </summary>
     bool VideoOn { get { return !Playing && (ambient.Video || clock.ElapsedMilliseconds - ambient.VideoAt < (ambient.KeptOn ? 45000 : 10000)); } }
     /// <summary>She sits down with popcorn for as long as the video runs.</summary>
-    bool Watching { get { return (music || filming) && VideoOn; } }
+    bool Watching { get { return ((music || filming) && VideoOn) || playerFilm; } }
+    bool playerFilm;                        // a video player has the whole screen: that is a film, with sound or without
 
     // ------------------------------------------------------------------ a film on the whole screen
     // A browser or a player in full screen with a video running does not hide her (the option "watches the
@@ -62,7 +63,7 @@ sealed partial class Azusa {
             Bounds = FilmSeat(screen, Height);
             ApplySize();
         }
-        if (clip != Act.Watch && !Working) Play(Act.Watch, null);
+        if (clip != Act.Watch) Play(Act.Watch, null);
     }
 
     void LeaveFilm() {
@@ -141,7 +142,7 @@ sealed partial class Azusa {
     bool Working { get { return !Playing && ((link && agents.Busy) || (events && ambient.Typing)); } }      // typing during a match is the game's chat
 
     /// <summary>What she goes back to when a reaction is over or she is put down.</summary>
-    int Rest() { return Playing ? Act.Fight : Working ? Act.Work : Act.Idle; }
+    int Rest() { return Playing ? Act.Fight : filming && Watching ? Act.Watch : Working ? Act.Work : Act.Idle; }       // beside a full-screen film she watches, even while a helper works
 
     /// <summary>The words for the user's return: what was finished meanwhile, or a plain welcome.</summary>
     string BackLine() { if (missed == 0) return "back"; missed = 0; return "missed"; }
@@ -325,6 +326,11 @@ sealed partial class Azusa {
         string front = "", title = ""; bool self = false; IntPtr frontWindow = IntPtr.Zero;
         if (busyNow || filming) { if (trialDir == null) frontWindow = Native.Foreground(out front, out title, out self); else front = trialFront ?? ""; }
         int kind = Native.Kind(front, title);
+        // The window in front is not always the one that has the screen: a player opened from elsewhere may not have the focus.
+        if (busyNow && !self && film && kind != Native.KindPlayer && kind != Native.KindGame && trialDir == null) {
+            IntPtr filmWindow; string filmPlayer, filmTitle;
+            if (Native.FullScreenPlayer(out filmWindow, out filmPlayer, out filmTitle)) { kind = Native.KindPlayer; front = filmPlayer; frontWindow = filmWindow; }
+        }
         if (self) { screen = lastScreen; busyNow = wasBusy; front = lastFront; kind = lastKind; }      // her own menu or panel is in front: nothing is decided from that
         lastScreen = screen; lastFront = front; lastKind = kind;
         // A game has just taken the whole screen: she cheers the player on, and only then steps aside.
@@ -335,8 +341,12 @@ sealed partial class Azusa {
         if (!busyNow && wasBusy && gameCheerAt > 0) { gameBack = now - gameCheerAt >= 5 * 60000; gameCheerAt = 0; }
         wasBusy = busyNow;
         // A film in full screen: she moves to her small seat instead of hiding, for as long as it runs.
-        // A player often takes the screen the way a game does (3): for a known player that is still a film.
-        bool fits = film && ((screen == Native.ScreenFull && (kind == Native.KindBrowser || kind == Native.KindFrame)) || (kind == Native.KindPlayer && busyNow && screen != 4)) && VideoOn && !locked && !Playing;
+        // A video player in full screen is a film whatever else is true: many films of one's own have no sound, and not
+        // every player asks Windows to keep the display on. (It often takes the screen the way a game does, 3.)
+        // In a browser, full screen can be anything, so there a video must be heard running.
+        bool playerFull = kind == Native.KindPlayer && busyNow && screen != 4;
+        bool fits = film && !locked && !Playing && (playerFull || (screen == Native.ScreenFull && (kind == Native.KindBrowser || kind == Native.KindFrame) && VideoOn));
+        playerFilm = fits && playerFull;
         if (!down && !dragging && !gliding) {
             if (!filming && fits) EnterFilm(now, frontWindow);
             else if (filming && !fits) LeaveFilm();
@@ -551,6 +561,7 @@ sealed partial class Azusa {
             if (clip == Act.Fight) { fightRestUntil = now + (trialDir != null ? 2500 : 3000 + random.Next(2500)); return Act.Idle; }
             return clip == Act.Idle && now < fightRestUntil ? Act.Idle : Act.Fight;
         }
+        if (filming && Watching) return Act.Watch;      // the user is watching a film: so is she, whatever the helpers do
         if (Working) return Act.Work;
         if (Watching) return Act.Watch;         // back to the film after whatever interrupted it
         if (filming) return Act.Idle;           // the film is paused: she waits in her seat

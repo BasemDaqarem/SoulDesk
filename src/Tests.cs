@@ -201,7 +201,9 @@ static class Tests {
                             string process, title; bool self;
                             Native.Foreground(out process, out title, out self);
                             int state = Native.ScreenState();
-                            Say(string.Format("screen={0} front={1} kind={2} sound={3} kept-on={4} video={5}", state, process, Native.KindNames[Native.Kind(process, title)], ears.Music, ears.KeptOn, ears.Video));
+                            IntPtr playerWindow; string player, playing;
+                            bool full = Native.FullScreenPlayer(out playerWindow, out player, out playing);
+                            Say(string.Format("screen={0} front={1} kind={2} sound={3} kept-on={4} video={5} full-screen player={6}", state, process, Native.KindNames[Native.Kind(process, title)], ears.Music, ears.KeptOn, ears.Video, full ? player : "none"));
                         }
                         System.Threading.Thread.Sleep(500);
                     }

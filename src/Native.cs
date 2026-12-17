@@ -127,6 +127,41 @@ static class Native {
         return !self && Kind(process, title) == KindGame;
     }
 
+    delegate bool WindowProc(IntPtr window, IntPtr data);
+    [DllImport("user32.dll")] static extern bool EnumWindows(WindowProc each, IntPtr data);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out RECT rect);
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+
+    /// <summary>
+    /// A video player whose window covers a whole screen, whether or not it is the window in front (a player
+    /// started from another program often is not). Only windows that cover their screen are looked at.
+    /// </summary>
+    public static bool FullScreenPlayer(out IntPtr window, out string process, out string title) {
+        IntPtr found = IntPtr.Zero; string name = "", text = "";
+        try {
+            EnumWindows((h, data) => {
+                RECT r;
+                if (!IsWindowVisible(h) || !GetWindowRect(h, out r)) return true;
+                System.Drawing.Rectangle screen = System.Windows.Forms.Screen.FromHandle(h).Bounds;
+                if (r.Left > screen.Left || r.Top > screen.Top || r.Right < screen.Right || r.Bottom < screen.Bottom) return true;
+                try {
+                    uint id;
+                    GetWindowThreadProcessId(h, out id);
+                    if (id == 0) return true;
+                    string p = System.Diagnostics.Process.GetProcessById((int)id).ProcessName.ToLowerInvariant();
+                    var caption = new System.Text.StringBuilder(512);
+                    GetWindowTextW(h, caption, caption.Capacity);
+                    if (Kind(p, caption.ToString()) != KindPlayer) return true;
+                    found = h; name = p; text = caption.ToString();
+                    return false;
+                } catch (Exception) { return true; }
+            }, IntPtr.Zero);
+        } catch (Exception) { }
+        window = found; process = name; title = text;
+        return found != IntPtr.Zero;
+    }
+
     /// <summary>What Windows says about the screen: 2 a full-screen program, 3 a full-screen game (exclusive), 4 presentation mode; anything else is free.</summary>
     public const int ScreenFull = 2;
     public static int ScreenState() {

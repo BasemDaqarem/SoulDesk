@@ -1,0 +1,178 @@
+﻿using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+
+/// <summary>Days worth a special greeting.</summary>
+static class Occasions {
+    /// <summary>The key of today's occasion ("birthday", "newyear", "eid", "ramadan") or null. "birthday" is "MM-dd".</summary>
+    public static string On(DateTime day, string birthday) {
+        if (birthday == day.ToString("MM-dd", CultureInfo.InvariantCulture)) return "birthday";
+        if (day.Month == 1 && day.Day == 1) return "newyear";
+        try {
+            var hijri = new UmAlQuraCalendar();
+            int month = hijri.GetMonth(day), d = hijri.GetDayOfMonth(day);
+            if (month == 10 && d <= 3) return "eid";                 // Eid al-Fitr
+            if (month == 12 && d >= 10 && d <= 13) return "eid";     // Eid al-Adha
+            if (month == 9) return "ramadan";
+        } catch (ArgumentOutOfRangeException) { }
+        return null;
+    }
+}
+
+/// <summary>
+/// Adds or removes one entry in Claude Code's own settings file: when Claude Code has been waiting
+/// for a permission answer, it runs "Azusa.exe signal waiting". Everything else in the file is kept.
+/// </summary>
+static class ClaudeHook {
+    public static string SettingsPath {
+        get {
+            string home = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude");
+            return Path.Combine(home, "settings.json");
+        }
+    }
+
+    public static bool Installed() {
+        try { return File.Exists(SettingsPath) && Has(Parse(File.ReadAllText(SettingsPath))); }
+        catch (Exception) { return false; }
+    }
+
+    /// <summary>Turns the hook on or off. Returns null, or what went wrong (the file is then untouched).</summary>
+    /// <summary>Is the hook there, and does it run this copy of the program (and not another one elsewhere)?</summary>
+    public static bool PointsAt(string exe) {
+        try {
+            if (!Installed()) return false;
+            string text = File.ReadAllText(SettingsPath);
+            return text.IndexOf(exe.Replace("\\", "\\\\"), StringComparison.OrdinalIgnoreCase) >= 0 || text.IndexOf(exe.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase) >= 0;
+        } catch (Exception) { return false; }
+    }
+
+    public static string Set(bool on, string exe) {
+        string path = SettingsPath;
+        try {
+            string before = File.Exists(path) ? File.ReadAllText(path) : "{}";
+            string after = Apply(before, on, exe);
+            Parse(after);                                                   // what is written must read back
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            if (File.Exists(path)) File.Copy(path, path + ".azusa-backup", true);
+            string temp = path + ".azusa-tmp";
+            File.WriteAllText(temp, after, new UTF8Encoding(false));
+            if (File.Exists(path)) File.Replace(temp, path, null); else File.Move(temp, path);
+            return null;
+        } catch (Exception error) { return error.Message; }
+    }
+
+    static Dictionary<string, object> Parse(string json) {
+        var root = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = 1 << 26 }.DeserializeObject(json) as Dictionary<string, object>;
+        if (root == null) throw new FormatException("settings.json is not a JSON object");
+        return root;
+    }
+
+    static bool Ours(object handler) {
+        var h = handler as Dictionary<string, object>;
+        object command, args;
+        if (h == null || !h.TryGetValue("command", out command) || !h.TryGetValue("args", out args)) return false;
+        var list = args as object[];
+        return command is string && ((string)command).EndsWith("Azusa.exe", StringComparison.OrdinalIgnoreCase)
+            && list != null && list.Length > 0 && "signal".Equals(list[0]);
+    }
+
+    static bool Has(Dictionary<string, object> root) {
+        object hooks, groups, inner;
+        if (!root.TryGetValue("hooks", out hooks) || !(hooks is Dictionary<string, object>)) return false;
+        if (!((Dictionary<string, object>)hooks).TryGetValue("Notification", out groups) || !(groups is object[])) return false;
+        foreach (object group in (object[])groups) {
+            var g = group as Dictionary<string, object>;
+            if (g != null && g.TryGetValue("hooks", out inner) && inner is object[])
+                foreach (object handler in (object[])inner) if (Ours(handler)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>The settings text with the hook added or removed, and nothing else changed in meaning.</summary>
+    public static string Apply(string json, bool on, string exe) {
+        Dictionary<string, object> root = Parse(json);
+        object value;
+        var hooks = root.TryGetValue("hooks", out value) ? value as Dictionary<string, object> : null;
+        if (hooks == null && root.ContainsKey("hooks")) throw new FormatException("\"hooks\" in settings.json is not an object");
+        var groups = new List<object>();
+        if (hooks != null && hooks.TryGetValue("Notification", out value)) {
+            if (!(value is object[])) throw new FormatException("\"Notification\" in settings.json is not a list");
+            foreach (object group in (object[])value) {
+                var g = group as Dictionary<string, object>;
+                object inner;
+                if (g == null || !g.TryGetValue("hooks", out inner) || !(inner is object[])) { groups.Add(group); continue; }
+                var kept = new List<object>();
+                foreach (object handler in (object[])inner) if (!Ours(handler)) kept.Add(handler);
+                if (kept.Count == ((object[])inner).Length) { groups.Add(group); continue; }
+                if (kept.Count == 0) continue;              // the group held only our entry
+                g["hooks"] = kept.ToArray();
+                groups.Add(g);
+            }
+        }
+        if (on) {
+            groups.Add(new Dictionary<string, object> {
+                { "matcher", "permission_prompt" },
+                { "hooks", new object[] { new Dictionary<string, object> {
+                    { "type", "command" }, { "command", exe }, { "args", new object[] { "signal", "waiting" } }, { "async", true }, { "timeout", 10 } } } }
+            });
+        }
+        if (groups.Count > 0) {
+            if (hooks == null) root["hooks"] = hooks = new Dictionary<string, object>();
+            hooks["Notification"] = groups.ToArray();
+        } else if (hooks != null) {
+            hooks.Remove("Notification");
+            if (hooks.Count == 0) root.Remove("hooks");
+        }
+        var text = new StringBuilder();
+        Write(text, root, 0);
+        return text.Append('\n').ToString();
+    }
+
+    static void Write(StringBuilder s, object v, int depth) {
+        var map = v as IDictionary<string, object>;
+        if (v == null) s.Append("null");
+        else if (v is bool) s.Append((bool)v ? "true" : "false");
+        else if (v is string) Quote(s, (string)v);
+        else if (map != null) {
+            if (map.Count == 0) { s.Append("{}"); return; }
+            s.Append('{'); int i = 0;
+            foreach (var pair in map) {
+                s.Append(i++ == 0 ? "\n" : ",\n").Append(' ', depth * 2 + 2);
+                Quote(s, pair.Key); s.Append(": ");
+                Write(s, pair.Value, depth + 1);
+            }
+            s.Append('\n').Append(' ', depth * 2).Append('}');
+        }
+        else if (v is IEnumerable) {
+            int i = 0;
+            foreach (object item in (IEnumerable)v) {
+                s.Append(i++ == 0 ? "[\n" : ",\n").Append(' ', depth * 2 + 2);
+                Write(s, item, depth + 1);
+            }
+            if (i == 0) s.Append("[]"); else s.Append('\n').Append(' ', depth * 2).Append(']');
+        }
+        else if (v is double) s.Append(((double)v).ToString("R", CultureInfo.InvariantCulture));
+        else if (v is IFormattable) s.Append(((IFormattable)v).ToString(null, CultureInfo.InvariantCulture));
+        else throw new FormatException("unexpected value in settings.json");
+    }
+
+    static void Quote(StringBuilder s, string text) {
+        s.Append('"');
+        foreach (char c in text)
+            switch (c) {
+                case '"': s.Append("\\\""); break;
+                case '\\': s.Append("\\\\"); break;
+                case '\n': s.Append("\\n"); break;
+                case '\r': s.Append("\\r"); break;
+                case '\t': s.Append("\\t"); break;
+                default: if (c < 32) s.Append("\\u").Append(((int)c).ToString("x4")); else s.Append(c); break;
+            }
+        s.Append('"');
+    }
+}

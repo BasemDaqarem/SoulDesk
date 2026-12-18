@@ -113,13 +113,15 @@ sealed partial class Azusa : Form {
 
         bool ended;
         int frame = Playhead(now, out ended);
+        bool reached = ended;           // the clip really came to its end (and was not only cut short by the line below)
         if (!ended && scene != null && clip == Act.Idle && pauseUntil > 0 && now >= pauseUntil) ended = true;     // the pause inside a story is over
         if (ended) {
             string line;
             int next = Next(now, out line);
             // Standing that goes on standing is not started again: its clip is a true loop, so it runs
-            // straight on into its first frame, with no fade.
-            if (next == Act.Idle && clip == Act.Idle && line == null && !walkBlocked) begin = FrameTime(clips[clip].Count);
+            // straight on into its first frame, with no fade. In the middle of the loop there is nothing to do at all
+            // (setting its start to the end of the pass would throw her back to the first frame and hold her there).
+            if (next == Act.Idle && clip == Act.Idle && line == null && !walkBlocked) { if (reached) begin = FrameTime(clips[clip].Count); }
             else Play(next, line);
             sceneOwn = false;
             frame = Playhead(now, out ended);

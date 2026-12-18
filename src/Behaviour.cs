@@ -173,6 +173,9 @@ sealed partial class Azusa {
         if (pacer != null) pacer.Now();
     }
 
+    /// <summary>She is in the user's hand, or still sliding from a throw.</summary>
+    bool InHand { get { return down || dragging || gliding; } }
+
     /// <summary>What she goes back to when a reaction is over or she is put down.</summary>
     int Rest() { if (Awaiting) return Act.Sit; int lead = Lead(); return lead == FocusGame ? Act.Fight : lead == FocusFilm ? Act.Watch : lead == FocusHelper ? Act.Work : readPhase ? Act.Read : Act.Idle; }
 
@@ -184,12 +187,17 @@ sealed partial class Azusa {
     bool readOpen, readPhase, trialPdf;     // a PDF is in front; and this is one of the turns over her book
     long readFrom, nextReadLine;
 
-    void ReadAlong(long now) {
+    /// <summary>Is a PDF in front, and is this one of her turns over the book? Kept up to date at every look, also while she is held or the computer is locked.</summary>
+    void ReadTurns(long now) {
         bool open = events && evClip && (trialDir == null ? happenings.PdfOpen : trialPdf);
         if (open && !readOpen) readFrom = now;          // the turns are counted from the moment the reading began
         readOpen = open;
         readPhase = open && (now - readFrom) % (ReadMs + ReadFreeMs) < ReadMs;
-        if (!readPhase || down || dragging || gliding || asleep || tapDue != 0 || menu.Visible || Awaiting || Lead() != FocusAuto) return;
+    }
+
+    /// <summary>Her turn over the book has come and she is free: she picks it up.</summary>
+    void ReadAlong(long now) {
+        if (!readPhase || InHand || asleep || tapDue != 0 || menu.Visible || Awaiting || Lead() != FocusAuto) return;
         if (scene != null) EndScene(now);
         if (clip != Act.Idle) return;                   // a reaction plays out first; she picks the book up after it (see Next)
         bool word = now >= nextReadLine && !Telling;
@@ -380,6 +388,37 @@ sealed partial class Azusa {
         ambient.Sample(now, idle, music || film);         // the film option also needs to hear whether a video is running
         player.MinStep = saver && ambient.OnBattery ? 2 : 1;       // on battery the CPU is throttled: prepare half as many new frames
 
+        SenseScreen(now);
+
+        int evt, power, session, thing; ClipWatch.News news;
+        TakeEvents(now, out evt, out power, out session, out thing, out news);
+        ReadTurns(now);
+        // Her own story stops when there is work, a film or a match, and when nobody can see her. This also covers the
+        // step in which she sits at her laptop by herself: typing that begins then starts no clip, so nothing else would end it.
+        if (scene != null && (Working || Watching || Playing || filming || hiddenByQuiet || locked || asleep || Awaiting)) EndScene(now);
+
+        if (HeldBack(ref evt, ref power, ref thing, session, idle)) return;
+        if (link && evt != 0) { HelperEvent(evt, now, idle); return; }
+
+        // Sitting through a film the user touches nothing, and is there all the same: that time is no absence.
+        if (Watching || filming) { presentAt = now; taskEnd = now; }
+        uint was = (uint)Math.Min((long)lastIdle, now - presentAt);
+        lastIdle = idle;
+        bool awaiting = Awaiting;
+        if (wasAwaiting && !awaiting && clip == Act.Sit && scene == null) Play(Rest(), null);       // answered: straight back to what goes on
+        wasAwaiting = awaiting;
+        if (React(now, idle, power, session, thing, news)) return;
+        ReadAlong(now);
+        if (awaiting && clip == Act.Sit && now >= nextAwaitLine && !bubble.Active) { nextAwaitLine = now + 90000; Tell("waiting_sit"); }       // a gentle reminder now and then
+        SmallTalk(now);
+        LeftAlone(now, idle, was);
+    }
+
+    /// <summary>
+    /// What has the screen: a game, a film, a presentation, or nothing in particular. From that she takes her small seat
+    /// beside a film, steps aside for a full-screen program, and lets clicks through to a match.
+    /// </summary>
+    void SenseScreen(long now) {
         // Stay out of the way of full-screen apps, games and presentations.
         int screen = trialDir == null ? Native.ScreenState() : trialScreen ? trialState : 0;
         bool busyNow = screen >= 2 && screen <= 4;
@@ -407,7 +446,7 @@ sealed partial class Azusa {
         bool playerFull = kind == Native.KindPlayer && busyNow && screen != 4;
         bool fits = film && !locked && (!Playing || focus == FocusFilm) && (playerFull || (screen == Native.ScreenFull && (kind == Native.KindBrowser || kind == Native.KindFrame) && VideoOn));
         playerFilm = fits && playerFull;
-        if (!down && !dragging && !gliding) {
+        if (!InHand) {
             if (!filming && fits) EnterFilm(now, frontWindow);
             else if (filming && !fits) LeaveFilm();
         }
@@ -423,12 +462,15 @@ sealed partial class Azusa {
         }
         if (filmHello && !hiddenByQuiet) { filmHello = false; if (now >= nextFilmHello) { nextFilmHello = now + 20 * 60000; Tell("watch_full"); } }
         if (gameBack && !hiddenByQuiet) { gameBack = false; if (Chats("game_back", 1, 30 * 60000, false, now)) Tell("game_back"); }
+    }
 
-        int evt = agents.Poll(now);
-        int power = ambient.TakePowerEvent();
-        int session = System.Threading.Interlocked.Exchange(ref sessionEvent, 0);
-        int thing = happenings.Take(now);
-        ClipWatch.News news = clipWatch != null ? clipWatch.Take(now) : ClipWatch.News.None;     // never kept for later: an old copy is no news
+    /// <summary>Collects what happened since the last look: from the helpers, the power, the session, the computer, the clipboard. What the user turned off is dropped here.</summary>
+    void TakeEvents(long now, out int evt, out int power, out int session, out int thing, out ClipWatch.News news) {
+        evt = agents.Poll(now);
+        power = ambient.TakePowerEvent();
+        session = System.Threading.Interlocked.Exchange(ref sessionEvent, 0);
+        thing = happenings.Take(now);
+        news = clipWatch != null ? clipWatch.Take(now) : ClipWatch.News.None;     // never kept for later: an old copy is no news
         if (trialDir != null) {                 // the trial supplies the events itself; only the hook's signal is real
             if (thing != Happenings.Asked && thing < Happenings.GameStart) thing = 0;      // ... and what the trial's own pretended match reports
             if (trialThing != 0) { thing = trialThing; trialThing = 0; }
@@ -447,10 +489,13 @@ sealed partial class Azusa {
             if (heldThing == 0) heldThing = thing; if (heldPower == 0) heldPower = power;
             thing = 0; power = 0;
         }
-        // Her own story stops when there is work, a film or a match, and when nobody can see her. This also covers the
-        // step in which she sits at her laptop by herself: typing that begins then starts no clip, so nothing else would end it.
-        if (scene != null && (Working || Watching || Playing || filming || hiddenByQuiet || locked || asleep || Awaiting)) EndScene(now);
+    }
 
+    /// <summary>
+    /// Nobody can see an answer now (she is in the user's hand, the computer is locked, she is hidden): what happened is
+    /// kept for later, and true is returned. Otherwise what was kept earlier is handed back to be answered now.
+    /// </summary>
+    bool HeldBack(ref int evt, ref int power, ref int thing, int session, uint idle) {
         // Whatever happens while she is in the user's hand, or while the computer is locked, waits until
         // she is free again: a finished task is still celebrated, a plugged charger still noticed.
         bool kept = heldEvt == Agents.Finished || heldEvt == Agents.Failed;
@@ -465,39 +510,34 @@ sealed partial class Azusa {
         // rest; what happened to the computer meanwhile (a charger, the headphones) is let go: told hours later it is no news.
         // (The end of a match is the exception: its result brings her out over the closing screen.)
         bool result = thing == Happenings.Won || thing == Happenings.Lost;
-        if (down || dragging || gliding || locked || (hiddenByQuiet && !result)) {
+        if (InHand || locked || (hiddenByQuiet && !result)) {
             if (evt == Agents.Finished || evt == Agents.Failed || evt == Agents.Waiting) heldEvt = evt;       // a question asked meanwhile is still open afterwards
             if (!hiddenByQuiet || locked) { if (power != 0) heldPower = power; if (thing != 0) heldThing = thing; }
             lastIdle = idle;
-            return;
+            return true;
         }
+        return false;
+    }
 
-        if (link && evt != 0) {
-            taskEnd = now; lastIdle = idle;
-            if (evt == Agents.Handed || evt == Agents.Progress) { HelperNews(evt, now, idle); return; }
-            if (evt == Agents.Waiting) {            // she waves: the helper needs an answer. Then she sits and waits (see Next).
-                if (!Awaiting || clip != Act.Sit) Play(Act.Greet, "waiting");
-                awaitSince = now; nextAwaitLine = 0;
-                return;
-            }
-            if (evt == Agents.Stopped) { if (clip != Rest()) Play(Rest(), null); return; }     // helpers may still be at work in the background: then she stays at hers
-            if (evt == Agents.Finished) { finished++; if (idle > 60000 && !Watching && !filming) missed++; }     // watching a film without a touch is not being away
-            int answer = mind.TaskEvent(evt, finished, now);
-            // A task that was already running when she appeared does not cut her hello short.
-            if (evt == Agents.Started && now < greetingUntil) return;
-            Play(answer, evt == Agents.Started ? "start" : evt == Agents.Failed ? (answer == Act.Scold ? "fail_cross" : "fail") : finished % 5 == 0 ? "done5" : mind.Relieved ? "relief" : agents.WithHelpers ? "team_done" : "done");
+    /// <summary>A helper started, finished, failed, stopped, asked, or reported on its own helpers.</summary>
+    void HelperEvent(int evt, long now, uint idle) {
+        taskEnd = now; lastIdle = idle;
+        if (evt == Agents.Handed || evt == Agents.Progress) { HelperNews(evt, now, idle); return; }
+        if (evt == Agents.Waiting) {            // she waves: the helper needs an answer. Then she sits and waits (see Next).
+            if (!Awaiting || clip != Act.Sit) Play(Act.Greet, "waiting");
+            awaitSince = now; nextAwaitLine = 0;
             return;
         }
-        // Sitting through a film the user touches nothing, and is there all the same: that time is no absence.
-        if (Watching || filming) { presentAt = now; taskEnd = now; }
-        uint was = (uint)Math.Min((long)lastIdle, now - presentAt);
-        lastIdle = idle;
-        bool awaiting = Awaiting;
-        if (wasAwaiting && !awaiting && clip == Act.Sit && scene == null) Play(Rest(), null);       // answered: straight back to what goes on
-        wasAwaiting = awaiting;
-        if (React(now, idle, power, session, thing, news)) return;
-        ReadAlong(now);
-        if (awaiting && clip == Act.Sit && now >= nextAwaitLine && !bubble.Active) { nextAwaitLine = now + 90000; Tell("waiting_sit"); }       // a gentle reminder now and then
+        if (evt == Agents.Stopped) { if (clip != Rest()) Play(Rest(), null); return; }     // helpers may still be at work in the background: then she stays at hers
+        if (evt == Agents.Finished) { finished++; if (idle > 60000 && !Watching && !filming) missed++; }     // watching a film without a touch is not being away
+        int answer = mind.TaskEvent(evt, finished, now);
+        // A task that was already running when she appeared does not cut her hello short.
+        if (evt == Agents.Started && now < greetingUntil) return;
+        Play(answer, evt == Agents.Started ? "start" : evt == Agents.Failed ? (answer == Act.Scold ? "fail_cross" : "fail") : finished % 5 == 0 ? "done5" : mind.Relieved ? "relief" : agents.WithHelpers ? "team_done" : "done");
+    }
+
+    /// <summary>A rare word beside a film, and during a long quiet stretch of a match.</summary>
+    void SmallTalk(long now) {
         // Small talk beside a film and during a long quiet stretch of a match: rare, and never right after a quiet scene.
         if (watchEndDue > 0 && now >= watchEndDue) {
             watchEndDue = 0; watchFrom = -1;
@@ -511,6 +551,10 @@ sealed partial class Azusa {
             nextFightLine = now + 6 * 60000 + random.Next(3 * 60000);
             Tell("fight_quiet");
         }
+    }
+
+    /// <summary>With nothing happening: the news she kept for the user's return, the sword again, boredom, sleep and waking, the welcome back.</summary>
+    void LeftAlone(long now, uint idle, uint was) {
         // Back at the computer after a task finished unseen: she tells the good news.
         if (missed > 0 && !asleep && was > 60000 && idle < 1500 && !(link && agents.Busy)) {
             missed = 0; mind.IdleAction(0, now); taskEnd = now;
@@ -764,380 +808,5 @@ sealed partial class Azusa {
         int kept = Math.Max(area.Left, Math.Min(area.Right - Width, x));
         if (kept != x) walkBlocked = true;          // reached the edge of the screen: stop instead of walking on the spot
         if (kept != Left) Left = kept;
-    }
-
-    // ------------------------------------------------------------------ menu, tray, panel
-
-    ContextMenuStrip menu;
-    NotifyIcon tray;
-    MoodPanel panel;
-
-    void BuildMenu() {
-        menu = new ContextMenuStrip { RightToLeft = RightToLeft.Yes };
-        var moodItem = new ToolStripMenuItem("لوحة المزاج");
-        moodItem.Click += delegate { TogglePanel(moodItem); };
-        menu.Items.Add(moodItem);
-
-        var actions = new ToolStripMenuItem("الحركات");
-        for (int i = 1; i <= Act.Count; i++) {
-            int k = i;
-            if (k == Act.Drag) continue;
-            actions.DropDownItems.Add(Act.Names[k], null, delegate { asleep = false; Play(k, null); if (k == Act.Sleep) sleptAt = clock.ElapsedMilliseconds; });
-        }
-        menu.Items.Add(actions);
-
-        menu.Items.Add("الإعدادات…", null, delegate { ShowSettings(); });
-        menu.Items.Add(new ToolStripSeparator());
-        Option("إيقاف مؤقت", () => paused, v => { paused = v; if (pacer != null) pacer.Now(); });
-        menu.Items.Add("إغلاق", null, delegate { Close(); });
-    }
-
-    void Option(string label, Func<bool> read, Action<bool> write) {
-        var item = new ToolStripMenuItem(label) { CheckOnClick = true };
-        item.Click += delegate { write(item.Checked); };
-        menu.Opening += delegate { item.Checked = read(); };
-        menu.Items.Add(item);
-    }
-
-    // ------------------------------------------------------------------ the settings window
-
-    SettingsWindow prefs;
-    static readonly int[] sizeSteps = { 300, 420, DefaultHeight, 720, 900, MaxHeight };
-
-    void Changed() { SaveState(); if (pacer != null) pacer.Now(); }
-
-    void SetPersonality(int k) {
-        mind.Select(k);
-        long t = clock.ElapsedMilliseconds;
-        EndScene(t);
-        string words; int first = SceneBegin(t, out words);
-        Play(first, words);
-    }
-
-    static readonly string[] natures = {
-        "متوازنة في كل شيء: تفرح وتزعل باعتدال، وتتعب بعد نحو ساعتين من العمل.",
-        "يكفيها القليل لتفرح، لكن الفشل يؤلمها أكثر، وتصبر على النقر أقل. قلّما تغضب.",
-        "مزاجها عالٍ بطبعه، تنسى الزعل بسرعة، تملّ سريعاً إن لم يحدث شيء، وتتحمّل العمل أطول قليلاً.",
-        "هادئة ودافئة: قلّما تنزعج، وتردّ على التربيت بقلب.",
-        "مزاجها أدنى بطبعه: تنزعج بسرعة ويطول زعلها، وتلوم المهام الفاشلة.",
-        "تتحمّل العمل أطول من غيرها وتنام أبكر، ولا تملّ بسهولة.",
-        "تتعب أسرع من غيرها، تسهر أطول، وتغفو سريعاً إن تُركت وحدها." };
-    readonly Dictionary<int, Bitmap> shots = new Dictionary<int, Bitmap>();
-    Bitmap[] tileArt; Bitmap faceArt;
-
-    Bitmap Shot(int act) {
-        Bitmap shot;
-        if (shots.TryGetValue(act, out shot)) return shot;
-        shot = SettingsWindow.Picture(clips[act], act == Act.Idle ? 0 : clips[act].Count / 2, 520, scratch);
-        shots[act] = shot;
-        return shot;
-    }
-
-    /// <summary>How she is right now, drawn on the first page of the settings: her picture, the feeling in a word, why, what helps, and the levels behind it.</summary>
-    void DrawState(Graphics g, RectangleF box, float s) {
-        int feeling = mind.Feeling;
-        int[] pose = { Act.Idle, Act.Glad, Act.Cheer, Act.Bored, Act.Sit, Act.Error, Act.Bored, Act.Scold };
-        int act = asleep ? Act.Sleep : Working ? Act.Work : Watching ? Act.Watch : pose[feeling];
-        using (var rtl = new StringFormat(StringFormatFlags.DirectionRightToLeft))
-        using (var one = new StringFormat(StringFormatFlags.DirectionRightToLeft | StringFormatFlags.NoWrap) { Trimming = StringTrimming.EllipsisCharacter })
-        using (var ink = new SolidBrush(Look.Ink)) using (var soft = new SolidBrush(SettingsWindow.Soft)) using (var deep = new SolidBrush(SettingsWindow.Deep))
-        using (var edge = new Pen(SettingsWindow.Line, 1)) {
-            // Her picture, in the pose of the moment.
-            var stage = new RectangleF(box.X, box.Y, 190 * s, box.Height);
-            using (var shape = Look.Rounded(stage, 16 * s)) {
-                using (var fill = new System.Drawing.Drawing2D.LinearGradientBrush(stage, Color.FromArgb(254, 236, 241), Color.FromArgb(249, 214, 224), 90f)) g.FillPath(fill, shape);
-                Bitmap shot = null;
-                try { shot = Shot(act); } catch (Exception error) { Log.Write("settings picture", error); }
-                if (shot != null) {
-                    float zoom = Math.Min((stage.Width - 10 * s) / shot.Width, (stage.Height - 14 * s) / shot.Height), pw = shot.Width * zoom, ph = shot.Height * zoom;
-                    System.Drawing.Drawing2D.GraphicsState before = g.Save();
-                    g.SetClip(shape, System.Drawing.Drawing2D.CombineMode.Intersect);
-                    g.DrawImage(shot, stage.X + (stage.Width - pw) / 2, stage.Bottom - ph, pw, ph);
-                    g.Restore(before);
-                }
-            }
-            // The feeling and its reason.
-            var card = new RectangleF(stage.Right + 14 * s, box.Y, box.Right - stage.Right - 14 * s, box.Height);
-            using (var fill = new SolidBrush(SettingsWindow.Card)) using (var shape = Look.Rounded(card, 16 * s)) { g.FillPath(fill, shape); g.DrawPath(edge, shape); }
-            float left = card.X + 20 * s, width = card.Width - 40 * s, y = card.Y + 16 * s;
-            using (var small = SettingsWindow.Face(12.5f, FontStyle.Regular, s)) using (var big = SettingsWindow.Face(25, FontStyle.Bold, s)) using (var body = SettingsWindow.Face(13.5f, FontStyle.Regular, s))
-            using (var bold = SettingsWindow.Face(13, FontStyle.Bold, s)) using (var tiny = SettingsWindow.Face(11.5f, FontStyle.Regular, s)) {
-                g.DrawString("تشعر الآن", small, soft, new RectangleF(left, y, width, 18 * s), one);
-                g.DrawString(MoodPanel.Word(mind, Working, asleep), big, ink, new RectangleF(left, y + 18 * s, width, 36 * s), one);
-                g.DrawString(mind.Why(), body, soft, new RectangleF(left, y + 58 * s, width, 20 * s), one);
-                g.DrawString("ما يساعدها: " + mind.Help(), body, deep, new RectangleF(left, y + 80 * s, width, 20 * s), one);
-                y += 112 * s;
-                g.DrawLine(edge, left, y, left + width, y);
-                y += 12 * s;
-                // The levels, three to a column.
-                float gap = 22 * s, column = (width - gap) / 2;
-                for (int i = 0; i < Mind.Levels; i++) {
-                    float x = left + (i < 3 ? column + gap : 0), top = y + (i % 3) * 40 * s;
-                    int value = mind.Get(i), trend = mind.Trend(i);
-                    g.DrawString(Mind.LevelNames[i], bold, ink, new RectangleF(x, top, column, 18 * s), one);
-                    using (var tint = new SolidBrush(Shade(Look.Levels[i])))
-                        g.DrawString(value + "%" + (trend > 0 ? " \u2191" : trend < 0 ? " \u2193" : ""), bold, tint, x, top);
-                    var track = new RectangleF(x, top + 23 * s, column, 7 * s);
-                    using (var back = new SolidBrush(Color.FromArgb(243, 234, 238))) using (var path = Look.Rounded(track, 3.5f * s)) g.FillPath(back, path);
-                    float fill = Math.Max(7 * s, column * value / 100f);
-                    if (value > 0) using (var tint = new SolidBrush(Look.Levels[i])) using (var path = Look.Rounded(new RectangleF(track.Right - fill, track.Y, fill, track.Height), 3.5f * s)) g.FillPath(tint, path);
-                }
-                y += 3 * 40 * s + 2 * s;
-                g.DrawLine(edge, left, y, left + width, y);
-                y += 10 * s;
-                double echo = mind.Echo;
-                string energy = asleep ? "الطاقة تعود وهي نائمة" : "الطاقة " + mind.EnergyNote();
-                g.DrawString(energy + (Math.Abs(echo) >= 1 ? "   ·   أثر أمس: " + (echo > 0 ? "يوم جميل" : "يوم صعب") : ""), tiny, soft, new RectangleF(left, y, width, 18 * s), one);
-                g.DrawString(mind.CauseCount > 0 ? "آخر ما أثّر فيها: " + mind.CauseText(0) : "لم يحدث شيء بعد منذ تشغيلها", tiny, soft, new RectangleF(left, y + 20 * s, width, 18 * s), one);
-            }
-        }
-    }
-
-    /// <summary>The top of the page about her: her picture waving, and who she is in a few lines.</summary>
-    void DrawHello(Graphics g, RectangleF box, float s) {
-        using (var rtl = new StringFormat(StringFormatFlags.DirectionRightToLeft))
-        using (var one = new StringFormat(StringFormatFlags.DirectionRightToLeft | StringFormatFlags.NoWrap) { Trimming = StringTrimming.EllipsisCharacter })
-        using (var ink = new SolidBrush(Look.Ink)) using (var soft = new SolidBrush(SettingsWindow.Soft)) using (var deep = new SolidBrush(SettingsWindow.Deep)) {
-            using (var shape = Look.Rounded(box, 16 * s)) {
-                using (var fill = new System.Drawing.Drawing2D.LinearGradientBrush(box, Color.FromArgb(254, 238, 243), Color.FromArgb(250, 220, 229), 0f)) g.FillPath(fill, shape);
-                Bitmap shot = null;
-                try {
-                    if (!shots.TryGetValue(-Act.Greet, out shot)) { shot = SettingsWindow.Picture(clips[Act.Greet], 86, 520, scratch); shots[-Act.Greet] = shot; }
-                } catch (Exception error) { Log.Write("settings picture", error); }
-                if (shot != null) {
-                    float zoom = (box.Height * 1.55f) / shot.Height, pw = shot.Width * zoom, ph = shot.Height * zoom;      // from the waist up: the wave and the smile
-                    System.Drawing.Drawing2D.GraphicsState before = g.Save();
-                    g.SetClip(shape, System.Drawing.Drawing2D.CombineMode.Intersect);
-                    g.DrawImage(shot, box.X + 14 * s, box.Y + 8 * s, pw, ph);
-                    g.Restore(before);
-                }
-            }
-            float left = box.X + 210 * s, width = box.Right - 24 * s - left;
-            using (var big = SettingsWindow.Face(23, FontStyle.Bold, s)) using (var body = SettingsWindow.Face(13.5f, FontStyle.Regular, s)) using (var small = SettingsWindow.Face(12.5f, FontStyle.Bold, s)) {
-                g.DrawString("أهلاً، أنا أزوسا", big, ink, new RectangleF(left, box.Y + 22 * s, width, 34 * s), one);
-                g.DrawString("رفيقتك على سطح المكتب. أعيش في زاوية شاشتك، لي مزاج وطاقة وطبع، وأنتبه لما تفعله: أعمل حين تعمل، أشاهد حين تشاهد، وأفرح حين تنجز.",
-                    body, soft, new RectangleF(left, box.Y + 62 * s, width, 66 * s), rtl);
-                g.DrawString("لا أقرأ ما تكتبه ولا أرسل شيئاً إلى الإنترنت.", small, deep, new RectangleF(left, box.Bottom - 38 * s, width, 20 * s), one);
-            }
-        }
-    }
-
-    static readonly string[][] offers = {
-        new[] { "تعمل معك", "تجلس على لابتوبها ما دام Claude Code أو Codex يعمل أو أنت تكتب، تحتفل عند انتهاء المهمة، وتنبّهك حين يسألك المساعد وينتظر جوابك." },
-        new[] { "تشاهد وتسمع معك", "فيديو بملء الشاشة: تجلس بالبوشار وتتابع. موسيقى: ترقص. مباراة League of Legends: تتدرّب بسيفها وتتفاعل مع القتل والفوز والخسارة." },
-        new[] { "تنتبه لجهازك", "تنسخ وتلصق معك، تقرأ حين تفتح PDF، وتعلّق على الشاحن وانقطاع الشبكة والسماعات وانتهاء التنزيل." },
-        new[] { "تهتم بك", "ترحّب بك حسب الوقت، تفرح برجوعك، تذكّرك بالاستراحة بعد عمل طويل، تنبّهك إن سهرت، وتهنّئك في عيد ميلادك والمناسبات." },
-        new[] { "لها حياتها", "حين لا يحدث شيء تحكي قصصاً صغيرة حسب مزاجها: تتمشّى، تلاحق فراشة، تشرب قهوة، تقرأ. وإن تركتها تملّ ثم تجلس ثم تنام." },
-        new[] { "تشعر بما تفعله بها", "ثمانية مشاعر وطاقة تتغيّر مع يومك. التربيت والمسح يفرحانها، والنقر الكثير والهزّ والرمي القوي يزعجانها. وسبعة طباع تختار منها." } };
-
-    /// <summary>What she does, as six cards in two columns.</summary>
-    void DrawOffers(Graphics g, RectangleF box, float s) {
-        float gap = 12 * s, wide = (box.Width - gap) / 2, tall = (box.Height - 2 * gap) / 3;
-        using (var rtl = new StringFormat(StringFormatFlags.DirectionRightToLeft))
-        using (var one = new StringFormat(StringFormatFlags.DirectionRightToLeft | StringFormatFlags.NoWrap) { Trimming = StringTrimming.EllipsisCharacter })
-        using (var ink = new SolidBrush(Look.Ink)) using (var soft = new SolidBrush(SettingsWindow.Soft)) using (var edge = new Pen(SettingsWindow.Line, 1))
-        using (var bold = SettingsWindow.Face(14.5f, FontStyle.Bold, s)) using (var body = SettingsWindow.Face(12.5f, FontStyle.Regular, s)) {
-            for (int i = 0; i < offers.Length; i++) {
-                var card = new RectangleF(box.Right - (i % 2 + 1) * wide - (i % 2) * gap, box.Y + (i / 2) * (tall + gap), wide, tall);
-                using (var fill = new SolidBrush(SettingsWindow.Card)) using (var shape = Look.Rounded(card, 14 * s)) { g.FillPath(fill, shape); g.DrawPath(edge, shape); }
-                using (var dot = new SolidBrush(Look.Levels[i])) g.FillEllipse(dot, card.Right - 26 * s, card.Y + 20 * s, 10 * s, 10 * s);
-                g.DrawString(offers[i][0], bold, ink, new RectangleF(card.X + 16 * s, card.Y + 13 * s, card.Width - 48 * s, 24 * s), one);
-                g.DrawString(offers[i][1], body, soft, new RectangleF(card.X + 16 * s, card.Y + 40 * s, card.Width - 32 * s, tall - 46 * s), rtl);
-            }
-        }
-    }
-
-    static Color Shade(Color c) { return Color.FromArgb((int)(c.R * .72), (int)(c.G * .72), (int)(c.B * .72)); }       // a level's colour, dark enough to read as text on white
-
-    void ToCorner(bool rightSide) {
-        Rectangle area = (homeSaved ? Screen.FromRectangle(home) : Screen.FromControl(this)).WorkingArea;
-        if (homeSaved) home.Location = new Point(rightSide ? area.Right - home.Width - 24 : area.Left + 24, area.Bottom - home.Height);      // beside a film: it is her own place that moves, for afterwards
-        else { Location = new Point(rightSide ? area.Right - Width - 24 : area.Left + 24, area.Bottom - Height); Settle(); }
-        Changed();
-    }
-
-    /// <summary>She was put somewhere by the program: a walk or a slide under way starts from here, instead of pulling her back.</summary>
-    void Settle() { walkOrigin = Left; gliding = false; if (Act.IsWalk(clip) || clip == Act.Drag) Play(Rest(), null); }
-
-    PrefPage[] SettingsPages() {
-        // Decoded once and kept: opening the window again neither stalls her nor leaves pictures behind.
-        if (tileArt == null) tileArt = new[] {
-            SettingsWindow.Picture(clips[Act.Idle], 0, 420, scratch), SettingsWindow.Picture(clips[Act.Work], 60, 420, scratch),
-            SettingsWindow.Picture(clips[Act.Watch], 100, 420, scratch), SettingsWindow.Picture(clips[Act.Fight], 60, 420, scratch) };
-        Bitmap[] art = tileArt;
-        Func<bool> reacting = () => events;
-        return new[] {
-            new PrefPage("حالها الآن", PrefPage.Heart, "كيف تشعر أزوسا في هذه اللحظة، ولماذا، وما الذي يغيّره.",
-                Pref.Draw(322, DrawState),
-                Pref.Group("كيف تتغيّر طاقتها"),
-                Pref.Say("العمل واللعب يأخذان نحو ثلث طاقتها في الساعة. غياب دقائق لا يعيد شيئاً يُذكر (نقطة كل 5 دقائق)؛ الذي يعيدها استراحة حقيقية: قفل الشاشة، أو ترك الجهاز نصف ساعة، أو إغلاق البرنامج."),
-                Pref.Do("لوحة المزاج", "نافذة صغيرة تبقى ظاهرة بجانبها", delegate { TogglePanel((ToolStripMenuItem)menu.Items[0]); }),
-                Pref.Do("ابدأ مزاجها من جديد", "يعيد المزاج والطاقة إلى البداية، وتبقى الأُلفة", delegate { mind.Settle(); Changed(); })) { Living = true },
-            new PrefPage("تعرّف عليها", PrefPage.Star, "من هي أزوسا، وما الذي تفعله معك.",
-                Pref.Draw(176, DrawHello),
-                Pref.Group("ما تقدّمه"),
-                Pref.Draw(324, DrawOffers),
-                Pref.Group("كيف تتعامل معها"),
-                Pref.Say("نقرة: تردّ عليك.  نقرتان: قلب.  ثلاث نقرات: تلعب معك.  مسح على رأسها بالفأرة: تهدأ وتفرح.  ضغطة طويلة: تتضايق وتطلب أن تتركها."),
-                Pref.Say("سحب أفقي: تمشي معك.  سحب للأعلى: تحملها وتضعها حيث تشاء.  رمية خفيفة تسلّيها؛ الهزّ والسحب العنيف والرمي القوي يدوّخانها ويزعجانها."),
-                Pref.Say("زر يمين عليها أو على أيقونتها بجانب الساعة: القائمة. نقرتان على الأيقونة تعيدانها إلى زاوية الشاشة.")),
-            new PrefPage("التركيز", PrefPage.Target, "قد يعمل Claude، ويشتغل فيلم، وتبدأ مباراة في الوقت نفسه. اختر مع من تبقى أزوسا حينها.",
-                Pref.Pictures(null,
-                    new[] { "تلقائي", "Claude و Codex", "الفيلم", "اللعبة" },
-                    new[] { "اللعبة، ثم الفيلم، ثم المساعد", "تبقى على لابتوبها تتابع الشغل", "تبقى جالسة تشاهد معك", "تبقى تتدرّب بسيفها" },
-                    art, () => focus, k => { SetFocus(k); Changed(); }),
-                Pref.Say("هذا يحدّد ما تفعله بين الأحداث فقط. طلب موافقة من Claude، أو خطأ، أو قتل في المباراة يقاطعها دائماً ثم تعود إلى اختيارك."),
-                Pref.Group("ما تتابعه"),
-                Pref.Toggle("Claude Code و Codex", "تجلس على لابتوبها ما دام مساعد يعمل، وتحتفل حين ينتهي", () => link, v => { link = v; Changed(); }),
-                Pref.Toggle("الفيديو بملء الشاشة", "يوتيوب أو مشغّل فيديو: تجلس في الزاوية وتشاهد معك", () => film, v => { film = v; Changed(); }),
-                Pref.Toggle("مباريات League of Legends", "تتدرّب بسيفها وتتفاعل مع القتل والموت والفوز", () => evGame, v => { evGame = v; SetEvents(events); Changed(); }).When(reacting)),
-            new PrefPage("المساعدون", PrefPage.Chat, "ما تفعله حين يعمل Claude Code أو Codex على جهازك.",
-                Pref.Toggle("تتابع Claude Code و Codex", "تفكّر عند بدء المهمة، تعمل معها، وتحتفل عند انتهائها", () => link, v => { link = v; Changed(); }),
-                Pref.Toggle("إشعار فوري من Claude Code", "تنبّهك حالما يطلب موافقة أو يسألك، دون انتظار", () => hook, v => { SetHook(v); Changed(); }).When(() => link),
-                Pref.Group("ما الذي ستراه"),
-                Pref.Say("بدء مهمة: تفكّر ثم تجلس على لابتوبها.  انتهاء المهمة: احتفال، ومع المهام المتتالية فرحة أهدأ حتى لا تتكرّر.  فشل: تأسف، ومع تكرار الفشل تنزعج.  سؤال في منتصف العمل: تلوّح لك ثم تجلس على الرف تنتظر جوابك وتذكّرك كل دقيقة ونصف."),
-                Pref.Say("في Codex تتابع محادثتك أنت فقط: المحادثات الجانبية التي يفتحها Codex لنفسه للمراجعة لا تُحسب مهمة، فلا تحتفل قبل أن ينتهي عملك فعلاً."),
-                Pref.Say("تقرأ من ملفات المساعدين نوع الحدث فقط (بدأ، انتهى، ينتظر). لا تقرأ ما تكتبه لهم ولا ما يردّون به.")),
-            new PrefPage("الشخصية", PrefPage.Face, "طبعها يحدّد ما تميل إليه حين تكون وحدها، وكيف تردّ عليك، وكم تتحمّل.",
-                Pref.Among("الطبع", Mind.Personalities, () => mind.Personality, k => { SetPersonality(k); Changed(); }),
-                Pref.Say(() => Mind.Personalities[mind.Personality] + ": " + natures[mind.Personality]),
-                Pref.Group("حضورها"),
-                Pref.Among("النشاط", new[] { "نشيطة", "متوسطة", "هادئة" }, () => pace, k => { SetPace(k, clock.ElapsedMilliseconds); Changed(); }).With("كم مرة تفعل شيئاً من نفسها"),
-                Pref.Toggle("تتصرّف من نفسها", "قصص قصيرة حسب مزاجها حين لا يحدث شيء", () => auto, v => { auto = v; Changed(); }),
-                Pref.Toggle("تتكلّم", "فقاعات كلام قصيرة فوق رأسها", () => speech, v => { speech = v; if (!v) bubble.Dismiss(); Changed(); })),
-            new PrefPage("المظهر", PrefPage.Frame, "حجمها ومكانها على الشاشة. يمكنك أيضاً سحبها بالفأرة إلى أي مكان.",
-                Pref.Among("الحجم", new[] { "صغير", "وسط", "عادي", "كبير", "كبير جداً", "الأصلي" }, SizeStep, k => { SetHeight(sizeSteps[k]); Changed(); }).With("الأصلي هو حجم المقاطع كما صُنعت، وهو الأوضح"),
-                Pref.Do("الزاوية اليمنى", "تعود إلى أسفل يمين الشاشة", delegate { ToCorner(true); }),
-                Pref.Do("الزاوية اليسرى", "تنتقل إلى أسفل يسار الشاشة", delegate { ToCorner(false); }),
-                Pref.Group("مع ملء الشاشة"),
-                Pref.Toggle("تختفي مع ملء الشاشة", "في الألعاب والعروض حتى لا تغطّي شيئاً", () => quiet, v => { quiet = v; Changed(); }),
-                Pref.Toggle("حركة أخف على البطارية", "إطارات أقل حين يعمل الجهاز على البطارية", () => saver, v => { saver = v; Changed(); })),
-            new PrefPage("التفاعلات", PrefPage.Bolt, "ما تنتبه له حولك. أطفئ ما لا تريده، كلٌّ على حدة.",
-                Pref.Toggle("ترقص مع الموسيقى", "وتشاهد معك الفيديو في نافذة عادية", () => music, v => { music = v; Changed(); }),
-                Pref.Toggle("تذكّر بالاستراحة", "كوب قهوة بعد عمل متواصل", () => breaks, v => { breaks = v; Changed(); }),
-                Pref.Among("بعد كم من العمل المتواصل", new[] { "30 دقيقة", "50 دقيقة", "75 دقيقة", "100 دقيقة" }, () => Math.Max(0, Array.IndexOf(breakSteps, breakEvery)), k => { breakEvery = breakSteps[k]; Changed(); }).When(() => breaks),
-                Pref.Group("أحداث الجهاز"),
-                Pref.Toggle("تتفاعل مع أحداث الجهاز", "المفتاح الرئيسي لكل ما تحته", () => events, v => { SetEvents(v); Changed(); }),
-                Pref.Toggle("النسخ واللصق والقراءة", "تنسخ معك، تلصق معك، وتقرأ كتابها بجانبك ما دام ملف PDF مفتوحاً", () => evClip, v => { evClip = v; SetEvents(events); Changed(); }).When(reacting),
-                Pref.Toggle("الكتابة", "تجلس تعمل بجانبك حين تكتب متواصلاً", () => evTyping, v => { evTyping = v; Changed(); }).When(reacting),
-                Pref.Toggle("الشاحن والشبكة والأجهزة", "الشاحن، انقطاع الإنترنت، USB، السماعات، انتهاء تنزيل", () => evDevice, v => { evDevice = v; Changed(); }).When(reacting),
-                Pref.Toggle("League of Legends", "القتل والموت والأهداف والفوز والخسارة", () => evGame, v => { evGame = v; SetEvents(events); Changed(); }).When(reacting),
-                Pref.Group("مناسبات"),
-                Pref.Do("عيد ميلادي…", "اليوم الذي تهنّئك فيه", delegate { AskBirthday(); Occasion(); })),
-            new PrefPage("النظام", PrefPage.Gear, "التشغيل والإيقاف.",
-                Pref.Toggle("تشتغل مع ويندوز", "تظهر تلقائياً بعد تسجيل الدخول", Autostart, v => { SetAutostart(v); }),
-                Pref.Toggle("إيقاف مؤقت", "تقف مكانها دون حركة ولا تفاعل", () => paused, v => { paused = v; if (pacer != null) pacer.Now(); }),
-                Pref.Do("مجلد البرنامج", "الإعدادات وملف السجل azusa.log", delegate {
-                    try { System.Diagnostics.Process.Start(AppDomain.CurrentDomain.BaseDirectory); } catch (Exception error) { Log.Write("folder", error); }
-                }),
-                Pref.Do("إغلاق أزوسا", "مزاجها يُحفظ، ووقت الإغلاق يُحسب لها راحة", delegate { Close(); })),
-            new PrefPage("الخصوصية", PrefPage.Shield, "ما تنظر إليه أزوسا على جهازك، وما لا تنظر إليه أبداً.",
-                Pref.Group("لوحة المفاتيح"),
-                Pref.Say("ترصد اختصارات النسخ والقص واللصق فقط، وتعرف أنك تكتب من توقيت الضغطات لا من الحروف. لا تقرأ ما تكتبه، ولا تحفظه، ولا ترسله. وإن أطفأت «النسخ واللصق والقراءة» في صفحة التفاعلات توقّف هذا الرصد كلياً."),
-                Pref.Group("الحافظة"),
-                Pref.Say("تعرف أن شيئاً نُسخ وهل هو نص أو صورة لتختار ردّها. لا تفتح محتواه ولا تحفظه ولا ترسله."),
-                Pref.Group("النوافذ"),
-                Pref.Say("تقرأ اسم البرنامج الذي أمامك وعنوان نافذته لتعرف نوعه فقط: متصفح، مشغّل فيديو، لعبة. لا تسجّل العناوين."),
-                Pref.Group("Claude Code و Codex"),
-                Pref.Say("تقرأ من ملفاتهما نوع الحدث وتوقيته فقط. محادثاتك وعملك لا تُقرأ."),
-                Pref.Group("الإنترنت"),
-                Pref.Say("لا ترسل أزوسا شيئاً إلى الإنترنت. الاتصال الوحيد محلي على جهازك نفسه: مع League of Legends أثناء المباراة لمعرفة أحداثها."),
-                Pref.Group("ما يُحفظ"),
-                Pref.Say("بجانب البرنامج: ملف الإعدادات (خياراتك، مكانها، مزاجها، عدد أيامكما معاً، عيد ميلادك إن كتبته)، وملف سجل للأخطاء التقنية، وملف إشارة صغير من Claude Code حين يطلب موافقتك. لا عناوين نوافذ ولا مفاتيح ولا محتوى حافظة في أيٍّ منها.")) };
-    }
-
-    int SizeStep() {
-        int best = 0;
-        for (int i = 1; i < sizeSteps.Length; i++) if (Math.Abs(sizeSteps[i] - Height) < Math.Abs(sizeSteps[best] - Height)) best = i;
-        return best;
-    }
-
-    SettingsWindow MakeSettings() {
-        if (faceArt == null) faceArt = SettingsWindow.Portrait(clips[Act.Greet], 256, scratch);
-        return new SettingsWindow(SettingsPages(), faceArt,
-            () => Mind.Personalities[mind.Personality] + "، " + Mind.Together(days),
-            () => MoodPanel.Word(mind, Working, asleep), tray != null ? tray.Icon : null);
-    }
-
-    void ShowSettings() {
-        if (prefs != null && !prefs.IsDisposed) { prefs.Activate(); return; }
-        try {
-            prefs = MakeSettings();
-            prefs.Show();
-            prefs.Activate();
-        } catch (Exception error) { Log.Write("settings", error); }
-    }
-
-    void ShowMenu() {
-        Native.SetForegroundWindow(Handle);     // so the menu closes when the user clicks elsewhere
-        menu.Show(Cursor.Position);
-    }
-
-    void TogglePanel(ToolStripMenuItem item) {
-        if (panel != null && !panel.IsDisposed) { panel.Close(); return; }
-        panel = new MoodPanel(mind, days);
-        item.Checked = true;
-        panel.FormClosed += delegate { item.Checked = false; };
-        Rectangle area = Screen.FromControl(this).WorkingArea;
-        int x = Right + panel.Width < area.Right ? Right : Left - panel.Width;
-        panel.Location = new Point(Math.Max(area.Left, x), Math.Max(area.Top, Bottom - panel.Height));
-        panel.Show(this);
-    }
-
-    void RefreshPanel() {
-        if (panel == null || panel.IsDisposed) return;
-        panel.Working = Working; panel.Asleep = asleep;
-        // What the panel says she leans to is what she then does: the story on screen, or the kind the next one will be.
-        int leaning = scene != null ? scene.Family : Working ? mind.Best(true) : mind.Leaning(clock.ElapsedMilliseconds, WalkWhere() != Act.Idle);
-        panel.Leaning = leaning < 0 ? mind.Best(false) : leaning;
-        panel.Story = scene != null ? scene.Arabic : null;
-        panel.Invalidate();
-    }
-
-    /// <summary>A tray icon made from her own face, with the same menu.</summary>
-    void MakeTrayIcon() {
-        try {
-            const int w = 256, h = 384, side = 76;
-            Frame f = clips[Act.Idle].Read(0, w, h, scratch);
-            using (var face = new Bitmap(64, 64, System.Drawing.Imaging.PixelFormat.Format32bppPArgb)) {
-                unsafe {
-                    fixed (byte* p = f.Pixels)
-                        using (var whole = new Bitmap(f.W, f.H, f.W * 4, System.Drawing.Imaging.PixelFormat.Format32bppPArgb, (IntPtr)p))
-                        using (var g = Graphics.FromImage(face)) {
-                            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-                            g.DrawImage(whole, new Rectangle(0, 0, 64, 64), new Rectangle(f.HeadX - side / 2 - f.X, f.Top - 6 - f.Y, side, side), GraphicsUnit.Pixel);
-                        }
-                }
-                IntPtr handle = face.GetHicon();
-                tray = new NotifyIcon { Icon = (Icon)Icon.FromHandle(handle).Clone(), Text = "Azusa", Visible = true, ContextMenuStrip = menu };
-                Native.DestroyIcon(handle);
-            }
-            // A double click brings her back to the corner of the main screen, wherever she was left.
-            tray.DoubleClick += delegate {
-                if (homeSaved) { Rectangle main = Screen.PrimaryScreen.WorkingArea; home.Location = new Point(main.Right - home.Width - 24, main.Bottom - home.Height); Changed(); return; }      // beside a film it is her own place that moves, for afterwards
-                Rectangle area = Screen.PrimaryScreen.WorkingArea;
-                Location = new Point(area.Right - Width - 24, area.Bottom - Height);
-                Settle();
-                Play(Act.Greet, null);
-            };
-        } catch (Exception error) { Log.Write("tray", error); }
-    }
-
-    // ------------------------------------------------------------------ start with Windows
-
-    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "AzusaFable";
-
-    static bool Autostart() {
-        try { using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey)) return key != null && key.GetValue(RunName) != null; }
-        catch (System.Security.SecurityException) { return false; }
-    }
-
-    static void SetAutostart(bool on) {
-        try {
-            using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey)) {
-                if (on) key.SetValue(RunName, "\"" + Application.ExecutablePath + "\"");
-                else key.DeleteValue(RunName, false);
-            }
-        } catch (System.Security.SecurityException) { } catch (UnauthorizedAccessException) { }
     }
 }

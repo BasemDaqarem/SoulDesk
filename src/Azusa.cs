@@ -107,6 +107,7 @@ sealed partial class Azusa : Form {
         if (pacer == null) return now + 1000;      // closed during this very step (the end of a trial or a demo): nothing more is looked at or drawn
         WatchPress(now);
         Think(now);
+        if (displayOff && Idle() < 3000) displayOff = false;      // the user is back at the mouse or keys: the display is on, whether or not Windows said so
         if (hiddenByQuiet || locked || displayOff) return now + 450;        // nobody can see her: nothing is drawn
         bool moving = Glide(now);
         RestWhileLed(now);

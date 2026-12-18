@@ -86,7 +86,7 @@ sealed partial class Azusa {
     bool shownNews;                         // the bubble on screen is news (a task, the battery, the match), not small talk
     readonly long[] touchTimes = { long.MinValue / 2, long.MinValue / 2, long.MinValue / 2, long.MinValue / 2 };
     int touchAt;
-    static readonly string[] smallTalk = { "heart", "heart_dance", "annoyed", "curious", "held", "stroke", "carry", "walk", "thrown", "dizzy", "rushed", "thrown_hard", "bumped", "put_down", "sit", "sulk", "fight_quiet", "game_back" };
+    static readonly string[] smallTalk = { "heart", "heart_dance", "annoyed", "curious", "held", "stroke", "carry", "walk", "thrown", "wiggle", "dizzy", "rushed", "thrown_hard", "bumped", "put_down", "sit", "sulk", "fight_quiet", "game_back" };
     static bool Small(string key) { return key.StartsWith("tap_") || key.StartsWith("self_") || key.StartsWith("watch_") || key.StartsWith("work_") || Array.IndexOf(smallTalk, key) >= 0; }
 
     /// <summary>

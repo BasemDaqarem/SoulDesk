@@ -302,10 +302,26 @@ sealed partial class Azusa {
             && mind.Get(Mind.Irk) >= crossBefore + 8 && mind.Get(Mind.Energy) < energyBefore);
         yield return 600; Play(Act.Idle, null);
 
+        // Led along the ground and then swept away fast: that is no walk any more, and letting go throws her.
+        Location = new Point(area.Left + 500, area.Bottom - Height); yield return 100;
+        Grab(Zone.Body); Pull(-DragStart - 4, 0);
+        for (int i = 0; i < 10; i++) { Pull(-5, 0); yield return 16; }
+        Expect("a slow level pull: she walks", carry == Carry.Walk && Act.IsWalk(clip));
+        for (int i = 0; i < 8; i++) { Pull(-60, 0); yield return 16; }
+        Expect("pulled along far too fast to walk: she is swept off her feet", carry == Carry.Float && clip == Act.Drag);
+        Release();
+        Expect("let go at that speed: she is thrown", gliding);
+        foreach (int w in Wait("she slides into the edge, bounces and comes to rest inside", () => !gliding, 5000)) yield return w;
+        Expect("inside the screen after it", Inside());
+        yield return 600; Play(Act.Idle, null);
+
         Centre(); yield return 100; said = null;
         Grab(Zone.Body); Pull(0, -DragStart - 4);
         crossBefore = mind.Get(Mind.Irk);
-        for (int i = 0; i < 7; i++) { Pull(i % 2 == 0 ? 30 : -30, 0); yield return 16; Pull(i % 2 == 0 ? 30 : -30, 0); yield return 16; }
+        int irkLight = mind.Get(Mind.Irk);
+        for (int i = 0; i < 3; i++) { Pull(i % 2 == 0 ? 30 : -30, 0); yield return 16; Pull(i % 2 == 0 ? 30 : -30, 0); yield return 16; }
+        Expect("a little wiggle in the hand: she likes it and says so", said == "wiggle" && clip == Act.Drag && mind.Get(Mind.Irk) <= irkLight);
+        for (int i = 3; i < 10; i++) { Pull(i % 2 == 0 ? 30 : -30, 0); yield return 16; Pull(i % 2 == 0 ? 30 : -30, 0); yield return 16; }
         Expect("shaken in the hand: she protests at once, before she is let go", said == "dizzy" && clip == Act.Drag && mind.Get(Mind.Irk) > crossBefore);
         int crossOnce = mind.Get(Mind.Irk);
         for (int i = 7; i < 15; i++) { Pull(i % 2 == 0 ? 30 : -30, 0); yield return 16; Pull(i % 2 == 0 ? 30 : -30, 0); yield return 16; }

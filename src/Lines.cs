@@ -91,6 +91,8 @@ static class Lines {
         { "thrown.sleepy", new[] { "Whoa... I'm awake now!" } },
         { "thrown.cross", new[] { "Hey! Rude!" } },
         { "put_down", new[] { "Safe landing!", "Here? Okay!", "Nice spot!", "Thanks for the ride!", "Home sweet home.", "And... landed!" } },
+        { "wiggle", new[] { "Hehe, that tickles!", "Wiggle, wiggle~", "Wheee, a little dance!", "Hehe! Do that again!", "Ooh, swing me gently~", "Hehehe, fun!" } },
+        { "wiggle.cross", new[] { "Hm. Gently, okay?" } },
         { "shaken", new[] { "I'm dizzy!", "Easy, easy!", "Everything is spinning...", "The room won't stop!", "Whoa... I see stars...", "Please, no more shaking!" } },
         { "shaken.cross", new[] { "Stop shaking me! Hmph!" } },
         { "dizzy", new[] { "Waaah, stop!", "S-slow down!", "I'm getting dizzy!", "Not so fast!", "My head is spinning!", "Eeek! Easy!" } },

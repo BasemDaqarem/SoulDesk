@@ -13,6 +13,7 @@ sealed partial class Azusa {
     /// <summary>Pixels before a press becomes a drag (and its direction is read): more on a large figure and a fine screen, where a hand resting on the button drifts further.</summary>
     int DragStart { get { return Math.Max(10, Height / 32); } }
     const double ThrowSpeed = .45, StopSpeed = .035, FrictionMs = 380, Bounce = .45;   // pixels per ms
+    const double RunSpeed = 1.6;            // pulled along faster than this (pixels per ms at her usual size) she cannot walk: she is swept off her feet
     // Rough handling, measured from the hand itself: quick reversals in any direction add up (and fade in about a
     // second), and so does distance covered at great speed. Speeds are in pixels per millisecond at her usual height.
     const double RoughFadeMs = 1200, HardThrow = 2.2, BumpSpeed = .8, RushSpeed = 2.4, ShakeSpeed = .5, RushFadeMs = 2000;
@@ -79,8 +80,8 @@ sealed partial class Azusa {
         down = Capture = true; dragging = false; gliding = false; carry = Carry.None; goneSince = 0;
         pressAt = screen; anchor = Location; pressTime = clock.ElapsedMilliseconds;
         tapZone = ZoneAt(at);
-        trailCount = 0; ledSaid = false;
-        rough = rushed = 0; roughLevel = turnX = turnY = runX = runY = 0; rushSaid = false;
+        trailCount = 0; ledSaid = false; carrySaid = false;
+        rough = rushed = 0; roughLevel = turnX = turnY = runX = runY = 0; rushSaid = false; wiggled = false;
     }
 
     double Sized { get { return Math.Max(.35, Height / 564.0); } }
@@ -98,6 +99,12 @@ sealed partial class Azusa {
         if (dx != 0 && Math.Sign(dx) != turnX) { if (runX > need && brisk) rough++; turnX = Math.Sign(dx); runX = 0; }
         if (dy != 0 && Math.Sign(dy) != turnY) { if (runY > need && brisk) rough++; turnY = Math.Sign(dy); runY = 0; }
         runX += Math.Abs(dx); runY += Math.Abs(dy);
+        // A little wiggle in the hand is a game: she giggles. Only when it goes on does it become a shaking.
+        if (!wiggled && roughLevel == 0 && rough >= 1.8 && rough < roughSteps[0]) {      // two turns of the hand (the count fades a little between them)
+            wiggled = true;
+            mind.Feel(Mind.Ev.Tossed);
+            if (Answers(.8, now)) Tell("wiggle");
+        }
         if (roughLevel < roughSteps.Length && rough >= roughSteps[roughLevel]) {
             roughLevel++; roughHitAt = now;
             mind.Feel(Mind.Ev.Shaken);
@@ -119,12 +126,15 @@ sealed partial class Azusa {
             int slack = DragStart;
             if (dx * dx + dy * dy <= slack * slack) return;
             dragging = true; tapDue = 0; taps = 0;
-            if (Level(dx, dy)) Lead(p, now); else Lift(p, now, true);
+            if (Level(dx, dy)) Lead(p, now); else Lift(p, now, true, false);
         }
         if (trailCount > 0) { int before = (trailCount - 1) % trail.Length; Handled(trail[before], p, now - trailTime[before], now); }
         trail[trailCount % trail.Length] = p; trailTime[trailCount % trail.Length] = now; trailCount++;
 
         if (carry == Carry.Walk) {
+            // Nobody walks at the speed of a throw: a fast pull lifts her, so that letting go sends her sliding and
+            // bouncing off the edges as it always did. (A walk kept on the ground whatever its speed could not be thrown.)
+            if (PullSpeed(now) >= RunSpeed) { Lift(p, now, false, true); return; }
             // No hand keeps a straight line across the screen, and a wrist draws an arc: every pixel it goes along
             // sideways forgives one pixel of what it has drifted up or down, so a long walk never adds up to a lift.
             // Only a pull that is steeper than it is long lifts her. (Counted over the whole way, not move by move:
@@ -135,7 +145,7 @@ sealed partial class Azusa {
                 pressAt.Y += forgiven; dy -= forgiven;
             }
             // Pulled clearly off the ground line: she is lifted and floats instead.
-            if (Math.Abs(dy) > Math.Max(36, Height / 9)) { Lift(p, now, false); return; }
+            if (Math.Abs(dy) > Math.Max(36, Height / 9)) { Lift(p, now, false, false); return; }
             int leftBefore = Left;
             Location = Keep(new Rectangle(anchor.X + dx, anchor.Y, Width, Height)).Location;
             if (Left != anchor.X + dx) anchor.X = Left - dx;        // at the edge of the screen: the pull counts from here, so turning back moves her at once
@@ -145,7 +155,7 @@ sealed partial class Azusa {
         Location = Keep(new Rectangle(anchor.X + dx, anchor.Y + dy, Width, Height)).Location;
         if (Left != anchor.X + dx) anchor.X = Left - dx;
         if (Top != anchor.Y + dy) anchor.Y = Top - dy;
-        if (roughLevel == 0 && RecentlyLevel(now)) { Lead(p, now); return; }       // carried along sideways: put her down to walk (not while she is being shaken)
+        if (roughLevel == 0 && RecentlyLevel(now) && PullSpeed(now) < RunSpeed * .7) { Lead(p, now); return; }       // carried along sideways: put her down to walk (not while she is being shaken)
     }
 
     /// <summary>Starts leading her along the ground from where she is now.</summary>
@@ -157,16 +167,33 @@ sealed partial class Azusa {
         int toward = recent != 0 ? recent : p.X - (Left + Width / 2);
         bool word = !ledSaid && now >= nextWalkLine && Answers(.4, now);     // once a press at most
         ledSaid = true;
-        if (word) nextWalkLine = now + 60000;
+        if (word) nextWalkLine = now + 30000;
         Play(toward >= 0 ? Act.WalkRight : Act.WalkLeft, word ? "walk" : null);
     }
 
     /// <summary>Starts carrying her through the air.</summary>
-    void Lift(Point p, long now, bool fresh) {
+    void Lift(Point p, long now, bool fresh, bool swept) {
         carry = Carry.Float;
         pressAt = p; anchor = Location;
-        trailCount = 0;
-        Play(Act.Drag, fresh && Answers(.5, now) ? "carry" : null);
+        if (!swept) trailCount = 0;         // swept up at speed, the way the hand came still counts for the throw
+        bool word = !carrySaid && Answers(.5, now);       // once a press at most, whether she was picked up at once or out of a walk
+        carrySaid = carrySaid || fresh || word;
+        Play(Act.Drag, word ? "carry" : null);
+    }
+    bool carrySaid, wiggled;
+
+    /// <summary>How fast the pointer has been going sideways in the last moments, in pixels per millisecond at her usual size.</summary>
+    double PullSpeed(long now) {
+        if (trailCount < 2) return 0;
+        int last = (trailCount - 1) % trail.Length, oldest = last;
+        for (int i = 1; i < Math.Min(trailCount, trail.Length); i++) {
+            int k = (trailCount - 1 - i) % trail.Length;
+            if (now - trailTime[k] > 130) break;
+            oldest = k;
+        }
+        long dt = trailTime[last] - trailTime[oldest];
+        if (oldest == last || dt < 30) return 0;        // one step alone says little
+        return Math.Abs(trail[last].X - trail[oldest].X) / (double)dt / Sized;
     }
 
     /// <summary>

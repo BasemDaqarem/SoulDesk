@@ -444,8 +444,8 @@ static class Tests {
         Check(Native.Kind("qqplayer", "") == Native.KindPlayer && Native.Kind("someplayer", "holiday.MP4 - Some Player") == Native.KindPlayer && Native.Kind("someplayer", "film.mkv") == Native.KindPlayer
             && Native.Kind("somegame", "Level.tsx editor") == Native.KindGame && Native.Kind("somegame", ".mp4") == Native.KindGame, "a program showing a video file is a player, whatever it is called");
         { int w0, w1, s0, s1;
-          Act.Range(Act.Watch, 249, out w0, out w1);
-          Check(w0 >= 10 && w1 <= 213 && Act.Swing(Act.Watch, 249, out s0, out s1) && s0 >= w0 && s1 < w1, "the popcorn clip stays inside the part drawn in one style"); }
+          Act.Range(Act.Watch, 771, out w0, out w1);
+          Check(w0 == 0 && w1 == 771 && !Act.Swing(Act.Watch, 771, out s0, out s1) && Act.Loop(Act.Watch, 771, out s0, out s1) && s0 == 0 && s1 == 771, "the popcorn clip is a true loop and is played whole"); }
         {
             const int A = Azusa.FocusAuto, H = Azusa.FocusHelper, F = Azusa.FocusFilm, G = Azusa.FocusGame;
             Check(Azusa.Lead(A, true, true, true) == G && Azusa.Lead(A, false, true, true) == F && Azusa.Lead(A, false, false, true) == H && Azusa.Lead(A, false, false, false) == A,
@@ -492,7 +492,7 @@ static class Tests {
     }
 
     static int Frames(int clip) {
-        using (Clip c = Open(clip == Scenes.Walk ? Act.WalkRight : clip)) { int first, end; Act.Range(c.Id, c.Count, out first, out end); return end - first; }
+        using (Clip c = Open(clip == Scenes.Walk ? Act.WalkRight : clip)) { return Act.Shown(c.Id, c.Count); }
     }
 
     /// <summary>The stories she tells by herself: the catalogue keeps its rules, and the choice follows her feeling without repeating itself.</summary>

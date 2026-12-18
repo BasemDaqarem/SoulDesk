@@ -114,7 +114,11 @@ sealed partial class Azusa : Form {
 
         bool ended;
         int frame = Playhead(now, out ended);
-        bool reached = ended;           // the clip really came to its end (and was not only cut short by the line below)
+        bool reached = ended;           // the clip really came to its end (and was not only cut short by the lines below)
+        if (clip == Act.Idle) {         // the standing loop is long: its calm moments are moments to decide, too
+            int calm = Act.CalmPassed(frame);
+            if (calm != calmSeen) { calmSeen = calm; if (calm > 0) ended = true; }
+        }
         if (!ended && scene != null && clip == Act.Idle && pauseUntil > 0 && now >= pauseUntil) ended = true;     // the pause inside a story is over
         if (ended) {
             string line;
@@ -194,10 +198,20 @@ sealed partial class Azusa : Form {
             // Re-anchor the clip so that, when the hold ends, it simply plays on from here to its end.
             begin = now - ((long)(frame - first) * 1000 + Clip.Fps - 1) / Clip.Fps;
         }
-        ended = frame >= end || walkBlocked;
+        bool holds = Holding(now);
+        if (holds) held = true;
+        int skip = holds ? -1 : Act.Skip(clip, frame, held);
+        if (skip >= 0) {                                    // the reading is over: straight to putting the book away
+            FadeFromHere(now);
+            frame = skip; begin = now - ((long)(frame - first) * 1000 + Clip.Fps - 1) / Clip.Fps;
+        }
+        int brief = Act.Unheld(clip);
+        ended = frame >= end || walkBlocked || (brief > 0 && !holds && (held || frame - first >= brief));
         return shown = Math.Max(first, Math.Min(frame, end - 1));
     }
 
+    bool held;                          // the current clip has been held (see Holding) since it began
+    int calmSeen;                       // how many of standing's calm frames this pass of its loop has gone by
     int swingDir, swingFrame, shown;    // direction of a clip that is swinging (0: playing normally), its last turning frame, the frame last asked for
     long swingAt;                       // clock time of that turn
     int fightLow, fightHigh;            // the still pose this round of sword practice lingers in (0, 0: none)
@@ -215,18 +229,23 @@ sealed partial class Azusa : Form {
         return begin + ((long)(frame - first) * 1000 + Clip.Fps - 1) / Clip.Fps;
     }
 
+    /// <summary>What is on screen now fades into whatever is drawn next.</summary>
+    unsafe void FadeFromHere(long now) {
+        if (hasImage && surface != null) {
+            Marshal.Copy((IntPtr)surface.Bits, previous, 0, previous.Length);
+            fadeFrom = now;
+        }
+    }
+
     /// <summary>Starts a clip, cross-fading from whatever is on screen. "line" is a key of Lines or null.</summary>
     unsafe void Play(int next, string line) {
         long now = clock.ElapsedMilliseconds;
         bool own = sceneOwn;                    // the next step of the story she is telling; anything else ends the story
         sceneOwn = false;
         if (scene != null && !own) EndScene(now);
-        if (hasImage && surface != null) {
-            Marshal.Copy((IntPtr)surface.Bits, previous, 0, previous.Length);
-            fadeFrom = now;
-        }
+        FadeFromHere(now);
         if (clip == Act.Fight && next != Act.Fight && shown < 209) fightCutAt = now;     // the sword practice was cut short
-        clip = next; begin = now; painted = -1; swingDir = 0; plays++;
+        clip = next; begin = now; painted = -1; swingDir = 0; plays++; held = false; calmSeen = 0;
         if (next == Act.Fight) {
             // Sword practice never turns back inside a stroke: it only lingers, swaying, in one of its two
             // still poses (sword held high, or standing at ease), and then plays on to its end.
@@ -275,6 +294,7 @@ sealed partial class Azusa : Form {
                 continue;
             }
             f++;
+            if (c == clip && !loop) { int skip = Act.Skip(c, f, held); if (skip >= 0) f = skip; }
             if (loop && f >= to) f = from;
             else if (f >= end) {
                 c = clip == Act.Fight ? Act.Idle : Rest(); loop = false;

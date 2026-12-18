@@ -70,7 +70,7 @@ static class Scenes {
         new Scene("sulk_away", "تجلس بعيداً", S, 0, 0, 0, 0, C(Act.Curious, 3000), C(Act.Sit, 0, "self_sigh")),
         new Scene("sulk_cup", "كوب وصمت", S, 0, 0, 0, 0, C(Act.Coffee, 3000), C(Act.Bored)),
 
-        new Scene("focus_study", "جلسة مذاكرة", W, 0, 0, 0, 0, C(Act.Read, 2000, "self_study"), C(Act.Curious), C(Act.Read)),
+        new Scene("focus_study", "جلسة مذاكرة", W, 0, 0, 0, 0, C(Act.Read, 2000, "self_study"), C(Act.Curious)),
         new Scene("focus_break", "قهوة ثم كتاب", W, 0, 0, 0, 0, C(Act.Coffee, 2000), C(Act.Read)),
         new Scene("focus_lookup", "تبحث عن معلومة", W, 0, 0, 0, 0, C(Act.Curious, 0, "self_lookup"), C(Act.Read)),
         new Scene("focus_laptop", "مشروعها الصغير", W, Diligent, 0, 0, 0, C(Act.Coffee, 0, "self_project"), C(Act.Work)),

@@ -22,8 +22,8 @@ static class Act {
         else if (clip == Scold) first = 28;
         else if (clip == Pat) first = 8;
         else if (clip == Fight) end = Math.Min(238, count);
-        // The first and last half second of the popcorn clip were drawn in another style (a join made for looping): they are left out.
-        else if (clip == Watch) { first = 12; end = Math.Min(212, count); }
+        // The reading clip opens and closes with a stray mark beside her hand: those frames are left out.
+        else if (clip == Read) { first = 12; end = Math.Min(1056, count); }
         else if (clip == Cheer) end = Math.Min(160, count);      // after this the camera of the clip jumps closer and her feet leave the picture
         first = Math.Min(first, count - 1);
     }
@@ -34,16 +34,13 @@ static class Act {
     /// <summary>
     /// Clips whose end does not match their beginning are not restarted when they repeat: they are played
     /// forward and then backward between two frames, so there is never a jump, for as long as they are held.
-    /// (Standing needs none of this: its clip is a true loop, the last frame leads into the first.)
+    /// (Standing, working and watching need none of this: their clips are true loops, the last frame leads into the first.)
     /// </summary>
     public static bool Swing(int clip, int count, out int from, out int to) {
         from = 0; to = 0;
         switch (clip) {
-            case Work: from = 55; to = 465; break;
             case Sleep: from = 93; to = 145; break;
             case Drag: from = 40; to = 152; break;
-            case Watch: from = 36; to = 204; break;       // two calm moments; between them she never changes her look
-            case Read: from = 26; to = 234; break;        // over her book beside a reader: the two calmest frames of the clip
             case Sit: from = 21; to = count - 1; break;   // on the shelf, legs swinging, for as long as she waits for an answer
             default: return false;
         }
@@ -54,9 +51,40 @@ static class Act {
     /// <summary>The part that repeats while the clip is held (working, sleeping, being carried, dancing, watching).</summary>
     public static bool Loop(int clip, int count, out int from, out int to) {
         from = 0; to = count;
-        if (clip == Work) { from = 38; to = Math.Min(465, count); return true; }
+        if (clip == Read) { from = 405; to = Math.Min(791, count); return to > from; }      // the reading itself: these two frames show the same pose
         if (clip == Sleep) { from = 73; to = Math.Min(151, count); return true; }
         if (clip == Dance) { from = 40; to = Math.Min(152, count); return true; }      // the dancing itself, without the standing at both ends
-        return clip == Drag || clip == Watch;
+        return clip == Drag || clip == Watch || clip == Work;
+    }
+
+    /// <summary>Standing passes these frames in a calm pose: moments to decide what to do next, besides the end of its loop.</summary>
+    static readonly int[] idleCalm = { 204, 300, 372 };       // none earlier: between two things she does, she stands a while
+    public static int CalmPassed(int frame) { int n = 0; foreach (int c in idleCalm) if (frame >= c) n++; return n; }
+
+    /// <summary>
+    /// The long loops (watching, working) are left as soon as their reason ends. Shown for no lasting reason
+    /// (a step of one of her stories) they last this many frames; 0: the clip is simply played to its end.
+    /// </summary>
+    public static int Unheld(int clip) { return clip == Watch ? 240 : clip == Work ? 480 : 0; }
+
+    /// <summary>How many frames a clip shows when nothing holds it (as a step of one of her stories).</summary>
+    public static int Shown(int clip, int count) {
+        int first, end, f, n = 0;
+        Range(clip, count, out first, out end);
+        int brief = Unheld(clip);
+        if (brief > 0) return Math.Min(brief, end - first);
+        for (f = first; f < end; f++, n++) { int skip = Skip(clip, f, false); if (skip >= 0) f = skip; }
+        return n;
+    }
+
+    /// <summary>
+    /// The reading clip has a beginning (glasses on, book out), a middle that repeats and an end (book and
+    /// glasses away). When nothing holds her over the book the middle is left out: at "frame" she goes on at
+    /// the frame returned, or -1 to play on. "released": she was held over it and no longer is.
+    /// </summary>
+    public static int Skip(int clip, int frame, bool released) {
+        if (clip != Read) return -1;
+        if (released) return frame < 100 ? 1000 : frame < 880 ? 880 : -1;      // before the book is out only the glasses come off again
+        return frame >= 240 && frame < 880 ? 880 : -1;
     }
 }

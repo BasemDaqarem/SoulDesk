@@ -326,14 +326,13 @@ sealed partial class Azusa {
         foreach (int w in Wait("a task starts: she thinks", () => clip == Act.Think && said == "start" && agents.Busy, 4000)) yield return w;
         foreach (int w in Wait("then she works at her laptop", () => clip == Act.Work, 20000)) yield return w;
         {
-            int low, high, jump = 0, last = shown, most = 0;
-            Act.Swing(Act.Work, clips[Act.Work].Count, out low, out high);
+            int jump = 0, last = shown, most = 0, all = clips[Act.Work].Count;
             for (long until = clock.ElapsedMilliseconds + 16000; clock.ElapsedMilliseconds < until && clip == Act.Work;) {
                 yield return 15;
-                jump = Math.Max(jump, Math.Abs(shown - last)); last = shown; most = Math.Max(most, shown);
+                jump = Math.Max(jump, Math.Min(Math.Abs(shown - last), all - Math.Abs(shown - last))); last = shown; most = Math.Max(most, shown);
             }
             Expect("and keeps working while the task runs", clip == Act.Work);
-            Expect("working repeats without a jump (largest step " + jump + ", never past frame " + high + ": " + most + ")", jump <= 4 && most <= high);
+            Expect("working plays on without a jump, round its loop (largest step " + jump + ", up to frame " + most + ")", jump <= 4 && most < all);
         }
         TapOn(Zone.Body, 1);
         foreach (int w in Wait("a tap during work is answered", () => clip != Act.Work, 1500)) yield return w;
@@ -727,13 +726,12 @@ sealed partial class Azusa {
         trialFront = "qqplayer"; trialScreen = true;
         foreach (int w in Wait("a video player that takes the screen that way is a film all the same: her seat, no cheer", () => filming && !hiddenByQuiet && clip == Act.Watch && said != "game", 2500)) yield return w;
         {
-            int low, high, jump = 0, last = shown, least = 999, most = 0;
-            Act.Swing(Act.Watch, clips[Act.Watch].Count, out low, out high);
+            int jump = 0, last = shown, least = 999, most = 0, all = clips[Act.Watch].Count;
             for (long until = clock.ElapsedMilliseconds + 16000; clock.ElapsedMilliseconds < until && clip == Act.Watch;) {
                 yield return 15;
-                jump = Math.Max(jump, Math.Abs(shown - last)); last = shown; least = Math.Min(least, shown); most = Math.Max(most, shown);
+                jump = Math.Max(jump, Math.Min(Math.Abs(shown - last), all - Math.Abs(shown - last))); last = shown; least = Math.Min(least, shown); most = Math.Max(most, shown);
             }
-            Expect("watching repeats without a jump and stays in the part drawn in one style (largest step " + jump + ", frames " + least + ".." + most + ")", clip == Act.Watch && jump <= 4 && least >= 12 && most <= high);
+            Expect("watching plays on without a jump, round its loop (largest step " + jump + ", frames " + least + ".." + most + ")", clip == Act.Watch && jump <= 4 && most < all);
         }
         trialScreen = false; trialState = Native.ScreenFull; trialFront = "chrome"; yield return 800;
         film = false; trialScreen = true;

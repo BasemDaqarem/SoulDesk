@@ -69,15 +69,15 @@ sealed class Happenings : IDisposable {
     // ------------------------------------------------------------------ reading
 
     long pdfSince = -1, pdfSeen = -1;
-    /// <summary>The user is reading: a PDF has been in front for twenty seconds, and has not been gone for more than twenty.</summary>
+    /// <summary>The user is reading: a PDF or a Word document has been in front for twenty seconds, and has not been gone for more than twenty.</summary>
     public bool PdfOpen;
-    static readonly string[] readers = { "acrobat", "acrord32", "sumatrapdf", "foxitpdfreader", "foxitreader", "pdfxedit", "pdfxcview", "okular", "evince" };
+    static readonly string[] readers = { "acrobat", "acrord32", "sumatrapdf", "foxitpdfreader", "foxitreader", "pdfxedit", "pdfxcview", "okular", "evince", "winword", "wordpad" };
 
-    /// <summary>Is a PDF in front? A glance at another window and back does not end the reading.</summary>
+    /// <summary>Is a PDF or a Word document in front? A glance at another window and back does not end the reading.</summary>
     void Reading(long now) {
         string process, title;
         Native.Foreground(out process, out title);
-        bool pdf = Array.IndexOf(readers, process) >= 0 || title.IndexOf(".pdf", StringComparison.OrdinalIgnoreCase) >= 0;
+        bool pdf = Array.IndexOf(readers, process) >= 0 || title.IndexOf(".pdf", StringComparison.OrdinalIgnoreCase) >= 0 || title.IndexOf(".docx", StringComparison.OrdinalIgnoreCase) >= 0;
         if (!pdf) { if (pdfSeen < 0 || now - pdfSeen > 20000) { pdfSince = -1; PdfOpen = false; } return; }
         if (pdfSince < 0) pdfSince = now;
         pdfSeen = now;

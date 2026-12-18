@@ -295,11 +295,12 @@ static class Tests {
         using (var scratch = new Scratch())
             for (int k = 1; k <= Act.Count; k++)
                 using (Clip clip = Open(k)) {
+                    long own = packed;
                     for (int f = 0; f < clip.Count; f++) {
                         Frame frame = clip.Read(f, height * 2 / 3, height, scratch);
                         plain += frame.Bytes; packed += PackedSame(frame, "clip " + k + " frame " + f); frames++;
                     }
-                    Say("clip " + k + ": " + clip.Count + " frames, all the same");
+                    Say("clip " + k + ": " + clip.Count + " frames, all the same, " + ((packed - own) >> 20) + " MB packed");
                 }
         Say(frames + " frames at height " + height + ": " + (plain >> 20) + " MB plain, " + (packed >> 20) + " MB packed (" + (packed * 100 / Math.Max(1, plain)) + "%), every pixel the same");
     }

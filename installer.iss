@@ -24,6 +24,10 @@ SetupIconFile=azusa.ico
 UninstallDisplayIcon={app}\Azusa.exe
 UninstallDisplayName=Azusa
 WizardStyle=modern
+; The first and the last page show her, waving (drawn by tools\installer_art.py from her own clips).
+DisableWelcomePage=no
+WizardImageFile=installer\wizard.bmp
+WizardSmallImageFile=installer\wizard-small.bmp
 OutputDir=..\Share-Azusa
 OutputBaseFilename=Azusa-Setup
 ; The clips are compressed already: packing them again only costs time.
@@ -34,6 +38,16 @@ ShowLanguageDialog=auto
 [Languages]
 Name: "ar"; MessagesFile: "compiler:Languages\Arabic.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
+
+[Messages]
+ar.WelcomeLabel1=أهلاً! أنا أزوسا
+ar.WelcomeLabel2=سأعيش على سطح مكتبك: أجلس وأشتغل معك حين تكتب الكود، أشاهد معك الأفلام والمباريات، وأتفاعل مع ما يحدث على جهازك.%n%nلا أحتاج صلاحيات المسؤول، وأُزال من «التطبيقات» متى شئت.%n%nاضغط «التالي» لأنتقل إلى جهازك.
+en.WelcomeLabel1=Hi! I am Azusa
+en.WelcomeLabel2=I will live on your desktop: I sit and work beside you while you code, watch films and matches with you, and react to what happens on your computer.%n%nI need no administrator rights, and you can remove me from Apps whenever you like.%n%nClick Next and I will move in.
+ar.FinishedHeadingLabel=وصلتُ!
+ar.FinishedLabel=صرتُ على جهازك. تجدني في قائمة «ابدأ» باسم Azusa، وإعداداتي في القائمة التي تظهر بالنقر عليّ بالزر الأيمن.
+en.FinishedHeadingLabel=I have moved in!
+en.FinishedLabel=I am on your computer now. You will find me in the Start menu as Azusa, and my settings in the menu that opens when you right-click me.
 
 [CustomMessages]
 ar.DesktopIcon=أيقونة على سطح المكتب

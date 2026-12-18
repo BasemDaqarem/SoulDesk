@@ -47,16 +47,20 @@ static class Scenes {
         new Scene("play_giggle", "نكتة في بالها", P, 0, Timid, 0, 0, C(Act.Joke, 0, "self_giggle"), C(Act.Laugh)),
         new Scene("play_dance", "تدندن وترقص", P, 0, Timid | Sleepy, 0, 0, C(Act.Joke), C(Act.Dance, 0, "self_hum"), C(Act.Glad)),
         new Scene("play_mirror", "تتأكد من شكلها", P, 0, 0, 0, 0, C(Act.Mirror), C(Act.Glad, 0, "self_cute")),
+        new Scene("play_win", "رقصة النصر", P, 0, Timid | Sleepy, 0, 45, C(Act.Butterfly), C(Act.Victory, 0, "self_win")),
+        new Scene("play_show", "تستعرض ثم تضحك", P, 0, Timid, 0, 0, C(Act.Victory, 1500), C(Act.Joke, 0, "self_giggle")),
 
         new Scene("aff_glance", "نظرة خجولة إليك", A, 0, 0, 0, 0, C(Act.Curious, 2000), C(Act.Shy, 0, "self_glance")),
         new Scene("aff_near", "تبقى قريبة منك", A, 0, 0, 0, 0, C(Act.Shy, 2000), C(Act.Glad, 0, "self_near")),
         new Scene("aff_heart", "قلب لك", A, 0, 0, 50, 0, C(Act.Shy, 2000), C(Act.Heart, 0, "self_heart")),
         new Scene("aff_pretty", "تتزيّن لك", A, 0, 0, 60, 0, C(Act.Mirror), C(Act.Heart, 0, "self_pretty")),
+        new Scene("aff_show", "تستعرض لك", A, 0, Timid, 40, 0, C(Act.Curious, 1500), C(Act.Victory, 0, "self_show")),
 
         new Scene("rest_spark", "تبحث عما تفعله", R, 0, 0, 0, 0, C(Act.Bored, 2000, "self_restless"), C(Act.Curious), C(Act.Butterfly)),
         new Scene("rest_snack", "استراحة صغيرة", R, 0, 0, 0, 0, C(Act.Curious, 2000), C(Act.Coffee, 0, "self_snack")),
         new Scene("rest_pace", "تتمشّى من الملل", R, 0, Sleepy, 0, 0, C(Act.Bored, 2000, "self_restless"), C(Walk), C(Act.Curious)),
         new Scene("rest_dance", "تسلّي نفسها", R, 0, Timid, 0, 45, C(Act.Bored, 2000), C(Act.Dance, 0, "self_fidget")),
+        new Scene("rest_pose", "تجرّب وقفة جديدة", R, 0, Timid, 0, 45, C(Act.Curious, 1500), C(Act.Victory, 0, "self_fidget")),
 
         new Scene("tired_coffee", "تحتاج قهوة", T, 0, 0, 0, 0, C(Act.Bored, 2000), C(Act.Coffee, 0, "self_tired")),
         new Scene("tired_sit", "تجلس لترتاح", T, 0, 0, 0, 0, C(Act.Coffee, 3000), C(Act.Sit, 0, "self_tired")),
@@ -77,7 +81,7 @@ static class Scenes {
         switch (clip) {
             case Act.Heart: case Act.Mirror: case Act.Work: return 10 * 60000;
             case Walk: return 6 * 60000;
-            case Act.Dance: return 5 * 60000;
+            case Act.Dance: case Act.Victory: return 5 * 60000;
         }
         return 0;
     }

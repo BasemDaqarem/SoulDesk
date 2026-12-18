@@ -195,6 +195,8 @@ static class Lines {
         { "self_giggle", new[] { "Pfft... I just remembered something.", "Hehe... nothing, nothing!", "Oh, that was a good one." } },
         { "self_hum", new[] { "\u266A La la la... \u266A", "\u266A Hm hm hmm~ \u266A", "This tune is stuck in my head!" } },
         { "self_cute", new[] { "Cute? Cute.", "Looking good today~", "There. All tidy!" } },
+        { "self_win", new[] { "And... pose! \u266A", "Number one! \u266A", "Ta-daa! Nailed it!" } },
+        { "self_show", new[] { "Watch this one!", "I practised this for you \u2661", "Did you see that?" } },
         { "self_glance", new[] { "...Oh! I wasn't staring.", "Just checking on you~", "You look busy. Hehe." } },
         { "self_glance.lonely", new[] { "...Are you still there?", "I keep looking over. Sorry!" } },
         { "self_near", new[] { "I'll just be right here.", "It's nice having you around.", "I'm glad you're here." } },

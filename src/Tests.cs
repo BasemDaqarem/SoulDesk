@@ -497,7 +497,7 @@ static class Tests {
 
     /// <summary>The stories she tells by herself: the catalogue keeps its rules, and the choice follows her feeling without repeating itself.</summary>
     static void Stories() {
-        int[] allowed = { Act.Bored, Act.Coffee, Act.Butterfly, Act.Sit, Act.Curious, Act.Dance, Act.Shy, Act.Joke, Act.Read, Act.Mirror, Act.Glad, Act.Heart, Act.Laugh, Act.Work, Scenes.Walk };
+        int[] allowed = { Act.Bored, Act.Coffee, Act.Butterfly, Act.Sit, Act.Curious, Act.Dance, Act.Shy, Act.Joke, Act.Read, Act.Mirror, Act.Glad, Act.Heart, Act.Laugh, Act.Work, Act.Victory, Scenes.Walk };
         var perFamily = new int[Mind.Family.Count]; var open = new int[Mind.Family.Count];
         var names = new System.Collections.Generic.HashSet<string>();
         var length = new System.Collections.Generic.Dictionary<int, int>();
@@ -526,7 +526,7 @@ static class Tests {
                 if (c == Act.Mirror && !last) Check(Array.IndexOf(new[] { Act.Joke, Act.Glad, Act.Heart }, s.Steps[i + 1].Clip) >= 0, n + "after the mirror comes something glad");
                 if (c == Act.Heart) Check(s.MinBond >= 50, n + "a heart out of nowhere only for a friend");
                 if (c == Act.Work) Check(s.Only == 1 << Mind.Diligent && last, n + "only the diligent one sits down to work by herself, and last");
-                if (s.Family == Mind.Family.Tired || s.Family == Mind.Family.Sulky) Check(Array.IndexOf(new[] { Act.Joke, Act.Dance, Act.Glad, Act.Heart, Act.Laugh }, c) < 0, n + "nothing merry when worn out or sulking");
+                if (s.Family == Mind.Family.Tired || s.Family == Mind.Family.Sulky) Check(Array.IndexOf(new[] { Act.Joke, Act.Dance, Act.Glad, Act.Heart, Act.Laugh, Act.Victory }, c) < 0, n + "nothing merry when worn out or sulking");
                 if (s.Family == Mind.Family.Playful || s.Family == Mind.Family.Affectionate) Check(c != Act.Bored, n + "no boredom in a merry story");
             }
             Check(ms <= Scenes.MaxMs, n + "not longer than " + Scenes.MaxMs / 1000 + " s (" + ms / 1000 + ")");
@@ -680,7 +680,8 @@ static class Tests {
         Check(m2.TaskEvent(Agents.Failed, 0, 0) == Act.Error, "one failure: she is sorry");
         Check(m2.TaskEvent(Agents.Finished, 1, 0) == Act.Glad && m2.TaskEvent(Agents.Finished, 2, 0) == Act.Celebrate, "the success after a failure is relief; the next one a celebration again");
         for (int i = 0; i < 3; i++) { m2.Feel(Mind.Ev.Shaken); m2.Feel(Mind.Ev.TooMany); }
-        Check(m2.TaskEvent(Agents.Started, 0, 0) == Act.Think && m2.TaskEvent(Agents.Finished, 3, 0) == Act.Celebrate, "however cross, a start is thinking and a success is celebrated");
+        Check(m2.TaskEvent(Agents.Started, 0, 0) == Act.Think && m2.TaskEvent(Agents.Finished, 4, 0) == Act.Celebrate, "however cross, a start is thinking and a success is celebrated");
+        Check(m2.TaskEvent(Agents.Finished, 6, 0) == Act.Victory && m2.TaskEvent(Agents.Finished, 15, 0) == Act.Dance, "every third finished task is her victory dance; every fifth stays the dance");
         // A day of work together lifts her; a day with nothing does not; and working beside the user is not loneliness.
         Mind busy = NewMind(0, time), idle = NewMind(0, time);
         bool lonely = false;

@@ -26,7 +26,7 @@ sealed partial class Azusa {
     long cheerUntil, nextShot, nextMirror;
     const long ShotGapMs = 60000, MirrorGapMs = 10 * 60000;
     /// <summary>She is in the middle of saying something that matters: small things do not cut it short.</summary>
-    bool Telling { get { return scene == null && (clip == Act.Celebrate || clip == Act.Error || clip == Act.Scold || clip == Act.Greet || clip == Act.Glad || clip == Act.Cheer || clip == Act.Laugh || clip == Act.Wake); } }
+    bool Telling { get { return scene == null && (clip == Act.Celebrate || clip == Act.Error || clip == Act.Scold || clip == Act.Greet || clip == Act.Glad || clip == Act.Victory || clip == Act.Cheer || clip == Act.Laugh || clip == Act.Wake); } }
     /// <summary>The hello for someone who was away: a wave, or open arms when she missed them.</summary>
     bool Hello { get { return helloShown && (clip == Act.Greet || clip == Act.Glad); } }
     bool helloShown;                        // the wave or sway on screen is a hello, not "a helper is waiting" or "the internet is back"
@@ -644,7 +644,7 @@ sealed partial class Azusa {
         else if (events && thing == Happenings.Ace) { act = Act.Cheer; line = "ace"; }
         else if (events && thing == Happenings.BigObjective) { act = Act.Glad; line = "objective_big"; }
         // The result is shown before the game's closing screen hides her.
-        else if (events && thing == Happenings.Won) { cheerUntil = now + 8000; act = Act.Dance; line = "won"; }
+        else if (events && thing == Happenings.Won) { cheerUntil = now + 8000; act = Act.Victory; line = "won"; }
         else if (events && thing == Happenings.Lost) { cheerUntil = now + 8000; act = Act.Error; line = "lost"; }
         else if (events && thing == Happenings.Ended) { cheerUntil = now + 8000; act = Act.Heart; line = "gg"; }
         // Almost empty: she asks for the charger, but only of someone who is there, and without cutting what she was just telling.

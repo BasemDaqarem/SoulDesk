@@ -358,7 +358,7 @@ sealed partial class Azusa {
         yield return 2600;
         Expect("the task ends while she is held: no celebration in the hand", !In(Act.Celebrate, Act.Dance) && !agents.Busy);
         Pull(0, -20); Release();
-        foreach (int w in Wait("once she is free she celebrates it", () => clip == Act.Celebrate && said == "done", 2500)) yield return w;
+        foreach (int w in Wait("once she is free she celebrates it", () => (clip == Act.Celebrate || clip == Act.Victory) && said == "done", 2500)) yield return w;
         foreach (int w in Wait("after celebrating she stands", () => clip == Act.Idle, 16000)) yield return w;
 
         Entry(UserEntry);
@@ -377,8 +377,8 @@ sealed partial class Azusa {
             yield return 700; said = null;
             Entry(EndEntry);
             bool fifth = i == 5, first = i == 2;        // the first success after the failure is relief, not a party
-            foreach (int w in Wait(fifth ? "the fifth finished task: a dance" : first ? "it works again after the failure: she is glad, relieved" : "task " + i + " finishes: a celebration",
-                () => !agents.Busy && (fifth ? clip == Act.Dance && said == "done5" : first ? clip == Act.Glad && said == "relief" : clip == Act.Celebrate && said == "done"), 4000)) yield return w;
+            foreach (int w in Wait(fifth ? "the fifth finished task: a dance" : first ? "it works again after the failure: she is glad, relieved" : i == 3 ? "the third finished task: her victory dance" : "task " + i + " finishes: a celebration",
+                () => !agents.Busy && (fifth ? clip == Act.Dance && said == "done5" : first ? clip == Act.Glad && said == "relief" : clip == (i == 3 ? Act.Victory : Act.Celebrate) && said == "done"), 4000)) yield return w;
             yield return 700;
         }
         Play(Act.Idle, null); yield return 300;
@@ -454,7 +454,7 @@ sealed partial class Azusa {
         int[] things = { Happenings.Offline, Happenings.Online, Happenings.Drive, Happenings.Downloaded, Happenings.Headphones, Happenings.Speakers,
             Happenings.GameStart, Happenings.Died, Happenings.Killed, Happenings.Streak, Happenings.Won, Happenings.Lost };
         int[] answers = { Act.Error, Act.Glad, Act.Curious, Act.Heart, Act.Curious, Act.Curious,
-            Act.Cheer, Act.Error, Act.Dance, Act.Cheer, Act.Dance, Act.Error };
+            Act.Cheer, Act.Error, Act.Dance, Act.Cheer, Act.Victory, Act.Error };
         string[] words = { "offline", "online", "drive", "download", "headphones", "speakers",
             "game", "died", "kill", "streak", "won", "lost" };
         for (int i = 0; i < things.Length; i++) {
@@ -557,7 +557,7 @@ sealed partial class Azusa {
         league.Add("BaronKill", "\"Stolen\":\"False\",\"KillerName\":\"Friend\",\"Assisters\":[]"); rift.Poll();
         foreach (int w in Wait("the baron for the player's side: she is glad", () => clip == Act.Glad && said == "objective_big", 2000)) yield return w;
         league.Time = 1500; league.Add("GameEnd", "\"Result\":\"Win\""); rift.Poll();
-        foreach (int w in Wait("victory: she dances", () => clip == Act.Dance && said == "won", 2000)) yield return w;
+        foreach (int w in Wait("victory: her victory dance", () => clip == Act.Victory && said == "won", 2000)) yield return w;
         yield return 600;
         Expect("the match is over for her, she takes clicks again, and the result shows over the closing screen", !Playing && !Native.IsClickThrough(Handle) && !hiddenByQuiet);
         cheerUntil = 0;
@@ -620,7 +620,7 @@ sealed partial class Azusa {
         foreach (int w in Wait("a task starts while the user is there", () => agents.Busy, 4000)) yield return w;
         trialIdle = 150000; yield return 1000; said = null;
         Entry(EndEntry);
-        foreach (int w in Wait("it finishes while the user is away: she still celebrates", () => clip == Act.Celebrate && said == "done" && missed == 1, 4000)) yield return w;
+        foreach (int w in Wait("it finishes while the user is away: she still celebrates", () => (clip == Act.Celebrate || clip == Act.Victory) && said == "done" && missed == 1, 4000)) yield return w;
         auto = true; yield return 1500;
         taskEnd = clock.ElapsedMilliseconds - 3600000;
         foreach (int w in Wait("alone, she falls asleep", () => clip == Act.Sleep && asleep, 4000)) yield return w;
@@ -782,7 +782,7 @@ sealed partial class Azusa {
         yield return 2600;
         Expect("the task ends behind the lock: nothing plays unseen", !agents.Busy && painted == frozen && clip != Act.Celebrate);
         System.Threading.Interlocked.Exchange(ref sessionEvent, 2);
-        foreach (int w in Wait("unlocked: she celebrates what finished", () => !locked && clip == Act.Celebrate && said == "done", 2500)) yield return w;
+        foreach (int w in Wait("unlocked: she celebrates what finished", () => !locked && (clip == Act.Celebrate || clip == Act.Victory) && said == "done", 2500)) yield return w;
         yield return 800; Play(Act.Idle, null);
         System.Threading.Interlocked.Exchange(ref sessionEvent, 1);
         yield return 1000; said = null;

@@ -102,7 +102,7 @@ sealed class Mind {
         { .9, .8, .7, 1, 1.1, 1.6, 1 }, { 1, .7, .8, .8, .9, 1, 1.6 }, { 1.1, .7, 1, .6, 1.6, 1, .8 } };
     static readonly int[][] members = {
         new[] { Act.Curious, Act.Mirror, Act.Read, Act.Sit },
-        new[] { Act.Butterfly, Act.Joke, Act.Dance, Act.Glad, Act.Mirror },
+        new[] { Act.Butterfly, Act.Joke, Act.Dance, Act.Glad, Act.Mirror, Act.Victory },
         new[] { Act.Heart, Act.Shy, Act.Glad },
         new[] { Act.WalkRight, Act.WalkLeft, Act.Butterfly, Act.Curious, Act.Coffee },
         new[] { Act.Sit, Act.Coffee, Act.Bored },
@@ -550,7 +550,7 @@ sealed class Mind {
             case Act.Sit: fatigue = Clamp(fatigue - 2, 0, 100); break;
             case Act.Coffee: fatigue = Clamp(fatigue - 3, 0, 100); break;
             case Act.Drag: boredom = Clamp(boredom - 10, 0, 100); break;
-            case Act.Dance: fatigue = Clamp(fatigue + 1, 0, 100); break;
+            case Act.Dance: case Act.Victory: fatigue = Clamp(fatigue + 1, 0, 100); break;
         }
     }
 
@@ -562,6 +562,7 @@ sealed class Mind {
         Relieved = relief;
         Feel(Ev.TaskDone);
         if (finished % 5 == 0) return Act.Dance;
+        if (finished % 3 == 0 && !relief) return Act.Victory;             // every third: she points to the sky and takes her bow
         if (relief) return Act.Glad;                                      // it works again: gladness, not a party
         // One task after another within minutes: no hop for each. A glad sway, or a cheer when she is in high spirits.
         if (novelty[Ev.TaskDone] >= 4.5) return Feeling == Band.Happy || Feeling == Band.Excited ? Act.Cheer : Act.Glad;
@@ -585,7 +586,7 @@ sealed class Mind {
         bool worn = feeling == Band.Tired || mild == Shade.Drowsy, longing = feeling == Band.Lonely || mild == Shade.Missing;
         if (zone == Zone.Head) return Pick(now, Act.Pat, Act.Pat, personality == Caring || (longing && bond >= 40) ? Act.Heart : Act.Shy);      // a pat on the head
         if (worn) return Pick(now, Act.Curious, Act.Shy);                  // worn out: no jokes and no dancing
-        if (zone == Zone.Legs) return personality == Timid ? Pick(now, Act.Shy, Act.Curious) : Pick(now, Act.Joke, Act.Butterfly, Act.Dance);
+        if (zone == Zone.Legs) return personality == Timid ? Pick(now, Act.Shy, Act.Curious) : Pick(now, Act.Joke, Act.Butterfly, Act.Dance, Act.Victory);
         switch (personality) {
             case Timid: return Pick(now, Act.Shy, Act.Shy, Act.Curious);
             case Cheerful: return Pick(now, Act.Joke, Act.Butterfly, Act.Greet);

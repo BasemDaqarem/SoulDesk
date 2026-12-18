@@ -333,6 +333,9 @@ sealed partial class Azusa {
             }
             Expect("and keeps working while the task runs", clip == Act.Work);
             Expect("working plays on without a jump, round its loop (largest step " + jump + ", up to frame " + most + ")", jump <= 4 && most < all);
+            said = null; bubble.Dismiss(); shownEnd = long.MinValue / 2; nextWorkLine = 0; trialWorkTalk = true;
+            foreach (int w in Wait("at her laptop she says now and then what the work is", () => said != null && said.StartsWith("work_") && clip == Act.Work, 4000)) yield return w;
+            trialWorkTalk = false; said = null; bubble.Dismiss();
         }
         TapOn(Zone.Body, 1);
         foreach (int w in Wait("a tap during work is answered", () => clip != Act.Work, 1500)) yield return w;
@@ -433,8 +436,7 @@ sealed partial class Azusa {
 
         Play(Act.Work, null); ClipFresh(); yield return 300; said = null;
         Keys(C, ClipWatch.Ctrl); Changed(ClipWatch.Text);
-        foreach (int w in Stay("a copy while she works never takes her off the laptop", () => clip == Act.Work, 1500)) yield return w;
-        Expect("it gets a word instead", said == "copy_line");
+        foreach (int w in Wait("a copy while she works: she looks up from the laptop and writes it down", () => clip == Act.Copy && said == "copy", 1500)) yield return w;
 
         Play(Act.Idle, null); ClipFresh(); nextShot = 0; yield return 300; said = null;
         Changed(ClipWatch.Picture);

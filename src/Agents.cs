@@ -8,8 +8,9 @@ using System.Windows.Forms;
 
 /// <summary>
 /// Follows the coding helpers that run on this computer (Codex and Claude Code) through the session
-/// files they append to. Only the kind of each new entry is looked at: prompt text, replies and tool
-/// arguments are never kept, and nothing leaves the machine.
+/// files they append to. Only the kind of each new entry is looked at, and of a tool request the name of
+/// the tool (so she can say whether the helper is writing, running or reading): prompt text, replies and
+/// tool arguments are never kept, and nothing leaves the machine.
 /// </summary>
 sealed class Agents : IDisposable {
     public const int Started = 3, Finished = 4, Failed = 5, Waiting = 6, Stopped = 7,
@@ -55,6 +56,19 @@ sealed class Agents : IDisposable {
     }
 
     /// <summary>A task is running: in a session itself, or in helpers a session left working in the background.</summary>
+    /// <summary>What the helper asked for last, by the name of the tool alone: one of the Doing* values.</summary>
+    public int Doing { get; private set; }
+    public const int DoingWrite = 1, DoingRun = 2, DoingRead = 3, DoingWeb = 4, DoingTeam = 5;
+    static readonly string[][] toolNames = {
+        new[] { "Edit", "Write", "MultiEdit", "NotebookEdit" }, new[] { "Bash", "PowerShell" }, new[] { "Read", "Grep", "Glob" },
+        new[] { "WebSearch", "WebFetch" }, new[] { "Agent", "Task", "Workflow" } };
+    static int ToolKind(string entry) {
+        for (int k = 0; k < toolNames.Length; k++)
+            foreach (string name in toolNames[k])
+                if (entry.IndexOf("\"name\":\"" + name + "\"", StringComparison.Ordinal) >= 0) return k + 1;
+        return 0;
+    }
+
     public bool Busy { get { return active.Count > 0 || teams.Count > 0 || hold.Count > 0; } }
 
     // ------------------------------------------------------------------ helpers in the background
@@ -377,7 +391,11 @@ sealed class Agents : IDisposable {
         if (thread == 0) return 0;                                           // nothing is consumed: looked at again when the header is whole
         if (thread == 2) { offsets[path] = f.Length; f.Position = f.Length; return 0; }
         Scan(f, path, null, text => {
-            switch (codexKind.Match(text).Groups[1].Value) {
+            string what = codexKind.Match(text).Groups[1].Value;
+            if (what.StartsWith("exec_command", StringComparison.Ordinal)) Doing = DoingRun;
+            else if (what.StartsWith("patch_apply", StringComparison.Ordinal)) Doing = DoingWrite;
+            else if (what.StartsWith("web_search", StringComparison.Ordinal)) Doing = DoingWeb;
+            switch (what) {
                 case "task_started": active[path] = now; return Started;
                 case "task_complete": return active.Remove(path) ? Finished : 0;
                 case "turn_aborted": return active.Remove(path) ? Stopped : 0;
@@ -423,6 +441,7 @@ sealed class Agents : IDisposable {
                 asked.Remove(path); running.Remove(path); hold.Remove(path); quiet.Remove(path); spawned.Remove(path);
                 return active.Remove(path) ? Stopped : 0;     // helpers in the background are not stopped by it
             }
+            if (wasTool) { int kind = ToolKind(text); if (kind != 0) Doing = kind; }
             if (wasTool || user || wasNote) {
                 bool fresh = !active.ContainsKey(path), held = hold.Remove(path), team = held || teams.ContainsKey(path);     // a turn goes on: its end is decided when it comes
                 active[path] = now;

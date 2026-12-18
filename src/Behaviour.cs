@@ -87,7 +87,7 @@ sealed partial class Azusa {
     readonly long[] touchTimes = { long.MinValue / 2, long.MinValue / 2, long.MinValue / 2, long.MinValue / 2 };
     int touchAt;
     static readonly string[] smallTalk = { "heart", "heart_dance", "annoyed", "curious", "held", "stroke", "carry", "walk", "thrown", "dizzy", "rushed", "thrown_hard", "bumped", "put_down", "sit", "sulk", "fight_quiet", "game_back" };
-    static bool Small(string key) { return key.StartsWith("tap_") || key.StartsWith("self_") || key.StartsWith("watch_") || Array.IndexOf(smallTalk, key) >= 0; }
+    static bool Small(string key) { return key.StartsWith("tap_") || key.StartsWith("self_") || key.StartsWith("watch_") || key.StartsWith("work_") || Array.IndexOf(smallTalk, key) >= 0; }
 
     /// <summary>
     /// A touch gets a word with these odds: not over news that is still being read, and less often once four
@@ -536,8 +536,24 @@ sealed partial class Azusa {
         Play(answer, evt == Agents.Started ? "start" : evt == Agents.Failed ? (answer == Act.Scold ? "fail_cross" : "fail") : finished % 5 == 0 ? "done5" : mind.Relieved ? "relief" : agents.WithHelpers ? "team_done" : "done");
     }
 
+    long nextWorkLine; bool trialWorkTalk;     // the trial hears these words only in the step that is about them
+    /// <summary>
+    /// At her laptop she says now and then, about every 45 seconds, what the work is: writing, running something,
+    /// reading, looking something up, or waiting for helpers. Known from the name of the helper's last tool alone.
+    /// </summary>
+    void WorkTalk(long now) {
+        if (trialDir != null && !trialWorkTalk) return;
+        if (clip != Act.Work || !Working) { nextWorkLine = now + (trialDir != null ? 1500 : 20000); return; }      // the first word comes a while after she sat down
+        if (now < nextWorkLine || !speech || hiddenByQuiet || locked || bubble.Active || Awaiting || InHand) return;
+        nextWorkLine = now + (trialDir != null ? 4000 : 38000 + random.Next(16000));
+        int doing = link && agents.Busy ? agents.Doing : -1;
+        Tell(doing < 0 ? "work_typing" : doing == Agents.DoingWrite ? "work_write" : doing == Agents.DoingRun ? "work_run" : doing == Agents.DoingRead ? "work_read"
+            : doing == Agents.DoingWeb ? "work_web" : doing == Agents.DoingTeam ? "work_team" : "work_any");
+    }
+
     /// <summary>A rare word beside a film, and during a long quiet stretch of a match.</summary>
     void SmallTalk(long now) {
+        WorkTalk(now);
         // Small talk beside a film and during a long quiet stretch of a match: rare, and never right after a quiet scene.
         if (watchEndDue > 0 && now >= watchEndDue) {
             watchEndDue = 0; watchFrom = -1;
@@ -748,8 +764,9 @@ sealed partial class Azusa {
         bool not = hiddenByQuiet || asleep || Telling || now < greetingUntil || tapDue != 0 || menu.Visible || (rift != null && rift.InGame)
             || clip == Act.Pat || clip == Act.Paste || Act.IsWalk(clip)
             || (scene == null && (clip == Act.Shy || clip == Act.Mirror || clip == Act.Read || clip == Act.Heart || clip == Act.Coffee));       // those are answers to the user; inside her own story they are only pastime
-        // Seated at her work or beside a film she answers with a word at most: neither the pen nor the mirror takes her from her seat.
-        bool seated = clip == Act.Work || clip == Act.Watch || clip == Act.Dance || Working || Watching;
+        // Beside a film she answers with a word at most: neither the pen nor the mirror takes her from her seat.
+        // At her laptop she does look up for a copy and its paste, and goes back to work after them.
+        bool seated = clip == Act.Watch || clip == Act.Dance || Watching;
         if (n.ShotAt >= 0 && !copied && !not && !seated && now >= burstUntil && now >= nextShot) { nextShot = now + ShotGapMs; act = Act.Mirror; line = "shot"; return; }
         if (!copied && !pasted) return;
         // Six copies in a minute: she stops answering each one for a while. Copies made while she is out of it altogether

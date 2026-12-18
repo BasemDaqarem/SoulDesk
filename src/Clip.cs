@@ -23,6 +23,76 @@ sealed class Frame {
 }
 
 /// <summary>
+/// A frame as it is kept in memory: the same pixels, written more tightly, nothing lost. Row by row, the picture is a
+/// chain of runs: so many empty pixels (not stored at all), so many pixels stored whole (4 bytes: soft edges), so many
+/// solid pixels (3 bytes: their alpha is always 255). A figure fills about half of its box and is solid almost
+/// everywhere, so this takes less than half the room, and drawing it back costs no more than copying the box did.
+/// </summary>
+sealed class Packed {
+    public byte[] Data;               // may be longer than Length (a reused buffer)
+    public int Length;
+    public int X, Y, W, H, CanvasW, CanvasH, Top, HeadX;
+    public long Stamp;                // last use, for the cache
+
+    public static unsafe Packed From(Frame f, FramePool pool) {
+        var packed = new Packed { X = f.X, Y = f.Y, W = f.W, H = f.H, CanvasW = f.CanvasW, CanvasH = f.CanvasH, Top = f.Top, HeadX = f.HeadX };
+        int w = f.W, h = f.H;
+        fixed (byte* source = f.Pixels) {
+            // First how much room it takes, then the writing: the same walk twice.
+            long size = 0;
+            for (int y = 0; y < h; y++) {
+                uint* row = (uint*)(source + (long)y * w * 4);
+                for (int x = 0; x < w;) {
+                    int whole = 0, solid = 0;
+                    while (x < w && row[x] == 0) x++;
+                    while (x < w && row[x] != 0 && row[x] >> 24 != 255) { x++; whole++; }
+                    while (x < w && row[x] >> 24 == 255) { x++; solid++; }
+                    size += 6 + whole * 4 + solid * 3;
+                }
+            }
+            packed.Length = (int)size;
+            packed.Data = pool != null ? pool.Rent(packed.Length) : new byte[packed.Length];
+            fixed (byte* data = packed.Data) {
+                byte* o = data;
+                for (int y = 0; y < h; y++) {
+                    uint* row = (uint*)(source + (long)y * w * 4);
+                    for (int x = 0; x < w;) {
+                        int start = x;
+                        while (x < w && row[x] == 0) x++;
+                        int wholeFrom = x;
+                        while (x < w && row[x] != 0 && row[x] >> 24 != 255) x++;
+                        int solidFrom = x;
+                        while (x < w && row[x] >> 24 == 255) x++;
+                        *(ushort*)o = (ushort)(wholeFrom - start); *(ushort*)(o + 2) = (ushort)(solidFrom - wholeFrom); *(ushort*)(o + 4) = (ushort)(x - solidFrom);
+                        o += 6;
+                        for (int i = wholeFrom; i < solidFrom; i++, o += 4) *(uint*)o = row[i];
+                        for (int i = solidFrom; i < x; i++, o += 3) { uint v = row[i]; o[0] = (byte)v; o[1] = (byte)(v >> 8); o[2] = (byte)(v >> 16); }
+                    }
+                }
+            }
+        }
+        return packed;
+    }
+
+    /// <summary>Draws the frame at its place on a canvas of CanvasW x CanvasH that is already empty.</summary>
+    public unsafe void Draw(byte[] canvas) {
+        if (canvas.Length != CanvasW * CanvasH * 4) throw new ArgumentException("canvas");
+        fixed (byte* data = Data, target = canvas) {
+            byte* p = data;
+            for (int y = 0; y < H; y++) {
+                uint* row = (uint*)(target + ((long)(Y + y) * CanvasW + X) * 4);
+                for (int x = 0; x < W;) {
+                    int whole = *(ushort*)(p + 2), solid = *(ushort*)(p + 4);
+                    x += *(ushort*)p; p += 6;
+                    for (int end = x + whole; x < end; x++, p += 4) row[x] = *(uint*)p;
+                    for (int end = x + solid; x < end; x++, p += 3) row[x] = 0xFF000000u | (uint)(p[2] << 16 | p[1] << 8 | p[0]);
+                }
+            }
+        }
+    }
+}
+
+/// <summary>
 /// The pixel buffers of frames that left the cache, kept for the next frames. Every frame is a large array, and large
 /// arrays that are simply dropped are collected rarely: without this, hundreds of megabytes of dead frames pile up
 /// between collections. Sizes go in steps so that a buffer fits the next frame of about the same size.

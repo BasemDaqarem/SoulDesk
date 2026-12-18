@@ -253,6 +253,7 @@ static class Tests {
                     Say("after asking for it: " + asked + ", after letting go: " + Ambient.ScreenKeptOn());
                     break;
                 }
+                case "pack": PackAll(args.Length > 1 ? int.Parse(args[1]) : 741); break;      // AzusaTest.exe pack [height] : every frame of every clip comes back from its packed form pixel for pixel
                 case "loop": Loops(int.Parse(args[1])); break;      // AzusaTest.exe loop clip : where the clip can repeat without a jump
                 case "still": Still(int.Parse(args[1]), int.Parse(args[2]), args[3]); break;    // AzusaTest.exe still clip frame out.png : full size on chroma green
                 case "render": Render(int.Parse(args[1]), new[] { int.Parse(args[2]) }, int.Parse(args[3]), args[4]); break;
@@ -275,8 +276,51 @@ static class Tests {
         return true;
     }
 
+    /// <summary>Draws a frame plainly and from its packed form and compares every byte. Returns the packed size.</summary>
+    static int PackedSame(Frame f, string what) {
+        Packed packed = Packed.From(f, null);
+        byte[] plain = new byte[f.CanvasW * f.CanvasH * 4], drawn = new byte[plain.Length];
+        for (int y = 0; y < f.H; y++) Buffer.BlockCopy(f.Pixels, y * f.W * 4, plain, ((f.Y + y) * f.CanvasW + f.X) * 4, f.W * 4);
+        packed.Draw(drawn);
+        int differ = -1;
+        for (int i = 0; i < plain.Length && differ < 0; i++) if (plain[i] != drawn[i]) differ = i;
+        Check(differ < 0, "the packed frame is not the frame: " + what + " (byte " + differ + ")");
+        Check(packed.Top == f.Top && packed.HeadX == f.HeadX, "the packed frame keeps the head position: " + what);
+        return packed.Length;
+    }
+
+    /// <summary>AzusaTest.exe pack: all frames of all clips at one size, compared pixel for pixel, with what it saves.</summary>
+    static void PackAll(int height) {
+        long plain = 0, packed = 0; int frames = 0;
+        using (var scratch = new Scratch())
+            for (int k = 1; k <= Act.Count; k++)
+                using (Clip clip = Open(k)) {
+                    for (int f = 0; f < clip.Count; f++) {
+                        Frame frame = clip.Read(f, height * 2 / 3, height, scratch);
+                        plain += frame.Bytes; packed += PackedSame(frame, "clip " + k + " frame " + f); frames++;
+                    }
+                    Say("clip " + k + ": " + clip.Count + " frames, all the same");
+                }
+        Say(frames + " frames at height " + height + ": " + (plain >> 20) + " MB plain, " + (packed >> 20) + " MB packed (" + (packed * 100 / Math.Max(1, plain)) + "%), every pixel the same");
+    }
+
     /// <summary>Every clip opens, has a pose for every frame, and decodes to a clean cut-out.</summary>
     static void Clips() {
+        // Packing loses nothing, whatever the picture: empty rows, single pixels, colour left under zero alpha, runs to the very edge.
+        var dice = new Random(7);
+        uint[] kinds = { 0, 0, 0x00102030, 0x80402010, 0xFF112233, 0xFFFFFFFF, 0x01010101 };
+        for (int round = 0; round < 40; round++) {
+            var made = new Frame { W = 1 + dice.Next(70), H = 1 + dice.Next(9), X = dice.Next(5), Y = dice.Next(4), Top = 3, HeadX = 9 };
+            made.CanvasW = made.X + made.W + dice.Next(3); made.CanvasH = made.Y + made.H + dice.Next(3);
+            made.Pixels = new byte[made.W * made.H * 4 + 16];
+            int run = 0; uint kind = 0;
+            for (int i = 0; i < made.W * made.H; i++) {
+                if (run-- <= 0) { run = dice.Next(round % 2 == 0 ? 2 : 12); kind = kinds[dice.Next(kinds.Length)]; }
+                uint v = kind == 0x01010101 ? (uint)dice.Next() << 1 : kind;
+                made.Pixels[i * 4] = (byte)v; made.Pixels[i * 4 + 1] = (byte)(v >> 8); made.Pixels[i * 4 + 2] = (byte)(v >> 16); made.Pixels[i * 4 + 3] = (byte)(v >> 24);
+            }
+            PackedSame(made, "made-up picture " + round);
+        }
         // The smallest sizes halve the picture twice; an odd half-size once read past its buffer there.
         using (var small = new Scratch())
             for (int k = 1; k <= Act.Count; k++)
@@ -305,6 +349,7 @@ static class Tests {
                             Check(frame.Pixels[i - 1] <= a && frame.Pixels[i - 2] <= a && frame.Pixels[i - 3] <= a, "clip " + k + " not premultiplied");
                         }
                         Check(solid > 8000, "clip " + k + " frame " + f + " has almost no solid pixels");
+                        Check(PackedSame(frame, "clip " + k + " frame " + f) < frame.Bytes * 3 / 4, "clip " + k + " frame " + f + " packs to less than three quarters");
                     }
                 }
         Say(Act.Count + " clips, " + total + " frames indexed, " + decoded + " decoded at 376x564, " + (ms / decoded).ToString("0.0") + " ms per frame");

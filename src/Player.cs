@@ -11,7 +11,7 @@ using System.Threading;
 sealed class Player : IDisposable {
     readonly Clip[] clips;
     readonly object gate = new object();
-    readonly Dictionary<int, Frame> cache = new Dictionary<int, Frame>();
+    readonly Dictionary<int, Packed> cache = new Dictionary<int, Packed>();       // packed: more than twice as many frames fit
     readonly HashSet<int> failed = new HashSet<int>();
     readonly Thread worker;
     readonly Action ready;                 // called (on the worker) when a wanted frame arrives
@@ -63,12 +63,11 @@ sealed class Player : IDisposable {
     public bool Paint(int key, byte[] canvas, out int top, out int headX) {
         top = 0; headX = 0;
         lock (gate) {
-            Frame f;
+            Packed f;
             if (!cache.TryGetValue(key, out f) || canvas.Length != f.CanvasW * f.CanvasH * 4) return false;
             f.Stamp = ++stamp;
             Array.Clear(canvas, 0, canvas.Length);
-            for (int y = 0; y < f.H; y++)
-                Buffer.BlockCopy(f.Pixels, y * f.W * 4, canvas, ((f.Y + y) * f.CanvasW + f.X) * 4, f.W * 4);
+            f.Draw(canvas);
             top = f.Top; headX = f.HeadX;
             return true;
         }
@@ -113,9 +112,13 @@ sealed class Player : IDisposable {
                     if (quit) return;
                     w = width; h = height; gen = generation;
                 }
-                Frame frame = null;
+                Packed frame = null;
                 long started = clock.ElapsedMilliseconds;
-                try { frame = clips[key >> 16].Read(key & 0xFFFF, w, h, scratch); }
+                try {
+                    Frame plain = clips[key >> 16].Read(key & 0xFFFF, w, h, scratch);
+                    frame = Packed.From(plain, pool);
+                    pool.Return(plain.Pixels);      // the next frame is cut out into the same buffer
+                }
                 catch (Exception error) { Log.Write("frame " + (key >> 16) + ":" + (key & 0xFFFF), error); }
                 bool awaited;
                 lock (gate) {
@@ -125,7 +128,7 @@ sealed class Player : IDisposable {
                     if (frame == null) failed.Add(key);
                     else {
                         frame.Stamp = ++stamp;
-                        cache[key] = frame; bytes += frame.Bytes;
+                        cache[key] = frame; bytes += frame.Length;
                         Evict();
                     }
                     // Only the frame the window is waiting for is worth an extra step: those prepared ahead are found at their own time.
@@ -158,10 +161,10 @@ sealed class Player : IDisposable {
             }
             if (oldest < 0 && bytes > Most) oldest = own;
             if (oldest < 0) return;
-            Frame gone = cache[oldest];
-            bytes -= gone.Bytes;
+            Packed gone = cache[oldest];
+            bytes -= gone.Length;
             cache.Remove(oldest);
-            pool.Return(gone.Pixels);       // nothing else holds it: frames are only ever copied out of the cache, under the lock
+            pool.Return(gone.Data);       // nothing else holds it: frames are only ever copied out of the cache, under the lock
         }
     }
 

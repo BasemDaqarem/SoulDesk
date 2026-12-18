@@ -269,6 +269,14 @@ sealed partial class Azusa {
         Pull(0, -Height / 4);
         Expect("pulled straight up from the walk: now she is lifted", carry == Carry.Float && clip == Act.Drag);
         Release(); yield return 600; Play(Act.Idle, null);
+        // The same to the left, the hand sinking steadily in small moves (two down for every three along).
+        Location = new Point(area.Right - Width - 40, area.Bottom - Height); yield return 100;
+        Grab(Zone.Body); Pull(-DragStart - 4, 0);
+        for (int i = 0; i < 150; i++) { Pull(i % 2 == 0 ? -3 : 0, i % 2 == 0 ? 0 : 2); yield return 8; }
+        Expect("led to the left by a hand that sinks all the way: she still walks", carry == Carry.Walk && clip == Act.WalkLeft);
+        Pull(-10, Height / 4);
+        Expect("pulled down steeply from the walk to the left: now she is lifted", carry == Carry.Float && clip == Act.Drag);
+        Release(); yield return 600; Play(Act.Idle, null);
 
         Centre(); yield return 100;
         Grab(Zone.Body);

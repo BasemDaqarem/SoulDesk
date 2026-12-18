@@ -18,9 +18,9 @@ sealed class Player : IDisposable {
     readonly long budget;
     int[] wanted = new int[0];
     int width, height, generation;
-    long bytes, standing, stamp, decodedAt = long.MinValue / 2;     // standing: the part of "bytes" that is the standing loop
+    long bytes, stamp, decodedAt = long.MinValue / 2;
     readonly FramePool pool = new FramePool();
-    const long Beside = 48L << 20;         // room kept for the other clips however large the standing loop is
+    const long Most = 320L << 20;          // however long the clip she is in: never more than this
     double decodeMs;                       // recent average time to prepare one frame
     readonly System.Diagnostics.Stopwatch clock;
     bool quit;
@@ -41,7 +41,7 @@ sealed class Player : IDisposable {
         lock (gate) {
             if (w == width && h == height) return;
             width = w; height = h; generation++;
-            cache.Clear(); failed.Clear(); bytes = standing = 0;
+            cache.Clear(); failed.Clear(); bytes = 0;
             pool.Clear();                   // buffers of the old size fit nothing any more
             Monitor.PulseAll(gate);
         }
@@ -126,7 +126,6 @@ sealed class Player : IDisposable {
                     else {
                         frame.Stamp = ++stamp;
                         cache[key] = frame; bytes += frame.Bytes;
-                        if (key >> 16 == Act.Idle) standing += frame.Bytes;
                         Evict();
                     }
                     // Only the frame the window is waiting for is worth an extra step: those prepared ahead are found at their own time.
@@ -143,16 +142,21 @@ sealed class Player : IDisposable {
     }
 
     /// <summary>
-    /// Drops the least recently shown frames that are not part of the current request. The standing loop is never
-    /// dropped: it runs round and round, and a loop that does not fit whole would be decoded again on every pass.
-    /// At a very large size it takes more than the budget, and then the other clips still get some room beside it.
+    /// Drops the least recently shown frames that are not part of the current request. Frames of the clip she is in
+    /// go last: the long clips (standing, working, watching) run round and round for as long as they are held, and a
+    /// loop that does not fit whole is decoded again on every pass, which costs far more than the memory saves.
+    /// So the clip in use may take more than the budget, up to "Most"; the other clips make room for it first.
     /// </summary>
     void Evict() {
-        long limit = Math.Max(budget, standing + Beside);
-        while (bytes > limit) {
-            int oldest = -1; long best = long.MaxValue;
-            foreach (var pair in cache)
-                if (pair.Value.Stamp < best && pair.Key >> 16 != Act.Idle && Array.IndexOf(wanted, pair.Key) < 0) { best = pair.Value.Stamp; oldest = pair.Key; }
+        int current = wanted.Length > 0 ? wanted[0] >> 16 : -1;
+        while (bytes > budget) {
+            int oldest = -1, own = -1; long best = long.MaxValue, bestOwn = long.MaxValue;
+            foreach (var pair in cache) {
+                if (Array.IndexOf(wanted, pair.Key) >= 0) continue;
+                if (pair.Key >> 16 != current) { if (pair.Value.Stamp < best) { best = pair.Value.Stamp; oldest = pair.Key; } }
+                else if (pair.Value.Stamp < bestOwn) { bestOwn = pair.Value.Stamp; own = pair.Key; }
+            }
+            if (oldest < 0 && bytes > Most) oldest = own;
             if (oldest < 0) return;
             Frame gone = cache[oldest];
             bytes -= gone.Bytes;

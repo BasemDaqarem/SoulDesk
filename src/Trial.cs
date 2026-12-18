@@ -261,6 +261,15 @@ sealed partial class Azusa {
         Expect("turning back from the edge moves her at once", clip == Act.WalkLeft && Right <= area.Right - 40);
         Release();
 
+        // A long walk with a hand that drifts: she goes on walking, however far the drift adds up.
+        Location = new Point(area.Left + 40, area.Bottom - Height); yield return 100;
+        Grab(Zone.Body); Pull(DragStart + 4, 0);
+        for (int i = 0; i < 60; i++) { Pull(12, i % 4 == 0 ? 0 : 3); yield return 16; }
+        Expect("led a long way by a drifting hand: she still walks, she is not lifted", carry == Carry.Walk && Act.IsWalk(clip));
+        Pull(0, -Height / 4);
+        Expect("pulled straight up from the walk: now she is lifted", carry == Carry.Float && clip == Act.Drag);
+        Release(); yield return 600; Play(Act.Idle, null);
+
         Centre(); yield return 100;
         Grab(Zone.Body);
         Pull(-DragStart - 2, -DragStart - 2);

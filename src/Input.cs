@@ -125,6 +125,13 @@ sealed partial class Azusa {
         trail[trailCount % trail.Length] = p; trailTime[trailCount % trail.Length] = now; trailCount++;
 
         if (carry == Carry.Walk) {
+            // No hand keeps a straight line across the screen: what it drifts up or down while it goes along sideways is
+            // forgiven as it happens, so a long walk never adds up to a lift. Only a pull that itself goes up or down counts.
+            if (trailCount > 1) {
+                Point before = trail[(trailCount - 2) % trail.Length];
+                int alongX = Math.Abs(p.X - before.X), alongY = p.Y - before.Y;
+                if (alongX >= 2 * Math.Abs(alongY)) { pressAt.Y += alongY; dy -= alongY; }
+            }
             // Pulled clearly off the ground line: she is lifted and floats instead.
             if (Math.Abs(dy) > Math.Max(36, Height / 9)) { Lift(p, now, false); return; }
             int leftBefore = Left;

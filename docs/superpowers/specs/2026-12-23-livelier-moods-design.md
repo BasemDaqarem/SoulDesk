@@ -1,0 +1,127 @@
+# Livelier moods: design
+
+Date: 2026-12-23. Branch: `livelier-moods` (from `main` at 4cc8528). `main` stays as it is, so the owner can go back at any time.
+
+## Why
+
+The owner's words: her mood should change more; even over long hours it stays nearly the same; the first two bars of the
+personality panel (mood and energy) are always above half; nothing suitable happens that would turn her mood; choose
+reactions and video scenarios for every mood so that the user does not get bored. The owner left the choices to us.
+
+Simulated days agree: the mood bar has a median of 60 (5th percentile 44), energy a median of 92. Calm, content, happy
+and excited fill 85% of the time. Bored and lonely are practically never seen, sad and cross under 1%. A two-hour sitting
+shows about 70 stories from only 12 titles. Most reactions are one fixed clip whatever she feels.
+
+## Goals
+
+1. Both bars really travel: each is below 50 for 35-50% of the time the user is there, and each visits below 35 and above 70 on an ordinary day.
+2. Every feeling is seen in ordinary use, whoever the user is and whatever the personality.
+3. Every feeling looks different: its own stories, its own answers to events and touches, its own way of resting.
+4. Personalities are told apart by which moods they fall into, how long they stay, and what they do there.
+5. The user can always see why (the panel's reason line) and can always help (stroke, play, rest).
+
+Not goals: more talking; asking the user for attention; new clips that do not exist yet (they are only written as prompts).
+
+## Boundaries (kept from earlier work)
+
+- No distortion of the character. Lines in English, panel in Arabic. Lines are never suggestive and never blame the user for a mood she got by herself.
+- The shy clip answers a long press anywhere; no reaction is tied to a particular body zone beyond the present head/body/legs answers. No frames in which the skirt lifts.
+- The keyboard is watched for copy, cut and paste only. Nothing new is read, stored or sent.
+- She does not nag: no extra bubbles for moods beyond the present rationing (`Chats`). News keeps its priority. While she works beside the user, a mood shows in her words, in short looks between, and in her answers; she stays at her laptop.
+- The gentle ones (timid, caring) never scold.
+
+## Part 1: a life of her own (Mind.cs)
+
+Moods came only from the user's events, and those are few and mostly pleasant. She gets small moments of her own.
+
+**Moments.** About every 18-40 minutes of time awake with the user there (random, by personality), one moment of her own happens. Each is
+an entry in a table: name (Arabic, for the panel), what it does at once to the levels, a pull that lasts 20-35 minutes (the resting point
+of that level is moved, so the bar goes there and stays a while instead of springing back), and the weights by personality and time of day.
+At least three moments for every feeling: happy, excited, bored, lonely, sad, tired, cross, and calm/content. Examples: a funny memory, a tune in
+her head, a new idea, an old photograph, a sad story she read, a word that stuck in her mind, hair that will not behave, a riddle she cannot solve,
+a bad night's sleep, heavy eyes after lunch, a second wind, everything seen already, wants company.
+
+**Choice.** Weighted random. Weights: personality; time of day; feelings she has not had for long count for more, the feeling she is in or just left
+counts for little; never the same moment twice within three hours. No moment within five minutes of a strong real event, during a match,
+or in the first minutes after a hello. Real events stay stronger than moments: a finished task or a stroke turns a moment's low mood.
+
+**Energy.** A wave of its own (period about 100-140 minutes, amplitude about 20, phase by day and personality) on top of work, rest and night, and
+ordinary presence costs more than now. A long day no longer ends at the floor: the lower it is, the slower it falls. The hidden gain from her own
+sitting and coffee at every short pause of the user goes. A film watched without a touch is watching, not rest.
+
+**Needs.** Small events and typing lower boredom only a little; only things done together (touch, play, music, a film) really meet it.
+Company falls with touch, not with presence alone.
+
+**Order of feelings.** A feeling no longer wins only by its rank: each has a strength (how far past its threshold it is, 0 to 1), the strongest
+wins, rank decides near-ties, and cross keeps its precedence above a clear threshold. Wear and the three-minute hold stay.
+
+**Personalities.** The table is spread by about 30% and gains the weights for the moments.
+
+**Proportions.** One lost match is brought nearer to the other bad events; stroking counts less when repeated within minutes; irritation is damped by repetition
+for things that are not the user's doing; one threshold for cross is used everywhere (by personality).
+
+**Switch for the checks.** `Mind.OwnLife` (default on; the existing checks of single events run with it off, new checks with it on). Same seed and clock: same day.
+Large steps and small steps of time must give the same result, as now.
+
+**Saving.** The `mood` entry in settings.txt keeps format 3 unchanged, so the version on `main` can still read it after going back.
+New state (moment, wave, story memory) goes into a separate entry `life`, ignored when missing or damaged.
+
+**Targets**, share of the time the user is there, for each simulated user type averaged over personalities, 14 days:
+calm in all shades 25-45%; happy 12-25%; excited 5-14%; tired 8-20% (gamer up to 28%); bored, lonely and sad 4-12% each; cross 2-8%.
+Median visit to a feeling 8-25 minutes, no feeling longer than 75 minutes at a stretch (95th percentile), a change about every 12-30 minutes,
+at least four different feelings in a two-hour sitting (median). Mean distance between personalities at least .25 with no pair under .10.
+
+## Part 2: short movements and mood-keeping cuts (Act.cs, Azusa.cs)
+
+New clip numbers from 33 on are pieces of the 32 existing files: each has a source file and a first and last frame, and for some a part that swings or is held.
+No new asset files; frame numbers of the 32 files do not change (the modest edition replaces the files and must keep working).
+
+- Looks between: glance (1: 54-113), hair tuck (1: 110-190), head tilt (1: 318-370), pleased blink (6: 0-36), warm smile (7: 0-28), startled blush (20: 0-24),
+  bashful smile (20: 196-219), wink (21: 0-20), looks aside (25: 0-44), chuckle (29: 0-41), short forms of 16, 18, 22 and 30.
+- Low moods that stay low: sulk without the smile (5: 90-184), pout (6: 104-150), sigh on the stool (9: 61-118), tearful pout on the stool (9: 0-60),
+  tired stare on the stool (9: 150-239, held by swinging), coffee without the broad smile (13: 0-196), thinking at the laptop (2: 860-975), amused reading (27: 550-700).
+- Low moods have their own way of resting: after a story she stays seated for a while (stool or shelf) instead of standing with a smile.
+- The standing clip does not always begin at the same frame.
+
+Exact frames are decided by looking at them, both ends included.
+
+## Part 3: stories (Scenes.cs, Mind.Plan)
+
+- Two new kinds: the blues (sad) and high spirits (excited). At least six stories for every kind, built from the 32 clips and the short movements, with the present story rules kept
+  (seated clips last or followed by a pause, a laugh after her joke, nothing merry when low).
+- Choice: kinds within half of the best fit, drawn at random by fit squared, less for the kind just told; merry kinds never while cross, sad or worn out.
+  Inside a kind: not told today first, then the longest ago. A story rests 20 minutes, or less when nothing else is left. Reading, looking around and coffee get a rest time.
+- Affectionate stories need less closeness: 20, 30 and 40 in place of 40, 50 and 60.
+- Story memory survives a restart (`life` entry).
+- Targets for a two-hour sitting at the lively pace: at least 22 different stories (now 11-12), under 15% told again within 10 minutes (now 46-80%).
+
+## Part 4: answers by feeling (Behaviour.cs, Mind.cs, Lines.cs)
+
+| What happens | Good mood | Calm | Sad or lonely | Tired or bored | Cross |
+|---|---|---|---|---|---|
+| Task finished | cheer, victory, dance | celebrate, glad | warm or bashful smile, glad | glad short, pleased blink | pleased blink, short look aside; never a party |
+| Task failed | sorry | sorry | sulk without smile | sigh | scold (gentle: sulk) |
+| Two taps | heart, dance | heart | warm smile, pat | warm smile | pout (gentle: shy) |
+| Three taps | laugh, butterfly, dance | joke, butterfly, laugh | chuckle: it cheers her up | wink | scold (gentle: sorry) |
+| One tap | playful pool | by personality | glance, shy, warm smile | glance, looks aside | scold or pout (gentle: shy) |
+| Stroke | pat, heart | pat | pat, then warm smile | pat, eyes closed | pout, then pat: it softens |
+| Music | dance | dance, sway | sway | head tilt | a word only |
+| Good news on the device | glad, heart | glad, heart | warm smile | pleased blink | looks aside |
+| Bad news on the device | sorry | sorry | sulk | sigh | pout |
+| Something new on the device | curious | curious | short curious | looks aside | looks aside |
+| Match: kill, streak, win | dance, cheer, victory | same | glad, cheer | glad | cheer: a match wins her over |
+| Match: death, loss | sorry | sorry | sulk | sigh | scold at the enemy |
+| Welcome back | open sway | wave | glad | wave | looks aside, then a small wave |
+
+Each cell is a small pool, chosen with `Pick`, never the same twice in a row where there are two. The word and the clip must agree: the feeling is taken once, before the event is felt, for both.
+Lines: a toned set is mixed with the plain set where the plain lines fit; new toned lines for the frequent keys; tones for bored. Sets of two or three lines no longer run in a fixed cycle.
+
+## Part 5: video scenarios (PROMPTS-moods.txt)
+
+One file in the style of `PROMPT-new-reactions.txt`, ready to paste into the video tool: at least two scenes for every feeling, first those that no existing clip can supply
+(a standing loop without a smile, lonely, standing tired, plainly sad, truly cross, standing bored), each saying where it will be used and how the file is to be named.
+
+## Checks
+
+`build.ps1` ends in ALL OK; the full trial passes; simulated days meet the targets above, with the numbers before and after in the final report. A check that pins the
+old balance may be changed only where this document asks for it, and each change is listed.

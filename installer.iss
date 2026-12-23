@@ -1,6 +1,7 @@
-﻿; The installer for Azusa, made with Inno Setup 6:
+﻿; The installer for the modest edition of Azusa (her legs covered by tights in every clip), made with Inno Setup 6:
 ;   "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" installer.iss
-; Build Azusa.exe first (build.ps1). The result is ..\Share-Azusa\Azusa-Setup.exe.
+; Build Azusa.exe first (build.ps1). The result is ..\Share-Azusa\Azusa-Modest-Setup.exe.
+; It installs beside the normal edition: its own AppId, folder, Start menu and autostart entries.
 ;
 ; She is installed for the current user only, with no administrator rights: she writes her
 ; settings beside the program, so her folder has to be one the user may write to.
@@ -8,12 +9,12 @@
 #define Version "1.1"
 
 [Setup]
-AppId={{6E0B2C54-7C1B-4E0F-9B55-A2D5A1F0C7E1}
-AppName=Azusa
+AppId={{B6DF612C-00B3-45AE-A1B2-E1354D688A1A}
+AppName=Azusa Modest
 AppVersion={#Version}
-AppVerName=Azusa {#Version}
-DefaultDirName={localappdata}\Programs\Azusa
-DefaultGroupName=Azusa
+AppVerName=Azusa Modest {#Version}
+DefaultDirName={localappdata}\Programs\Azusa Modest
+DefaultGroupName=Azusa Modest
 DisableProgramGroupPage=yes
 DisableDirPage=auto
 PrivilegesRequired=lowest
@@ -22,14 +23,14 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 SetupIconFile=azusa.ico
 UninstallDisplayIcon={app}\Azusa.exe
-UninstallDisplayName=Azusa
+UninstallDisplayName=Azusa Modest
 WizardStyle=modern
 ; The first and the last page show her, waving (drawn by tools\installer_art.py from her own clips).
 DisableWelcomePage=no
 WizardImageFile=installer\wizard.bmp
 WizardSmallImageFile=installer\wizard-small.bmp
 OutputDir=..\Share-Azusa
-OutputBaseFilename=Azusa-Setup
+OutputBaseFilename=Azusa-Modest-Setup
 ; The clips are compressed already: packing them again only costs time.
 Compression=lzma2/fast
 SolidCompression=no
@@ -40,14 +41,14 @@ Name: "ar"; MessagesFile: "compiler:Languages\Arabic.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
-ar.WelcomeLabel1=أهلاً! أنا أزوسا
+ar.WelcomeLabel1=أهلاً! أنا أزوسا، بالنسخة المحتشمة
 ar.WelcomeLabel2=سأعيش على سطح مكتبك: أجلس وأشتغل معك حين تكتب الكود، أشاهد معك الأفلام والمباريات، وأتفاعل مع ما يحدث على جهازك.%n%nلا أحتاج صلاحيات المسؤول، وأُزال من «التطبيقات» متى شئت.%n%nاضغط «التالي» لأنتقل إلى جهازك.
-en.WelcomeLabel1=Hi! I am Azusa
+en.WelcomeLabel1=Hi! I am Azusa, in the modest edition
 en.WelcomeLabel2=I will live on your desktop: I sit and work beside you while you code, watch films and matches with you, and react to what happens on your computer.%n%nI need no administrator rights, and you can remove me from Apps whenever you like.%n%nClick Next and I will move in.
 ar.FinishedHeadingLabel=وصلتُ!
-ar.FinishedLabel=صرتُ على جهازك. تجدني في قائمة «ابدأ» باسم Azusa، وإعداداتي في القائمة التي تظهر بالنقر عليّ بالزر الأيمن.
+ar.FinishedLabel=صرتُ على جهازك. تجدني في قائمة «ابدأ» باسم Azusa Modest، وإعداداتي في القائمة التي تظهر بالنقر عليّ بالزر الأيمن.
 en.FinishedHeadingLabel=I have moved in!
-en.FinishedLabel=I am on your computer now. You will find me in the Start menu as Azusa, and my settings in the menu that opens when you right-click me.
+en.FinishedLabel=I am on your computer now. You will find me in the Start menu as Azusa Modest, and my settings in the menu that opens when you right-click me.
 
 [CustomMessages]
 ar.DesktopIcon=أيقونة على سطح المكتب
@@ -58,8 +59,8 @@ ar.Extras=إضافات:
 en.Extras=Extras:
 ar.Launch=تشغيل أزوسا الآن
 en.Launch=Start Azusa now
-ar.Guide=دليل أزوسا
-en.Guide=Azusa guide
+ar.Guide=دليل أزوسا (النسخة المحتشمة)
+en.Guide=Azusa Modest guide
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:DesktopIcon}"; GroupDescription: "{cm:Extras}"
@@ -69,15 +70,16 @@ Name: "startup"; Description: "{cm:Startup}"; GroupDescription: "{cm:Extras}"; F
 Source: "Azusa.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "layout.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "README.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "README-modest.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "assets\*.az"; DestDir: "{app}\assets"; Flags: ignoreversion nocompression
 
 [Icons]
-Name: "{autoprograms}\Azusa"; Filename: "{app}\Azusa.exe"; WorkingDir: "{app}"
+Name: "{autoprograms}\Azusa Modest"; Filename: "{app}\Azusa.exe"; WorkingDir: "{app}"
 Name: "{autoprograms}\{cm:Guide}"; Filename: "{app}\README.txt"
-Name: "{autodesktop}\Azusa"; Filename: "{app}\Azusa.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autodesktop}\Azusa Modest"; Filename: "{app}\Azusa.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Azusa"; ValueData: """{app}\Azusa.exe"""; Flags: uninsdeletevalue; Tasks: startup
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "AzusaModest"; ValueData: """{app}\Azusa.exe"""; Flags: uninsdeletevalue; Tasks: startup
 
 [Run]
 Filename: "{app}\Azusa.exe"; WorkingDir: "{app}"; Description: "{cm:Launch}"; Flags: nowait postinstall skipifsilent

@@ -364,7 +364,7 @@ sealed partial class Azusa {
 
     // ------------------------------------------------------------------ start with Windows
 
-    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "AzusaFable";
+    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "AzusaModest";
 
     static bool Autostart() {
         try { using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey)) return key != null && key.GetValue(RunName) != null; }

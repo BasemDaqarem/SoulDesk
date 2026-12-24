@@ -80,6 +80,8 @@ Name: "{autodesktop}\Azusa Modest"; Filename: "{app}\Azusa.exe"; WorkingDir: "{a
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "AzusaModest"; ValueData: """{app}\Azusa.exe"""; Flags: uninsdeletevalue; Tasks: startup
+; The same entry when it was turned on later, in her settings: it goes with her too.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "AzusaModest"; Flags: dontcreatekey uninsdeletevalue
 
 [Run]
 Filename: "{app}\Azusa.exe"; WorkingDir: "{app}"; Description: "{cm:Launch}"; Flags: nowait postinstall skipifsilent

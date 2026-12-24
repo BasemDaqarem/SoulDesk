@@ -306,8 +306,9 @@ sealed partial class Azusa {
         taps = 0;
         string key = TapLine(count, answer, tooMuch);
         // A protest, a heart and a cross answer always come with their word; the other taps mostly do.
-        bool always = key == "annoyed" || key == "heart" || key == "heart_dance" || key == "tap_scold";
-        Play(answer, key != null && (always || Answers(count == 1 ? .7 : .85, now)) ? key : null);
+        bool always = key == "annoyed" || key == "heart" || key == "heart_dance" || key == "tap_scold" || key == "tap_pout";
+        Answer(answer, key != null && (always || Answers(count == 1 ? .7 : .85, now)) ? key : null);
+        answering = answer != Act.Idle;         // a copy made right after a touch does not cut her answer short
     }
 
     void Hover(Point at) {
@@ -326,7 +327,8 @@ sealed partial class Azusa {
         if (strokeTurns >= 3 && strokeTotal > Width * .45) {
             strokeTurns = 0; strokeTotal = 0; strokeReady = now + 3500;
             tapDue = 0; taps = 0;
-            Play(mind.Stroke(now), "stroke");
+            Answer(mind.Stroke(now), "stroke");
+            answering = true;
         }
     }
 

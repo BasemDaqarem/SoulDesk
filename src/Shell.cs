@@ -17,12 +17,13 @@ sealed partial class Azusa {
         moodItem.Click += delegate { TogglePanel(moodItem); };
         menu.Items.Add(moodItem);
 
-        var actions = new ToolStripMenuItem("الحركات");
+        ToolStripMenuItem actions = new ToolStripMenuItem("الحركات"), brief = new ToolStripMenuItem("حركات قصيرة");      // the short movements have a list of their own: one list of all would not fit on the screen
         for (int i = 1; i <= Act.Count; i++) {
             int k = i;
             if (k == Act.Drag) continue;
-            actions.DropDownItems.Add(Act.Names[k], null, delegate { asleep = false; Play(k, null); if (k == Act.Sleep) sleptAt = clock.ElapsedMilliseconds; });
+            (k > Act.Files ? brief : actions).DropDownItems.Add(Act.Names[k], null, delegate { asleep = false; Play(k, null); if (k == Act.Sleep) sleptAt = clock.ElapsedMilliseconds; });
         }
+        actions.DropDownItems.Add(brief);
         menu.Items.Add(actions);
 
         menu.Items.Add("الإعدادات…", null, delegate { ShowSettings(); });

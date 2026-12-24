@@ -43,14 +43,15 @@ a bad night's sleep, heavy eyes after lunch, a second wind, everything seen alre
 
 **Choice.** Weighted random. Weights: personality; time of day; feelings she has not had for long count for more, the feeling she is in or just left
 counts for little; never the same moment twice within three hours. No moment within five minutes of a strong real event, during a match,
-or in the first minutes after a hello. Real events stay stronger than moments: a finished task or a stroke turns a moment's low mood.
+or in the first minutes after a hello; no low moment within five minutes of good news (where one follows another all day it waits eight minutes at most).
+The low feelings have a share together as well as each: what tired her leaves less room for a sad song. Real events stay stronger than moments: a finished task or a stroke turns a moment's low mood.
 
 **Energy.** A wave of its own (period about 100-140 minutes, amplitude about 20, phase by day and personality) on top of work, rest and night, and
 ordinary presence costs more than now. A long day no longer ends at the floor: the lower it is, the slower it falls. The hidden gain from her own
 sitting and coffee at every short pause of the user goes. A film watched without a touch is watching, not rest.
 
 **Needs.** Small events and typing lower boredom only a little; only things done together (touch, play, music, a film) really meet it.
-Company falls with touch, not with presence alone.
+Company falls with touch, not with presence alone; in a match they are together, so she is not lonely there.
 
 **Order of feelings.** A feeling no longer wins only by its rank: each has a strength (how far past its threshold it is, 0 to 1), the strongest
 wins, rank decides near-ties, and cross keeps its precedence above a clear threshold. Wear and the three-minute hold stay.
@@ -69,7 +70,9 @@ New state (moment, wave, story memory) goes into a separate entry `life`, ignore
 **Targets**, share of the time the user is there, for each simulated user type averaged over personalities, 14 days:
 calm in all shades 25-45%; happy 12-25%; excited 5-14%; tired 8-20% (gamer up to 28%); bored, lonely and sad 4-12% each; cross 2-8%.
 Median visit to a feeling 8-25 minutes, no feeling longer than 75 minutes at a stretch (95th percentile), a change about every 12-30 minutes,
-at least four different feelings in a two-hour sitting (median). Mean distance between personalities at least .25 with no pair under .10.
+at least four different feelings in a two-hour sitting (median). Mean distance between personalities at least .25 with no pair under .10: half the sum of
+the differences in the shares of the eight feelings, for the same user, averaged over the users (the shades of calm are not counted).
+The five low feelings (bored, lonely, sad, tired, cross) together: at most 40% of the time on the average day of a user type, and no more than about 45% for the moody and the sleepy one.
 
 ## Part 2: short movements and mood-keeping cuts (Act.cs, Azusa.cs)
 
@@ -79,8 +82,8 @@ No new asset files; frame numbers of the 32 files do not change (the modest edit
 - Looks between: glance (1: 54-113), hair tuck (1: 110-190), head tilt (1: 318-370), pleased blink (6: 0-36), warm smile (7: 0-28), startled blush (20: 0-24),
   bashful smile (20: 196-219), wink (21: 0-20), looks aside (25: 0-44), chuckle (29: 0-41), short forms of 16, 18, 22 and 30.
 - Low moods that stay low: sulk without the smile (5: 90-184), pout (6: 104-150), sigh on the stool (9: 61-118), tearful pout on the stool (9: 0-60),
-  tired stare on the stool (9: 150-239, held by swinging), coffee without the broad smile (13: 0-196), thinking at the laptop (2: 860-975), amused reading (27: 550-700).
-- Low moods have their own way of resting: after a story she stays seated for a while (stool or shelf) instead of standing with a smile.
+  tired stare on the stool (9: 150-239, held by swinging; the seat on the shelf smiles in every frame and is no resting pose for a low mood), coffee without the broad smile (13: 0-196), thinking at the laptop (2: 860-975), amused reading (27: 550-700).
+- Low moods have their own way of resting: after a story she stays seated for a while (on the stool) instead of standing with a smile.
 - The standing clip does not always begin at the same frame.
 
 Exact frames are decided by looking at them, both ends included.
@@ -99,22 +102,24 @@ Exact frames are decided by looking at them, both ends included.
 
 | What happens | Good mood | Calm | Sad or lonely | Tired or bored | Cross |
 |---|---|---|---|---|---|
-| Task finished | cheer, victory, dance | celebrate, glad | warm or bashful smile, glad | glad short, pleased blink | pleased blink, short look aside; never a party |
+| Task finished (every third: her victory dance, every fifth: the dance; not when low, worn out or cross) | cheer, victory, dance | celebrate, glad | warm or bashful smile, glad | glad short, pleased blink | pleased blink, short look aside; never a party |
 | Task failed | sorry | sorry | sulk without smile | sigh | scold (gentle: sulk) |
-| Two taps | heart, dance | heart | warm smile, pat | warm smile | pout (gentle: shy) |
+| Two taps | heart; right after a heart the dance | the same | warm smile, pat | warm smile | pout (gentle: shy) |
 | Three taps | laugh, butterfly, dance | joke, butterfly, laugh | chuckle: it cheers her up | wink | scold (gentle: sorry) |
 | One tap | playful pool | by personality | glance, shy, warm smile | glance, looks aside | scold or pout (gentle: shy) |
 | Stroke | pat, heart | pat | pat, then warm smile | pat, eyes closed | pout, then pat: it softens |
 | Music | dance | dance, sway | sway | head tilt | a word only |
 | Good news on the device | glad, heart | glad, heart | warm smile | pleased blink | looks aside |
-| Bad news on the device | sorry | sorry | sulk | sigh | pout |
+| Bad news on the device | sorry | sorry | sulk | sigh | pout (gentle: sulk) |
 | Something new on the device | curious | curious | short curious | looks aside | looks aside |
 | Match: kill, streak, win | dance, cheer, victory | same | glad, cheer | glad | cheer: a match wins her over |
 | Match: death, loss | sorry | sorry | sulk | sigh | scold at the enemy |
 | Welcome back | open sway | wave | glad | wave | looks aside, then a small wave |
 
+The battery almost empty: she asks for the charger with a mild scold, and without one (as bad news on the device) when low or worn out.
 Each cell is a small pool, chosen with `Pick`, never the same twice in a row where there are two. The word and the clip must agree: the feeling is taken once, before the event is felt, for both.
-Lines: a toned set is mixed with the plain set where the plain lines fit; new toned lines for the frequent keys; tones for bored. Sets of two or three lines no longer run in a fixed cycle.
+Lines: a toned set is mixed with the plain set where the plain lines fit, never when she is cross; at least two lines in every tone; new toned lines for the frequent keys; tones for bored.
+"I'm bored" is said only when she is, at most once in fifty minutes. Sets of two or three lines no longer run in a fixed cycle.
 
 ## Part 5: video scenarios (PROMPTS-moods.txt)
 

@@ -77,7 +77,10 @@ Name: "{autoprograms}\{cm:Guide}"; Filename: "{app}\README.txt"
 Name: "{autodesktop}\Azusa"; Filename: "{app}\Azusa.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Azusa"; ValueData: """{app}\Azusa.exe"""; Flags: uninsdeletevalue; Tasks: startup
+; The name is the one she uses herself (RunName in Shell.cs), so that her own menu shows and can undo what was chosen here.
+; Earlier installers wrote it as "Azusa", which her menu did not know: that one is taken away.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Azusa"; Flags: deletevalue dontcreatekey
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "AzusaFable"; ValueData: """{app}\Azusa.exe"""; Flags: uninsdeletevalue; Tasks: startup
 
 [Run]
 Filename: "{app}\Azusa.exe"; WorkingDir: "{app}"; Description: "{cm:Launch}"; Flags: nowait postinstall skipifsilent

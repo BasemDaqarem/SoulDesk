@@ -378,6 +378,35 @@ sealed partial class Azusa {
         Expect("inside the screen after it", Inside());
         yield return 600; Play(Act.Idle, null);
 
+        // Flung along the ground at a speed she could still have walked at.
+        Location = new Point(area.Left + 500, area.Bottom - Height); yield return 100;
+        Grab(Zone.Body); Pull(-DragStart - 4, 0);
+        int brisk = -(int)Math.Ceiling(Sized * 23);
+        for (int i = 0; i < 10; i++) { Pull(brisk, 0); yield return 16; }
+        Expect("pulled along briskly: she still walks", carry == Carry.Walk && clip == Act.WalkLeft);
+        Release();
+        Expect("let go in the middle of it: she flies on", gliding && clip == Act.Drag);
+        foreach (int w in Wait("and comes to rest", () => !gliding, 5000)) yield return w;
+        yield return 600; Play(Act.Idle, null);
+
+        // Swung into the edge, where the pointer stops too, and let go a moment later.
+        Location = new Point(area.Left + 200, area.Bottom - Height); yield return 100;
+        Grab(Zone.Body); Pull(-DragStart - 4, 0);
+        for (int i = 0; i < 8; i++) { Pull(-60, 0); yield return 16; }
+        yield return 130;
+        Release();
+        Expect("let go just after the wall stopped her: she bounces off it", gliding && velocityX != 0);
+        foreach (int w in Wait("the bounce comes to rest", () => !gliding, 5000)) yield return w;
+        Expect("the wall was felt, and she is inside the screen and away from it", said == "bumped" && Inside() && Left > area.Left);
+        yield return 600; Play(Act.Idle, null);
+        // Led to the edge and left there: nothing to bounce from.
+        Location = new Point(area.Left + 120, area.Bottom - Height); yield return 100;
+        Grab(Zone.Body); Pull(-DragStart - 4, 0);
+        for (int i = 0; i < 40; i++) { Pull(-5, 0); yield return 16; }
+        Release();
+        Expect("led to the edge at a walk: she stays there", !gliding && Left == area.Left);
+        yield return 600; Play(Act.Idle, null);
+
         Centre(); yield return 100; said = null;
         Grab(Zone.Body); Pull(0, -DragStart - 4);
         crossBefore = mind.Get(Mind.Irk);

@@ -1530,6 +1530,14 @@ static class Tests {
     static void Pulls() {
         Check(Azusa.Level(40, 0) && Azusa.Level(-40, 0) && Azusa.Level(40, 12) && Azusa.Level(-60, -20), "a level pull, either way, is walking");
         Check(!Azusa.Level(0, 40) && !Azusa.Level(0, -40) && !Azusa.Level(30, 30) && !Azusa.Level(-30, 25) && !Azusa.Level(40, -22), "up, down and diagonal pulls lift her");
+        // The speed of the hand when she is let go, on a quiet computer, on a busy one, and after a rest.
+        var times = new long[16]; var points = new Point[16]; double vx, vy; int count = 0;
+        for (int i = 0; i < 40; i++, count++) { times[count % 16] = 1000 + i * 8; points[count % 16] = new Point(-i * 12, i * 4); }
+        Check(Azusa.Swing(times, points, count, 1314, out vx, out vy) && Math.Abs(vx + 1.5) < .01 && Math.Abs(vy - .5) < .01, "the hand's speed is read, also after the trail has come round");
+        Check(!Azusa.Swing(times, points, count, 1312 + 121, out vx, out vy), "a hand that has come to rest throws nothing");
+        times[0] = 1000; times[1] = 1140; points[0] = new Point(0, 0); points[1] = new Point(280, 0);
+        Check(Azusa.Swing(times, points, 2, 1200, out vx, out vy) && Math.Abs(vx - 2) < .01, "moves that come far apart (a busy computer) are still a throw");
+        Check(!Azusa.Swing(times, points, 1, 1001, out vx, out vy), "one move alone is no throw");
         foreach (string key in new[] { "morning", "noon", "evening", "night", "late", "back", "start", "done", "done5", "fail", "fail_cross", "waiting", "stroke", "heart", "annoyed", "shaken", "carry",
             "sleep", "wake", "bored", "break", "music", "battery", "plugged", "unplugged", "charged", "typing", "curious", "sit", "held", "game", "watch", "copy", "cut", "paste", "moved", "copy_line", "cut_line", "paste_pair", "paste_line", "burst", "read", "shot", "caught", "died", "died_funny", "ally_kill", "ally_died", "their_objective", "turret", "turret_lost", "aced", "kill", "streak", "ace", "assist", "objective", "objective_big", "gg", "won", "lost", "milestone",
             "offline", "online", "drive", "download", "headphones", "speakers", "birthday", "newyear", "eid", "ramadan", "missed", "relief", "sulk", "team_on", "team_one", "team_done" }) {

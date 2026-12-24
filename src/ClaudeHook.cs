@@ -38,7 +38,7 @@ static class ClaudeHook {
     }
 
     public static bool Installed() {
-        try { return File.Exists(SettingsPath) && Has(Parse(File.ReadAllText(SettingsPath))); }
+        try { return File.Exists(SettingsPath) && Has(Parse(File.ReadAllText(SettingsPath)), Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Azusa.exe")); }
         catch (Exception) { return false; }
     }
 
@@ -73,23 +73,26 @@ static class ClaudeHook {
         return root;
     }
 
-    static bool Ours(object handler) {
+    /// <summary>Is this the line of this copy? Another edition beside it has a line of its own, which is left alone.</summary>
+    /// <param name="gone">Also count the line of a copy that is no longer there (its folder was moved or deleted).</param>
+    static bool Ours(object handler, string exe, bool gone) {
         var h = handler as Dictionary<string, object>;
         object command, args;
         if (h == null || !h.TryGetValue("command", out command) || !h.TryGetValue("args", out args)) return false;
         var list = args as object[];
         return command is string && ((string)command).EndsWith("Azusa.exe", StringComparison.OrdinalIgnoreCase)
+            && (((string)command).Replace('/', '\\').Equals(exe, StringComparison.OrdinalIgnoreCase) || gone && !File.Exists((string)command))
             && list != null && list.Length > 0 && "signal".Equals(list[0]);
     }
 
-    static bool Has(Dictionary<string, object> root) {
+    static bool Has(Dictionary<string, object> root, string exe) {
         object hooks, groups, inner;
         if (!root.TryGetValue("hooks", out hooks) || !(hooks is Dictionary<string, object>)) return false;
         if (!((Dictionary<string, object>)hooks).TryGetValue("Notification", out groups) || !(groups is object[])) return false;
         foreach (object group in (object[])groups) {
             var g = group as Dictionary<string, object>;
             if (g != null && g.TryGetValue("hooks", out inner) && inner is object[])
-                foreach (object handler in (object[])inner) if (Ours(handler)) return true;
+                foreach (object handler in (object[])inner) if (Ours(handler, exe, false)) return true;
         }
         return false;
     }
@@ -108,7 +111,7 @@ static class ClaudeHook {
                 object inner;
                 if (g == null || !g.TryGetValue("hooks", out inner) || !(inner is object[])) { groups.Add(group); continue; }
                 var kept = new List<object>();
-                foreach (object handler in (object[])inner) if (!Ours(handler)) kept.Add(handler);
+                foreach (object handler in (object[])inner) if (!Ours(handler, exe, true)) kept.Add(handler);
                 if (kept.Count == ((object[])inner).Length) { groups.Add(group); continue; }
                 if (kept.Count == 0) continue;              // the group held only our entry
                 g["hooks"] = kept.ToArray();

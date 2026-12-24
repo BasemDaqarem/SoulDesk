@@ -113,6 +113,61 @@ sealed partial class Azusa {
     const string ErrorEntry = "\"isApiErrorMessage\":true,\"type\":\"assistant\"}";
     const string StopEntry = "\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"[Request interrupted by user]\"}]}}";
 
+    static readonly string[] pulls = { "a slow level pull", "a long pull with a sinking hand", "a long pull with a rising hand", "a pull that starts on a slight slant and then goes level", "a turn round in the middle",
+        "a pull right after a step of a story", "a pull right after a sad step of a story, from her stool", "a pull right after a stroke", "a pull right after two taps", "a pull that starts too steep and then goes level" };
+    /// <summary>The moves of one pull to the right; to the left they are mirrored.</summary>
+    static Point PullMove(int kind, int i) {
+        switch (kind) {
+            case 0: return new Point(i % 3 == 2 ? 0 : 3, 0);
+            case 1: return new Point(8, i % 2 == 0 ? 5 : 0);
+            case 2: return new Point(8, i % 2 == 0 ? -5 : 0);
+            case 3: return i < 10 ? new Point(5, 2) : new Point(6, 0);
+            case 4: return new Point(i < 45 ? 6 : -6, i % 5 == 0 ? 1 : 0);
+            case 9: return i < 12 ? new Point(3, -4) : new Point(9, 0);
+            default: return new Point(6, i % 4 == 0 ? 1 : 0);
+        }
+    }
+
+    /// <summary>
+    /// Led to the right and to the left with the same movements, mirrored: both ways she walks, she is not lifted, and she
+    /// comes equally far. Also straight out of the clips of a story and of an answer, whichever they are.
+    /// </summary>
+    IEnumerable<int> BothWays(Rectangle area) {
+        for (int kind = 0; kind < pulls.Length; kind++) {
+            int[] went = new int[2], floated = new int[2]; bool[] walked = new bool[2]; string shown = "";
+            for (int side = 0; side < 2; side++) {
+                int way = side == 0 ? 1 : -1; string words;
+                Play(Act.Idle, null); mind.Settle(); mind.Put(Mind.Bond, 20);
+                Location = new Point(way > 0 ? area.Left + 60 : area.Right - Width - 60, area.Top + (area.Height - Height) / 2); yield return 150;
+                if (kind == 5) Play(SceneStart(Scenes.Find("calm_breeze"), clock.ElapsedMilliseconds, out words), null);
+                else if (kind == 6) { mind.Put(Mind.Joy, 14); Play(SceneStart(Scenes.Find("blue_sigh"), clock.ElapsedMilliseconds, out words), null); }
+                else if (kind == 7) Answer(mind.Stroke(clock.ElapsedMilliseconds), "stroke");
+                else if (kind == 8) { mind.Put(Mind.Joy, 14); TapOn(Zone.Body, 2); yield return TapMs + 60; }
+                if (kind >= 5 && kind <= 8) yield return 600;
+                shown = Act.Names[clip];
+                int x0 = Left; Grab(Zone.Body);
+                for (int i = 0; i < 90; i++) {
+                    Point move = PullMove(kind, i); Pull(way * move.X, move.Y);
+                    if (dragging && carry == Carry.Float) floated[side]++;
+                    yield return 16;
+                }
+                int toward = kind == 4 ? -way : way;
+                walked[side] = carry == Carry.Walk && clip == (toward > 0 ? Act.WalkRight : Act.WalkLeft);
+                went[side] = Math.Abs(Left - x0);
+                Release(); yield return 100;
+                walked[side] &= clip == Act.Idle && scene == null;
+            }
+            string numbers = " (moves in the air: right " + floated[0] + ", left " + floated[1] + "; went right " + went[0] + ", left " + went[1] + (kind >= 5 && kind <= 8 ? "; out of " + shown : "") + ")";
+            bool steep = kind == 9;
+            Expect(pulls[kind] + ": she walks to the right" + numbers, walked[0] && (steep || floated[0] == 0));
+            Expect(pulls[kind] + ": she walks to the left", walked[1] && (steep || floated[1] == 0));
+            // On a slant she is lifted first and set down after a fifth of a second, a matter of time: a few moves more or less.
+            Expect(pulls[kind] + ": the same both ways", steep ? Math.Abs(floated[0] - floated[1]) <= 6 : went[0] == went[1]);
+        }
+        mind.Settle(); mind.Put(Mind.Bond, 20); said = null;
+        Play(Act.Idle, null); yield return 300;
+    }
+
     IEnumerable<int> Trial() {
         string claude = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
         if (claude == null || Environment.GetEnvironmentVariable("CODEX_HOME") == null || !Directory.Exists(Path.Combine(claude, "projects", "trial"))) {
@@ -283,6 +338,8 @@ sealed partial class Azusa {
         Pull(-10, Height / 4);
         Expect("pulled down steeply from the walk to the left: now she is lifted", carry == Carry.Float && clip == Act.Drag);
         Release(); yield return 600; Play(Act.Idle, null);
+
+        foreach (int w in BothWays(area)) yield return w;
 
         Centre(); yield return 100;
         Grab(Zone.Body);
@@ -931,7 +988,7 @@ sealed partial class Azusa {
         System.Threading.Interlocked.Exchange(ref sessionEvent, 1);
         yield return 1000; said = null;
         System.Threading.Interlocked.Exchange(ref sessionEvent, 2);
-        foreach (int w in Wait("the user is back while she is cross: she looks aside", () => clip == Act.Aside && said == "back" && saidTone == "cross", 2500)) yield return w;
+        foreach (int w in Wait("the user is back while she is cross: she turns away", () => clip == Act.Away && said == "back" && saidTone == "cross", 2500)) yield return w;
         foreach (int w in Wait("... and waves a little after all", () => clip == Act.GreetBrief, 8000)) yield return w;
         yield return 500; Play(Act.Idle, null);
 

@@ -321,7 +321,7 @@ sealed partial class Azusa {
             if (step.Line != null && (step.Line != "sulk" || (now >= nextSulk && mind.Feeling == Mind.Band.Cross))       // "hmph" is for when she is cross, not for when she is only grumpy
                 && Chats("scene", 1, (long)(sceneLineGap[pace] * (.8 + .6 * random.NextDouble())), true, now)) {
                 line = step.Line;
-                if (line == "sulk") { nextSulk = now + 30 * 60000; line = SulkLine(); }
+                if (line == "sulk") { nextSulk = now + 60 * 60000; line = SulkLine(); }
             }
             if (step.HoldMs > 0) Hold(step.HoldMs);
             return next;
@@ -332,7 +332,10 @@ sealed partial class Azusa {
         EndScene(now);
         // A low story does not end in the smile she stands with: on her stool she stays seated for a good part of the time until the next.
         // At the lively pace the next story would follow in seconds: low, she takes her time.
-        if (low && (trialDir == null || trialGlimpse) && (clip == Act.Stare || clip == Act.Sigh || clip == Act.Tearful)) { nextSelf = Math.Max(nextSelf, now + 20000 + random.Next(15000)); glimpse = true; Hold((int)Math.Min(nextSelf - now, 25000 + random.Next(20000))); return Act.Stare; }
+        if (low && (trialDir == null || trialGlimpse) && (clip == Act.Stare || clip == Act.Sigh || clip == Act.Tearful)) { nextSelf = Math.Max(nextSelf, now + 14000 + random.Next(12000)); glimpse = true;
+            bool tears = clip != Act.Tearful && mind.Feeling == Mind.Band.Sad && trialDir == null && random.Next(2) == 0;       // sad, she is as often near to tears as lost in thought
+            Hold((int)Math.Min(nextSelf - now, tears ? 12000 : 25000 + random.Next(20000))); return tears ? Act.Tearful : Act.Stare;
+        }
         return Act.Idle;
     }
 
@@ -356,6 +359,7 @@ sealed partial class Azusa {
         return look;
     }
     bool trialGlimpse;
+    int shownFeeling;                       // the feeling the last short look was asked for
 
     /// <summary>At her laptop her feeling shows on her face for a few seconds every few minutes. She goes back to work by herself (see Next).</summary>
     void DeskGlimpse(long now) {
@@ -375,6 +379,7 @@ sealed partial class Azusa {
             if (pause > 0 && sceneStep + 1 < scene.Steps.Length) { pauseUntil = now + pause; sceneOwn = true; return Act.Idle; }
         }
         pauseUntil = 0;
+        if (mind.Jars(sceneIndex)) { EndScene(now); return Act.Idle; }       // her feeling has turned meanwhile: the rest of it would not be true any more
         return SceneStep(sceneStep + 1, now, out line);
     }
 
@@ -439,8 +444,10 @@ sealed partial class Azusa {
                 : locked || idle > 300000 ? Mind.Doing.Away : clip == Act.Sleep ? Mind.Doing.Napping : Working ? Mind.Doing.Working
                 : music && ambient.Music ? Mind.Doing.Watching : readOpen || idle > PresentMs ? Mind.Doing.Reading : Mind.Doing.Present;
             mind.Advance(seconds, doing);
+            // A new feeling shows soon: the next short look, standing or at her laptop, does not wait its turn.
+            if (mind.Feeling != shownFeeling) { shownFeeling = mind.Feeling; nextGlimpse = Math.Min(nextGlimpse, now); nextDeskGlimpse = Math.Min(nextDeskGlimpse, now + 3000); }
             // Still cross: she lets it show now and then, without a clip.
-            if (mind.Feeling == Mind.Band.Cross && Free && now >= nextSulk && idle < PresentMs && !hiddenByQuiet && !bubble.Active && tapDue == 0) { nextSulk = now + 30 * 60000; Tell(SulkLine()); }
+            if (mind.Feeling == Mind.Band.Cross && Free && now >= nextSulk && idle < PresentMs && !hiddenByQuiet && !bubble.Active && tapDue == 0) { nextSulk = now + 60 * 60000; Tell(SulkLine()); }
             if (now >= nextSave) { nextSave = now + 300000; NewDayCheck(); SaveState(); }
             RefreshPanel();
         }

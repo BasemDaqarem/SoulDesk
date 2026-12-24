@@ -95,8 +95,9 @@ static class Act {
         if (IsWalk(clip)) { first = 41; end = Math.Min(205, count); }
         // These stand still before they begin: they start a quarter of a second before the first movement.
         else if (clip == Celebrate || clip == Heart) first = 22;
-        else if (clip == Error) first = 20;
-        else if (clip == Scold) first = 28;
+        // These two smile before the bad news or the anger reaches her face: they start where the smile is gone.
+        else if (clip == Error) first = 48;
+        else if (clip == Scold) first = 104;
         else if (clip == Pat) first = 8;
         else if (clip == Fight) end = Math.Min(238, count);
         // The reading clip opens and closes with a stray mark beside her hand: those frames are left out.

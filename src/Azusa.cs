@@ -288,7 +288,7 @@ sealed partial class Azusa : Form {
         }
         bool half = second; second = false;                 // the second half of an answer is still that answer
         follow = 0; answering = half && answering; glancing = glimpse && !own; glimpse = false;
-        helloShown = !own && !glancing && ((half && helloShown) || next == Act.Greet || next == Act.Glad || (next == Act.GreetBrief || next == Act.Aside) && line != null) && (half || line == null || line == "back" || line == "missed");
+        helloShown = !own && !glancing && ((half && helloShown) || next == Act.Greet || next == Act.Glad || (next == Act.GreetBrief || next == Act.Away || next == Act.Glance) && line != null) && (half || line == null || line == "back" || line == "missed");
         if (next != Act.Copy) pasteNext = false;     // whatever cut the writing short, the note is not stuck afterwards
         asleep = next == Act.Sleep; walkBlocked = false; walkOrigin = Left;
         if (next == Act.Dance) danceUntil = now + 3L * clips[next].Count * 1000 / Clip.Fps - 300;

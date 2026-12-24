@@ -404,6 +404,11 @@ static class Tests {
             Check(Act.CanHold(k) && ms >= 59900 && ms <= 72000, Act.Names[k] + " held for a minute lasts a minute and its own end (" + ms + " ms)");
         }
         Check(!Act.CanHold(Act.Curious) && !Act.CanHold(Act.Glad) && !Act.CanHold(Act.Hair), "a clip without a part that repeats is not held");
+        // She does not smile before bad news or anger.
+        {
+            int first, end; Act.Range(Act.Error, 240, out first, out end); int second; Act.Range(Act.Scold, 240, out second, out end);
+            Check(first == 48 && second == 104, "sorry or cross, she does not begin with a smile");
+        }
         // Standing begins in the same pose wherever it begins.
         using (Clip c = Open(Act.Idle)) using (var scratch = new Scratch()) {
             Frame still = c.Read(0, 376, 564, scratch);
@@ -659,6 +664,14 @@ static class Tests {
                 if (col == Mind.Side.Low || col == Mind.Side.Cross) Check(Array.IndexOf(new[] { Act.Perch, Act.Tilt, Act.Aside, Act.Warm, Act.Pleased, Act.Bashful, Act.PatBrief, Act.Wink, Act.Chuckle, Act.GladBrief, Act.DanceBrief, Act.GreetBrief }, k) < 0, "and none that smiles when she is low or cross: " + Act.Names[k]);
             }
         }
+        for (int f = 0; f < Mind.Band.Names.Length; f++) for (int col = 0; col < Mind.Side.Count; col++) foreach (int k in Mind.LooksOf(f, col)) {
+            Check(k > Act.Files && k < Act.CoffeeQuiet, "each feeling's own looks are short movements");
+            if (f == Mind.Band.Bored || f == Mind.Band.Lonely || f == Mind.Band.Sad) Check(Array.IndexOf(new[] { Act.Aside, Act.Puzzled, Act.Hair, Act.Sigh, Act.Glance, Act.Stare, Act.Tearful }, k) >= 0, "and none that smiles when she is bored, lonely or sad: " + k);
+        }
+        foreach (int k in new[] { Mind.Timid, Mind.Caring }) {
+            Mind g = NewMind(k, time); g.Put(Mind.Irk, 90);
+            for (int i = 0; i < 20; i++) Check(g.Feeling == Mind.Band.Cross && g.Glimpse(false, i * 60000L) != Act.Pout, "cross, the gentle ones look away and do not glare (personality " + k + ")");
+        }
         Say("answers ok: " + cells + " cells");
     }
 
@@ -675,6 +688,7 @@ static class Tests {
         var titles = new System.Collections.Generic.HashSet<string>(); var spoken = new System.Collections.Generic.HashSet<string>();
         var length = new System.Collections.Generic.Dictionary<int, int>();
         foreach (int k in allowed) length[k] = Frames(k);
+        length[Act.Think] = Frames(Act.Think);
         foreach (Scene s in Scenes.All) {
             string n = "story " + s.Name + ": ";
             Check(names.Add(s.Name) && s.Arabic.Length > 0 && titles.Add(s.Arabic), n + "has a name of its own");
@@ -683,7 +697,7 @@ static class Tests {
             int seated = 0;
             for (int i = 0; i < s.Steps.Length; i++) {
                 Step step = s.Steps[i]; int c = step.Clip; bool last = i == s.Steps.Length - 1;
-                Check(Array.IndexOf(allowed, c) >= 0, n + "only clips that mean nothing else");
+                Check(Array.IndexOf(allowed, c) >= 0 || (c == Act.Think && s.Name == "focus_solve"), n + "only clips that mean nothing else (thinking, which also means that a task began, only over her hard problem)");
                 if (step.HoldMs > 0) {
                     Check((Act.CanHold(c) && step.HoldMs <= Scenes.MaxHoldMs) && (c != Act.Perch || step.HoldMs <= 5000), n + "only what can be held is held, and not for too long");
                     using (Clip held = Open(c)) ms += Act.Shown(c, held.Count, step.HoldMs) * 1000 / Clip.Fps;
@@ -707,6 +721,9 @@ static class Tests {
                 if (c == Act.Mirror && !last) Check(Array.IndexOf(new[] { Act.Joke, Act.Glad, Act.Heart, Act.Wink }, s.Steps[i + 1].Clip) >= 0, n + "after the mirror comes something glad");
                 if (c == Act.Heart) Check(s.MinBond >= 20, n + "a heart out of nowhere only for a friend");
                 if (c == Act.Work) Check(s.Only == 1 << Mind.Diligent && last, n + "only the diligent one sits down to work by herself, and last");
+                if (Array.IndexOf(stool, c) >= 0) Check(!s.Suits(Mind.Band.Happy) && !s.Suits(Mind.Band.Excited), n + "nobody droops on a stool while she is happy or excited");
+                if (c == Act.Pout) Check((s.Never & 1 << Mind.Timid) != 0 && (s.Never & 1 << Mind.Caring) != 0, n + "the gentle ones do not glare");
+                if ((c == Act.Sulk || c == Act.Pout || c == Act.Away) && !last) Check(step.PauseMs == 0, n + "no smile, standing, after an angry face");
                 if (down) Check(Array.IndexOf(merry, c) < 0, n + "nothing merry when worn out, sulking or sad (" + (c > 0 ? Act.Names[c] : "") + ")");
                 if (s.Family == Mind.Family.Playful || s.Family == Mind.Family.Spirits) Check(c != Act.Bored && c != Act.Stare && c != Act.Sigh && c != Act.Tearful && c != Act.Sulk && c != Act.Pout && c != Act.Away, n + "no gloom in a merry story");
             }
@@ -881,9 +898,9 @@ static class Tests {
         Check(FirstScold(Mind.Caring, time) == 0 && FirstScold(Mind.Timid, time) == 0, "the caring and the timid one are sorry, never cross about a failure");
         Mind m2 = NewMind(0, time);
         Check(m2.TaskEvent(Agents.Failed, 0, 0) == Act.Error, "one failure: she is sorry");
-        Check(m2.TaskEvent(Agents.Finished, 1, 0) == Act.Glad && m2.TaskEvent(Agents.Finished, 2, 0) == Act.Celebrate, "the success after a failure is relief; the next one a celebration again");
+        Check(m2.TaskEvent(Agents.Finished, 1, 0) == Act.Glad && Array.IndexOf(new[] { Act.Celebrate, Act.Cheer, Act.Victory, Act.Dance }, m2.TaskEvent(Agents.Finished, 2, 0)) >= 0, "the success after a failure is relief; the next one a celebration again");
         for (int i = 0; i < 3; i++) { m2.Feel(Mind.Ev.Shaken); m2.Feel(Mind.Ev.TooMany); }
-        Check(m2.TaskEvent(Agents.Started, 0, 0) == Act.Think && Array.IndexOf(new[] { Act.Pleased, Act.Aside }, m2.TaskEvent(Agents.Finished, 4, 0)) >= 0, "however cross, a start is thinking and a success is taken in quietly");
+        Check(m2.TaskEvent(Agents.Started, 0, 0) == Act.Think && Array.IndexOf(new[] { Act.Pleased, Act.Away }, m2.TaskEvent(Agents.Finished, 4, 0)) >= 0, "however cross, a start is thinking and a success is taken in quietly");
         m2 = NewMind(0, time);
         Check(m2.TaskEvent(Agents.Finished, 6, 0) == Act.Victory && m2.TaskEvent(Agents.Finished, 15, 0) == Act.Dance, "every third finished task is her victory dance; every fifth stays the dance");
         // A day of work together lifts her; a day with nothing does not; and working beside the user is not loneliness.
@@ -932,14 +949,15 @@ static class Tests {
         // ---- Nobody is nagged for simply working, whatever her personality.
         for (int kind = 0; kind < Mind.Personalities.Length; kind++) {
             Mind w = NewMind(kind, time);
-            bool nagged = false;
+            bool nagged = false; int failed = -100;
             for (int minute = 0; minute < 150; minute++) {
                 w.Advance(60, Mind.Doing.Working);
                 if (minute % 6 == 5) w.TaskEvent(minute == 41 || minute == 71 ? Agents.Failed : Agents.Finished, minute / 6 + 1, 0);
                 int f = w.Feeling;
-                if (f == Mind.Band.Cross || f == Mind.Band.Lonely || f == Mind.Band.Bored || f == Mind.Band.Sad) nagged = true;
+                if (minute == 41 || minute == 71) failed = minute;
+                if (f == Mind.Band.Lonely || f == Mind.Band.Bored || ((f == Mind.Band.Cross || f == Mind.Band.Sad) && minute - failed > 10)) nagged = true;
             }
-            Check(!nagged, Mind.Personalities[kind] + ": two and a half hours of work with two failures never make her cross, lonely, bored or sad");
+            Check(!nagged, Mind.Personalities[kind] + ": two and a half hours of work with two failures never make her lonely or bored, and sad or cross only for some minutes after a failure");
         }
         // ---- A run of finished tasks does not lift the mood without end, and is not a hop each time.
         {
@@ -1129,7 +1147,7 @@ static class Tests {
         saved.Feel(Mind.Ev.TooMany); saved.Feel(Mind.Ev.TaskDone); saved.Advance(700, Mind.Doing.Present);
         string text = saved.Serialize();
         Mind other = NewMind(Mind.Moody, time);
-        other.Restore(text);
+        other.Restore(text); other.RestoreLife(saved.SerializeLife(0), 0);       // the feeling an event turned her to is kept with her own life
         Check(Same(saved, other), "how she feels survives a restart");
         time[0] = time[0].AddHours(9);
         Mind later = NewMind(Mind.Moody, time);
@@ -1216,7 +1234,7 @@ static class Tests {
             for (int k = 0; k < Mind.Personalities.Length; k++) {
                 int fit = 0;
                 foreach (Mind.Moment m in Mind.Moments) if (m.Band == b && m.Who[k] != '0') fit++;
-                Check(fit >= 3, "three moments at least for every feeling and everybody (" + Mind.Band.English[b] + ", personality " + k + ")");
+                Check(fit >= 5, "five moments at least for every feeling and everybody (" + Mind.Band.English[b] + ", personality " + k + ")");
             }
         // Each takes her where it is meant to, from rest, and is named as the reason.
         for (int k = 0; k < Mind.Personalities.Length; k++)
@@ -1226,7 +1244,7 @@ static class Tests {
                 mind.OwnLife = false;                                   // the wave stands still
                 mind.Come(m.Key);
                 bool reached = false, named = true;
-                for (int minute = 0; minute < 12; minute++) {
+                for (int minute = 0; minute < 6; minute++) {
                     mind.Advance(60, Mind.Doing.Present);
                     if (mind.Feeling == m.Band) { reached = true; if (m.Band != Mind.Band.Calm && !mind.WhyKey.EndsWith(".own", StringComparison.Ordinal)) named = false; }
                 }
@@ -1274,7 +1292,7 @@ static class Tests {
                     int own = m.OwnMoment;
                     if (own >= 0 && own != before) {
                         moments++;
-                        double at; if (last.TryGetValue(own, out at) && (time[0] - morning).TotalMinutes - at < 180) twice = true;
+                        double at; if (last.TryGetValue(own, out at) && (time[0] - morning).TotalMinutes - at < 90) twice = true;
                         last[own] = (time[0] - morning).TotalMinutes;
                     }
                     before = own;
@@ -1284,7 +1302,7 @@ static class Tests {
             }
             for (int b = 0; b < seen.Length; b++) Check(seen[b] > 0, "every feeling comes by within four ordinary days (" + Mind.Band.English[b] + ", personality " + k + ")");
             Check(joyful >= 3 && wakeful >= 3, "on an ordinary day both bars are above the middle and below it (personality " + k + ": mood on " + joyful + " days, energy on " + wakeful + ")");
-            Check(!twice && minutes / Math.Max(1, moments) >= 18 && minutes / Math.Max(1, moments) <= 60, "her moments come now and then, and none twice within three hours (personality " + k + ": every " + minutes / Math.Max(1, moments) + " minutes)");
+            Check(!twice && minutes / Math.Max(1, moments) >= 8 && minutes / Math.Max(1, moments) <= 22, "her moments come now and then, and none twice within an hour and a half (personality " + k + ": every " + minutes / Math.Max(1, moments) + " minutes)");
             Check(unnamed == "", "every change of feeling has a reason with a name (personality " + k + unnamed + ")");
         }
         // No moment during a match, nor right after something strong or a hello.
@@ -1293,9 +1311,9 @@ static class Tests {
             Mind game = alive(0, 9); bool came = false;
             for (int i = 0; i < 90; i++) { game.Advance(60, Mind.Doing.Playing); if (game.OwnMoment >= 0) came = true; }
             game.Feel(Mind.Ev.Won);
-            for (int i = 0; i < 4; i++) { game.Advance(60, Mind.Doing.Present); if (game.OwnMoment >= 0) came = true; }
+            for (int i = 0; i < 2; i++) { game.Advance(60, Mind.Doing.Present); if (game.OwnMoment >= 0) came = true; }
             Check(!came, "no moment of her own during a match, nor in the minutes after it was won");
-            for (int i = 0; i < 4; i++) game.Advance(60, Mind.Doing.Present);
+            for (int i = 0; i < 6 && game.OwnMoment < 0; i++) game.Advance(60, Mind.Doing.Present);
             Check(game.OwnMoment >= 0, "but one soon afterwards");
         }
         // Good news is not answered with a low feeling: none begins within five minutes of it, unless one good thing follows another all day.
@@ -1338,6 +1356,56 @@ static class Tests {
             local.Clock = () => new DateTime(2026, 1, 5, 14, 0, 0, DateTimeKind.Local); utc.Clock = () => new DateTime(2026, 1, 5, 14, 0, 0, DateTimeKind.Local).ToUniversalTime();
             Check(Math.Abs(local.Wave(local.Clock()) - utc.Wave(utc.Clock())) < 1e-6, "the wave does not jump with the clock on the wall");
         }
+        // What the user does turns her at once, whatever she felt before; and nothing leaps from low to high spirits.
+        int[] lifting = { Mind.Ev.Stroke, Mind.Ev.TapPlay, Mind.Ev.Music, Mind.Ev.TaskDone, Mind.Ev.Back, Mind.Ev.Won }, hurting = { Mind.Ev.TaskFail, Mind.Ev.Lost };
+        for (int k = 0; k < Mind.Personalities.Length; k++) {
+            foreach (int ev in lifting)
+                foreach (string from in new[] { "stillness", "sad_story", "seen_all" }) {
+                    time[0] = morning.AddHours(1); Mind g = alive(k, 8); g.OwnLife = false; g.Come(from);
+                    for (int i = 0; i < 6; i++) g.Advance(60, Mind.Doing.Present);
+                    int was = g.Feeling; g.Feel(ev); int now = g.Feeling;
+                    Check(now == Mind.Band.Happy || (now == Mind.Band.Excited && (was < Mind.Band.Bored || ev == Mind.Ev.Won)), "a good thing makes her glad at once, without a leap (" + ev + ", " + from + ", personality " + k + ": " + Mind.Band.English[was] + " -> " + Mind.Band.English[now] + ")");
+                    bool stayed = true; g.Advance(110, Mind.Doing.Present); if (g.Feeling != Mind.Band.Happy && g.Feeling != Mind.Band.Excited) stayed = false;
+                    Check(stayed, "and she is still glad two minutes later (" + ev + ", " + from + ", personality " + k + ")");
+                }
+            foreach (int ev in hurting)
+                foreach (string from in new[] { "stillness", "funny_memory" }) {
+                    time[0] = morning.AddHours(1); Mind g = alive(k, 8); g.OwnLife = false; g.Come(from);
+                    for (int i = 0; i < 6; i++) g.Advance(60, Mind.Doing.Present);
+                    g.Feel(ev); int now = g.Feeling;
+                    Check(now == Mind.Band.Sad || now == Mind.Band.Cross, "a failure or a lost match brings her down at once (" + ev + ", " + from + ", personality " + k + ": " + Mind.Band.English[now] + ")");
+                    g.Feel(Mind.Ev.Stroke);
+                    Check(g.Feeling == Mind.Band.Calm, "stroked right after it she is comforted first, not merry (" + ev + ", " + from + ", personality " + k + ": " + Mind.Band.English[g.Feeling] + ")");
+                }
+            // The same thing over and over soon only moves her levels: gladness cannot be kept up by it.
+            {
+                time[0] = morning.AddHours(1); Mind g = alive(k, 8); int joyful = 0;
+                for (int i = 0; i < 60; i++) { time[0] = time[0].AddMinutes(1); g.Tap(1, Zone.Body, i * 60000L); g.Tap(1, Zone.Body, i * 60000L + 9000); g.Advance(60, Mind.Doing.Present); if (i >= 20 && (g.Feeling == Mind.Band.Happy || g.Feeling == Mind.Band.Excited)) joyful++; }
+                Check(joyful <= 32, "taps all the time do not keep her glad (personality " + k + ": " + joyful + " of 40 minutes)");
+            }
+            // Left to herself: a change every few minutes, none shorter than two, and between low and merry she passes through calm.
+            int turned = 0, brief = 0, leaps = 0, whole = 0;
+            for (int seed = 1; seed <= 6; seed++) {
+                time[0] = morning; Mind g = alive(k, 400 + seed); int was = g.Feeling, since = 0;
+                for (int i = 0; i < 600; i++) {
+                    time[0] = time[0].AddMinutes(1); g.Advance(60, Mind.Doing.Present); since++; whole++;
+                    int now = g.Feeling; if (now == was) continue;
+                    turned++; if (since < 2) brief++;
+                    if ((was >= Mind.Band.Bored) != (now >= Mind.Band.Bored) && (was == Mind.Band.Happy || was == Mind.Band.Excited || now == Mind.Band.Happy || now == Mind.Band.Excited)) leaps++;
+                    was = now; since = 0;
+                }
+            }
+            Check(brief == 0 && leaps == 0 && whole >= turned * 4 && whole <= turned * 9, "left to herself her feeling changes every few minutes, without flicker and without leaps (personality " + k + ": every " + (whole / (double)Math.Max(1, turned)).ToString("0.0") + " minutes, brief " + brief + ", leaps " + leaps + ")");
+        }
+        // A story told in one feeling is not told on in its opposite.
+        {
+            time[0] = morning; Mind g = alive(0, 8); g.OwnLife = false; g.Come("sad_story");
+            for (int i = 0; i < 6; i++) g.Advance(60, Mind.Doing.Present);
+            bool sadHalts = false, gladHalts = false, own = !g.Jars(Scenes.Find("blue_sigh"));
+            for (int i = 0; i < Scenes.All.Length; i++) if (Scenes.All[i].Family == Mind.Family.Playful && g.Jars(i)) sadHalts = true;
+            g.Feel(Mind.Ev.TaskDone); gladHalts = g.Jars(Scenes.Find("blue_sigh"));
+            Check(sadHalts && own && gladHalts, "a merry story ends when she turns sad, a sad one when she turns glad");
+        }
         // What happens is stronger than a moment: the user can always help.
         for (int k = 0; k < Mind.Personalities.Length; k++)
             foreach (string key in new[] { "sad_story", "old_photo", "seen_all", "hair_bad" })
@@ -1346,7 +1414,7 @@ static class Tests {
                     if (help == Mind.Ev.TapPlay && key == "hair_bad") continue;         // cross, she wants to be soothed, not played with
                     time[0] = morning.AddHours(1); Mind low = alive(k, 4);
                     low.OwnLife = false; low.Come(key);
-                    for (int i = 0; i < 12; i++) low.Advance(60, Mind.Doing.Present);
+                    for (int i = 0; i < 6; i++) low.Advance(60, Mind.Doing.Present);
                     int band = low.Feeling, joy = low.Get(Mind.Joy);
                     low.Feel(help);
                     Check(band >= Mind.Band.Bored && band != Mind.Band.Tired && low.Feeling != band && low.OwnMoment < 0 && low.Get(Mind.Joy) > joy + 5, "a stroke, a game or good news turns a low mood of her own (" + key + ", " + help + ", personality " + k + ": " + Mind.Band.English[band] + " -> " + Mind.Band.English[low.Feeling] + ")");
@@ -1358,9 +1426,9 @@ static class Tests {
         {
             time[0] = morning;
             Mind kept = alive(Mind.Timid, 21);
-            LiveDay(kept, time, 60, null); kept.Put(Mind.Energy, 20);       // rested: at the edge of being tired the word itself is not kept, only the levels are
+            LiveDay(kept, time, 64, null); kept.Put(Mind.Energy, 20);       // rested: at the edge of being tired the word itself is not kept, only the levels are
             kept.Come("old_song"); kept.Begin(Scenes.Find("calm_book"), 5000000); kept.Begin(Scenes.Find("aff_glance"), 5200000);
-            kept.Advance(300, Mind.Doing.Present);
+            kept.OwnLife = false; kept.Advance(300, Mind.Doing.Present); kept.OwnLife = true;       // no other moment of her own in these five minutes
             string mood = kept.Serialize(), life = kept.SerializeLife(5500000);
             Mind next = alive(Mind.Timid, 99);
             next.Restore(mood);
@@ -1714,6 +1782,10 @@ static class Tests {
             Check(with != plain && with.Contains("permission_prompt") && with.Contains("D:\\\\Some folder\\\\Azusa.exe") && with.Contains("other.exe") && with.Contains("echo hi"), "the hook is added beside the others");
             Check(ClaudeHook.Apply(with, true, exe) == with, "adding twice adds once");
             Check(ClaudeHook.Apply(with, false, exe) == plain, "removing restores the rest exactly");
+            string beside = Path.Combine(root, "Azusa.exe");        // another edition that is really there
+            File.WriteAllText(beside, "");
+            string other = ClaudeHook.Apply(sample, true, beside), both = ClaudeHook.Apply(other, true, exe);
+            Check(both != other && ClaudeHook.Apply(both, false, exe) == other, "another edition's line stays when this one's comes and goes");
             Check(plain.Contains("\u0639\u0631\u0628\u064A \\\"q\\\" \\\\ \\n") && plain.Contains("\"ratio\": 1.5") && plain.Contains("\"none\": null") && plain.Contains("\"list\": []"), "other values survive");
             Check(ClaudeHook.Apply("{}", false, exe).Trim() == "{}" && ClaudeHook.Apply(ClaudeHook.Apply("{}", true, exe), false, exe).Trim() == "{}", "an empty file stays empty");
             Say("events ok (sound output read: " + sound + (sound ? ", headphones: " + headphones : "") + ")");

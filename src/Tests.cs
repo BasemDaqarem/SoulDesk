@@ -205,6 +205,12 @@ static class Tests {
         try {
             switch (args[0]) {
                 case "test": Clips(); Pieces(); Blending(); Moods(); Answers(); Stories(); Words(); Pulls(); Helpers(); Things(); Copying(); League(); SettingsFile(); Decoder(); Say("ALL OK"); break;
+                case "part":        // AzusaTest.exe part 1..4 : the same checks in four independent parts, to be run side by side
+                    if (args[1] == "1") { Clips(); Pieces(); Blending(); }
+                    else if (args[1] == "2") Moods();
+                    else if (args[1] == "3") { Answers(); Stories(); Words(); }
+                    else { Pulls(); Helpers(); Things(); Copying(); League(); SettingsFile(); Decoder(); }
+                    Say("PART " + args[1] + " OK"); break;
                 case "hook": {      // AzusaTest.exe hook on|off|check : the Claude Code hook that points at Azusa.exe
                     if (args[1] == "check") {
                         string text = File.ReadAllText(ClaudeHook.SettingsPath), same = ClaudeHook.Apply(text, ClaudeHook.Installed(), Path.Combine(dir, "Azusa.exe"));
@@ -398,7 +404,7 @@ static class Tests {
             Check(Player.Key(k, first) == Player.Key(source, first) && Player.Key(k, first) != Player.Key(source, first + 1), n + "shares its frames with its file: none is decoded or kept twice");
         }
         // The clips that are files can be held as well, for as long as a story wants.
-        foreach (int k in new[] { Act.Sit, Act.Read, Act.Work, Act.Watch, Act.Dance }) {
+        foreach (int k in new[] { Act.Sit, Act.Read, Act.Work, Act.Watch, Act.Dance, Act.Quiet }) {
             int count; using (Clip c = Open(k)) count = c.Count;
             int ms = Act.Shown(k, count, 60000) * 1000 / Clip.Fps;
             Check(Act.CanHold(k) && ms >= 59900 && ms <= 72000, Act.Names[k] + " held for a minute lasts a minute and its own end (" + ms + " ms)");
@@ -660,13 +666,13 @@ static class Tests {
         for (int col = 0; col < Mind.Side.Count; col++) {
             foreach (int k in Mind.Looks(col, true)) Check(k >= Act.LaptopThink && k <= Act.LaptopSmile, "at her laptop she stays at her laptop");
             foreach (int k in Mind.Looks(col, false)) {
-                Check(k > Act.Files && k < Act.CoffeeQuiet, "between two stories only short movements");
+                Check((k > Act.Files && k < Act.CoffeeQuiet) || k == Act.Quiet || (k == Act.Drowsy && col == Mind.Side.Worn), "between two stories only short movements, or standing without a smile");
                 if (col == Mind.Side.Low || col == Mind.Side.Cross) Check(Array.IndexOf(new[] { Act.Perch, Act.Tilt, Act.Aside, Act.Warm, Act.Pleased, Act.Bashful, Act.PatBrief, Act.Wink, Act.Chuckle, Act.GladBrief, Act.DanceBrief, Act.GreetBrief }, k) < 0, "and none that smiles when she is low or cross: " + Act.Names[k]);
             }
         }
         for (int f = 0; f < Mind.Band.Names.Length; f++) for (int col = 0; col < Mind.Side.Count; col++) foreach (int k in Mind.LooksOf(f, col)) {
-            Check(k > Act.Files && k < Act.CoffeeQuiet, "each feeling's own looks are short movements");
-            if (f == Mind.Band.Bored || f == Mind.Band.Lonely || f == Mind.Band.Sad) Check(Array.IndexOf(new[] { Act.Aside, Act.Puzzled, Act.Hair, Act.Sigh, Act.Glance, Act.Stare, Act.Tearful }, k) >= 0, "and none that smiles when she is bored, lonely or sad: " + k);
+            Check((k > Act.Files && k < Act.CoffeeQuiet) || k == Act.Quiet || (k == Act.Longing && f == Mind.Band.Lonely) || (k == Act.Drowsy && col == Mind.Side.Worn), "each feeling's own looks are short movements, or one of the quiet ones");
+            if (f == Mind.Band.Bored || f == Mind.Band.Lonely || f == Mind.Band.Sad) Check(Array.IndexOf(new[] { Act.Aside, Act.Puzzled, Act.Hair, Act.Sigh, Act.Glance, Act.Stare, Act.Tearful, Act.Quiet, Act.Longing }, k) >= 0, "and none that smiles when she is bored, lonely or sad: " + k);
         }
         foreach (int k in new[] { Mind.Timid, Mind.Caring }) {
             Mind g = NewMind(k, time); g.Put(Mind.Irk, 90);
@@ -679,7 +685,7 @@ static class Tests {
     static void Stories() {
         int[] allowed = { Act.Bored, Act.Coffee, Act.Butterfly, Act.Sit, Act.Curious, Act.Dance, Act.Shy, Act.Joke, Act.Read, Act.Mirror, Act.Glad, Act.Heart, Act.Laugh, Act.Work, Act.Victory, Act.Cheer, Scenes.Walk,
             Act.Glance, Act.Hair, Act.Tilt, Act.Pleased, Act.Warm, Act.Startled, Act.Bashful, Act.Wink, Act.Aside, Act.Chuckle, Act.CuriousBrief, Act.DanceBrief, Act.PatBrief, Act.GladBrief, Act.GreetBrief,
-            Act.Sulk, Act.Pout, Act.Away, Act.Puzzled, Act.Tearful, Act.Sigh, Act.Stare, Act.Perch, Act.CoffeeQuiet, Act.ReadQuiet, Act.ReadAmused };
+            Act.Sulk, Act.Pout, Act.Away, Act.Puzzled, Act.Tearful, Act.Sigh, Act.Stare, Act.Perch, Act.CoffeeQuiet, Act.ReadQuiet, Act.ReadAmused, Act.Quiet, Act.Longing, Act.Drowsy };
         int[] stool = { Act.Bored, Act.Tearful, Act.Sigh, Act.Stare };
         // Merry by themselves, or smiling: none of them in a story for a low feeling. (Written out here again: the list in Scenes is what is being checked.)
         int[] merry = { Act.Joke, Act.Dance, Act.Glad, Act.Heart, Act.Laugh, Act.Victory, Act.Cheer, Act.Butterfly, Act.Wink, Act.Chuckle, Act.GladBrief, Act.DanceBrief, Act.GreetBrief, Act.Pleased, Act.Mirror, Act.Coffee, Act.Read, Act.ReadAmused, Act.Curious, Act.Sit, Act.Perch, Act.Tilt };

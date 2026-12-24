@@ -330,11 +330,13 @@ sealed partial class Azusa {
         sceneDone = true;
         bool low = Low(scene.Family);
         EndScene(now);
-        // A low story does not end in the smile she stands with: on her stool she stays seated for a good part of the time until the next.
+        // A low story does not end in the smile she stands with: on her stool she stays seated, or stands without a smile, for a good part of the time until the next.
         // At the lively pace the next story would follow in seconds: low, she takes her time.
         if (low && (trialDir == null || trialGlimpse) && (clip == Act.Stare || clip == Act.Sigh || clip == Act.Tearful)) { nextSelf = Math.Max(nextSelf, now + 14000 + random.Next(12000)); glimpse = true;
             bool tears = clip != Act.Tearful && mind.Feeling == Mind.Band.Sad && trialDir == null && random.Next(2) == 0;       // sad, she is as often near to tears as lost in thought
-            Hold((int)Math.Min(nextSelf - now, tears ? 12000 : 25000 + random.Next(20000))); return tears ? Act.Tearful : Act.Stare;
+            Hold((int)Math.Min(nextSelf - now, tears ? 12000 : 25000 + random.Next(20000)));
+            if (tears) return Act.Tearful;
+            return clip == Act.Stare && trialDir == null && random.Next(100) < 60 ? Act.Quiet : Act.Stare;       // having sat there already, she more often gets up and stands, without a smile
         }
         return Act.Idle;
     }
@@ -354,7 +356,7 @@ sealed partial class Azusa {
         if (now < nextGlimpse) return Act.Idle;
         nextGlimpse = now + 14000 + random.Next(14000);
         int look = mind.Glimpse(false, now);
-        if (look == Act.Stare) Hold(10000 + random.Next(12000));
+        if (look == Act.Stare || look == Act.Quiet) Hold(10000 + random.Next(12000));
         glimpse = true;
         return look;
     }

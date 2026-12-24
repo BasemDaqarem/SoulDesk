@@ -10,20 +10,21 @@ static class Act {
     public const int Idle = 1, Work = 2, Think = 3, Celebrate = 4, Error = 5, Scold = 6, Heart = 7, Drag = 8,
         Bored = 9, Sleep = 10, Wake = 11, WalkRight = 12, Coffee = 13, Butterfly = 14, Sit = 15, Curious = 16,
         Greet = 17, Dance = 18, WalkLeft = 19, Shy = 20, Joke = 21, Pat = 22, Watch = 23, Cheer = 24,
-        Copy = 25, Paste = 26, Read = 27, Mirror = 28, Laugh = 29, Glad = 30, Fight = 31, Victory = 32;
-    public const int Files = 32;
+        Copy = 25, Paste = 26, Read = 27, Mirror = 28, Laugh = 29, Glad = 30, Fight = 31, Victory = 32,
+        Quiet = 33, Longing = 34, Drowsy = 35;        // standing with a calm face and no smile; looking out for somebody who does not come; her eyes fall shut and her head sinks
+    public const int Files = 35;
 
     // The short movements. Looks between two things she does, and answers too small for a whole clip:
-    public const int Glance = 33, Hair = 34, Tilt = 35, Pleased = 36, Warm = 37, Startled = 38, Bashful = 39, Wink = 40,
-        Aside = 41, Chuckle = 42, CuriousBrief = 43, DanceBrief = 44, PatBrief = 45, GladBrief = 46, GreetBrief = 47;
+    public const int Glance = Files + 1, Hair = Files + 2, Tilt = Files + 3, Pleased = Files + 4, Warm = Files + 5, Startled = Files + 6, Bashful = Files + 7, Wink = Files + 8,
+        Aside = Files + 9, Chuckle = Files + 10, CuriousBrief = Files + 11, DanceBrief = Files + 12, PatBrief = Files + 13, GladBrief = Files + 14, GreetBrief = Files + 15;
     // Low moods that stay low: none of these ends in a smile, and Stare is the pose she rests in. The one exception is
     // Perch: on the shelf she smiles softly in every frame, so it is a seat for calm hours and for missing the user, never for
     // being sad, tired or cross.
-    public const int Sulk = 48, Pout = 49, Away = 50, Puzzled = 51, Tearful = 52, Sigh = 53, Stare = 54, Perch = 55,
-        CoffeeQuiet = 56, ReadQuiet = 57;
+    public const int Sulk = Files + 16, Pout = Files + 17, Away = Files + 18, Puzzled = Files + 19, Tearful = Files + 20, Sigh = Files + 21, Stare = Files + 22, Perch = Files + 23,
+        CoffeeQuiet = Files + 24, ReadQuiet = Files + 25;
     // A whole reading with something funny in it, and what shows on her face while she stays at her laptop:
-    public const int ReadAmused = 58, LaptopThink = 59, LaptopTired = 60, LaptopSmile = 61;
-    public const int Count = 61;
+    public const int ReadAmused = Files + 26, LaptopThink = Files + 27, LaptopTired = Files + 28, LaptopSmile = Files + 29;
+    public const int Count = Files + 29;
 
     /// <summary>
     /// A stretch of a file. From, To: two frames between which it can swing while it is held (0, 0: it cannot be held).
@@ -78,7 +79,7 @@ static class Act {
     /// <summary>The asset file a clip is played from (its own number, for the clips that are files).</summary>
     public static int Source(int clip) { Piece p = Of(clip); return p == null ? clip : p.Source; }
 
-    public static readonly string[] Names = Named("|وقوف|عمل|تفكير|احتفال|خطأ|عتاب|قلب|سحب|ملل|نوم|استيقاظ|مشي يمين|قهوة|فراشة|جلوس|فضول|ترحيب|رقصة|مشي يسار|خجل|مزح|تربيت|مشاهدة|تشجيع|نسخ|لصق|قراءة|مرآة|ضحك|فرحة|تدريب بالسيف|رقصة النصر");
+    public static readonly string[] Names = Named("|وقوف|عمل|تفكير|احتفال|خطأ|عتاب|قلب|سحب|ملل|نوم|استيقاظ|مشي يمين|قهوة|فراشة|جلوس|فضول|ترحيب|رقصة|مشي يسار|خجل|مزح|تربيت|مشاهدة|تشجيع|نسخ|لصق|قراءة|مرآة|ضحك|فرحة|تدريب بالسيف|رقصة النصر|وقوف هادئ|انتظار|نعاس");
     static string[] Named(string files) {
         var names = new List<string>(files.Split('|'));
         foreach (Piece p in pieces) names.Add(p.Name);
@@ -134,7 +135,7 @@ static class Act {
         if (clip == Read) { from = 405; to = Math.Min(791, count); return to > from; }      // the reading itself: these two frames show the same pose
         if (clip == Sleep) { from = 73; to = Math.Min(151, count); return true; }
         if (clip == Dance) { from = 40; to = Math.Min(152, count); return true; }      // the dancing itself, without the standing at both ends
-        return clip == Drag || clip == Watch || clip == Work;
+        return clip == Drag || clip == Watch || clip == Work || clip == Quiet;
     }
 
     /// <summary>True for a clip that can go on for as long as it is held, by swinging or by repeating a part.</summary>

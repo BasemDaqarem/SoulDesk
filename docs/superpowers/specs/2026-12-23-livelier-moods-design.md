@@ -92,7 +92,11 @@ Every feeling is seen in ordinary use. (The first version of this design asked f
 
 ## Part 2: short movements and mood-keeping cuts (Act.cs, Azusa.cs)
 
-New clip numbers from 33 on are pieces of the 32 existing files: each has a source file and a first and last frame, and for some a part that swings or is held.
+Three new files were added on 2026-12-24, filmed for the low feelings: 33 (standing with a calm face, a true loop that can be held), 34 (looking out for
+somebody who does not come; lonely only) and 35 (eyes fall shut, head sinks; tired only). The end of the film for 35 was spoilt, so after frame 178 she returns to her
+stance through the film's own beginning, played backwards. After a low story she often stands in 33 instead of staying on the stool.
+
+Clip numbers from 36 on (Act.Files + n) are pieces of the files: each has a source file and a first and last frame, and for some a part that swings or is held.
 No new asset files; frame numbers of the 32 files do not change (the modest edition replaces the files and must keep working).
 
 - Looks between: glance (1: 54-113), hair tuck (1: 110-190), head tilt (1: 318-370), pleased blink (6: 0-36), warm smile (7: 0-28), startled blush (20: 0-24),

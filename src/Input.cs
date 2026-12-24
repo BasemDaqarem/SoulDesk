@@ -14,6 +14,9 @@ sealed partial class Azusa {
     int DragStart { get { return Math.Max(10, Height / 32); } }
     const double ThrowSpeed = .45, StopSpeed = .035, FrictionMs = 380, Bounce = .45;   // pixels per ms
     const double RunSpeed = 1.6;            // pulled along faster than this (pixels per ms at her usual size) she cannot walk: she is swept off her feet
+    // Let go of in the middle of a walk at this speed (pixels per ms at her usual size) she was flung, not led.
+    const double FlingSpeed = 1.0;
+    const int WallMs = 250;                 // swung into the edge of the screen and let go within this long: she still bounces off it
     // Rough handling, measured from the hand itself: quick reversals in any direction add up (and fade in about a
     // second), and so does distance covered at great speed. Speeds are in pixels per millisecond at her usual height.
     const double RoughFadeMs = 1200, HardThrow = 2.2, BumpSpeed = .8, RushSpeed = 2.4, ShakeSpeed = .5, RushFadeMs = 2000;
@@ -42,7 +45,8 @@ sealed partial class Azusa {
     readonly Point[] trail = new Point[16];
     int trailCount;
     double velocityX, velocityY, glideX, glideY;
-    long glideAt;
+    long glideAt, wallAt = -WallMs - 1;     // when the hand last swung her into the edge of the screen,
+    double wallX, wallY;                    // ... and how fast
     double rough, rushed;                   // reversals lately, and body lengths covered at great speed in this drag
     int roughLevel, turnX, turnY, runX, runY, bumps;
     long roughAt, roughHitAt, nextDizzy;
@@ -80,7 +84,7 @@ sealed partial class Azusa {
         down = Capture = true; dragging = false; gliding = false; carry = Carry.None; goneSince = 0;
         pressAt = screen; anchor = Location; pressTime = clock.ElapsedMilliseconds;
         tapZone = ZoneAt(at);
-        trailCount = 0; ledSaid = false; carrySaid = false;
+        trailCount = 0; ledSaid = false; carrySaid = false; wallAt = -WallMs - 1;
         rough = rushed = 0; roughLevel = turnX = turnY = runX = runY = 0; rushSaid = false; wiggled = false;
     }
 
@@ -148,11 +152,12 @@ sealed partial class Azusa {
             if (Math.Abs(dy) > Math.Max(36, Height / 9)) { Lift(p, now, false, false); return; }
             int leftBefore = Left;
             Location = Keep(new Rectangle(anchor.X + dx, anchor.Y, Width, Height)).Location;
-            if (Left != anchor.X + dx) anchor.X = Left - dx;        // at the edge of the screen: the pull counts from here, so turning back moves her at once
+            if (Left != anchor.X + dx) { SwungInto(now, anchor.X + dx - Left, 0); anchor.X = Left - dx; }        // at the edge of the screen: the pull counts from here, so turning back moves her at once
             Step(p.X, Left - leftBefore, now);
             return;
         }
         Location = Keep(new Rectangle(anchor.X + dx, anchor.Y + dy, Width, Height)).Location;
+        SwungInto(now, anchor.X + dx - Left, anchor.Y + dy - Top);
         if (Left != anchor.X + dx) anchor.X = Left - dx;
         if (Top != anchor.Y + dy) anchor.Y = Top - dy;
         if (roughLevel == 0 && RecentlyLevel(now) && PullSpeed(now) < RunSpeed * .7) { Lead(p, now); return; }       // carried along sideways: put her down to walk (not while she is being shaken)
@@ -277,8 +282,10 @@ sealed partial class Azusa {
     /// <summary>She was moved and is let go: dizzy from a shaking, set down where she was led or carried, or thrown.</summary>
     void PutDown(Carry was, long now) {
         if (roughLevel > 0 && now - roughHitAt < 2500) { Play(mind.Dizzy(), "shaken"); return; }      // she already felt it while it happened: here she only shows it
-        if (was == Carry.Walk) { Play(Rest(), null); return; }         // she stops where she was led to, and goes back to what she was at
-        if (!Throw(now)) { Play(Rest(), Answers(.35, now) ? "put_down" : null); return; }
+        bool led = was == Carry.Walk, thrown = Throw(now, led);
+        if (led && !thrown) { Play(Rest(), null); return; }         // she stops where she was led to, and goes back to what she was at
+        if (led) Play(Act.Drag, null);                              // flung out of the walk: off her feet
+        if (!thrown) { Play(Rest(), Answers(.35, now) ? "put_down" : null); return; }
         // Thrown: a toss is fun, a hard throw is not. She glides on in the same clip and says so.
         hardThrow = Math.Sqrt(velocityX * velocityX + velocityY * velocityY) / Math.Max(1, Sized) >= HardThrow; bumps = 0;      // small, she is not thrown "harder" by the same hand
         if (hardThrow) { mind.Feel(Mind.Ev.Hurled); Tell("thrown_hard"); }
@@ -306,8 +313,9 @@ sealed partial class Azusa {
         taps = 0;
         string key = TapLine(count, answer, tooMuch);
         // A protest, a heart and a cross answer always come with their word; the other taps mostly do.
-        bool always = key == "annoyed" || key == "heart" || key == "heart_dance" || key == "tap_scold";
-        Play(answer, key != null && (always || Answers(count == 1 ? .7 : .85, now)) ? key : null);
+        bool always = key == "annoyed" || key == "heart" || key == "heart_dance" || key == "tap_scold" || key == "tap_pout";
+        Answer(answer, key != null && (always || Answers(count == 1 ? .7 : .85, now)) ? key : null);
+        answering = answer != Act.Idle;         // a copy made right after a touch does not cut her answer short
     }
 
     void Hover(Point at) {
@@ -326,26 +334,54 @@ sealed partial class Azusa {
         if (strokeTurns >= 3 && strokeTotal > Width * .45) {
             strokeTurns = 0; strokeTotal = 0; strokeReady = now + 3500;
             tapDue = 0; taps = 0;
-            Play(mind.Stroke(now), "stroke");
+            Answer(mind.Stroke(now), "stroke");
+            answering = true;
         }
     }
 
     // ------------------------------------------------------------------ being thrown
 
-    /// <summary>Lets her slide on when she is released while moving fast. False if she was simply put down.</summary>
-    bool Throw(long now) {
-        if (trailCount < 2) return false;
-        int last = (trailCount - 1) % trail.Length, oldest = last;
-        for (int i = 1; i < Math.Min(trailCount, trail.Length); i++) {
-            int k = (trailCount - 1 - i) % trail.Length;
-            if (now - trailTime[k] > 110) break;
+    /// <summary>
+    /// The speed of the hand (pixels per ms) over its last tenth of a second. False if it was at rest already. When the
+    /// computer is busy the moves come far apart: then the one before the last counts, although it is older.
+    /// </summary>
+    internal static bool Swing(long[] times, Point[] points, int count, long now, out double x, out double y) {
+        x = y = 0;
+        if (count < 2) return false;
+        int last = (count - 1) % times.Length, oldest = last;
+        for (int i = 1; i < Math.Min(count, times.Length); i++) {
+            int k = (count - 1 - i) % times.Length;
+            if (now - times[k] > (i == 1 ? 300 : 110)) break;
             oldest = k;
         }
-        long dt = trailTime[last] - trailTime[oldest];
-        if (oldest == last || dt <= 0 || now - trailTime[last] > 80) return false;
-        velocityX = (trail[last].X - trail[oldest].X) / (double)dt;
-        velocityY = (trail[last].Y - trail[oldest].Y) / (double)dt;
-        if (Math.Sqrt(velocityX * velocityX + velocityY * velocityY) < ThrowSpeed) return false;
+        long dt = times[last] - times[oldest];
+        if (dt <= 0 || now - times[last] > 120) return false;
+        x = (points[last].X - points[oldest].X) / (double)dt;
+        y = (points[last].Y - points[oldest].Y) / (double)dt;
+        return true;
+    }
+
+    /// <summary>
+    /// The hand pulls her "overX", "overY" pixels past the edge of the screen. If it does so at speed, that is kept for a
+    /// moment: the pointer stops at the edge as well, so a throw at the wall is mostly let go of when nothing moves any more.
+    /// </summary>
+    void SwungInto(long now, int overX, int overY) {
+        double x, y;
+        if ((overX == 0 && overY == 0) || !Swing(trailTime, trail, trailCount, now, out x, out y)) return;
+        double into = Math.Max(overX != 0 ? x * Math.Sign(overX) : 0, overY != 0 ? y * Math.Sign(overY) : 0);
+        if (into < FlingSpeed * Sized) return;
+        wallAt = now; wallX = x; wallY = y;
+    }
+
+    /// <summary>Lets her slide on when she is released while moving fast. False if she was simply put down, or led to where she is.</summary>
+    bool Throw(long now, bool led) {
+        double x, y;
+        bool swung = Swing(trailTime, trail, trailCount, now, out x, out y) && Math.Sqrt(x * x + y * y) >= (led ? FlingSpeed * Sized : ThrowSpeed);
+        if (!swung) {
+            if (now - wallAt > WallMs) return false;
+            x = wallX; y = wallY;
+        }
+        velocityX = x; velocityY = y;
         gliding = true; glideX = Left; glideY = Top; glideAt = now;
         return true;
     }

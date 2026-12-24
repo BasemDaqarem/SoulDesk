@@ -21,6 +21,7 @@ sealed partial class Azusa : Form {
     readonly Stopwatch clock = Stopwatch.StartNew();
     // A trial draws the same numbers every time, so a failure can be seen again.
     readonly Random random = Environment.GetEnvironmentVariable("AZUSA_TRIAL") != null ? new Random(20240) : new Random();
+    readonly Random poses = Environment.GetEnvironmentVariable("AZUSA_TRIAL") != null ? new Random(7) : new Random();      // where her standing begins; apart, so that nothing else depends on how often she stood
     readonly Settings settings = new Settings(Path.Combine(dir, "settings.txt"));
     readonly Mind mind;
     readonly Agents agents = new Agents();
@@ -33,7 +34,7 @@ sealed partial class Azusa : Form {
     // Playback state.
     int clip = Act.Idle;        // what is playing
     long begin;                 // clock time of its first frame
-    int painted = -1;           // key of the frame held in "current"
+    int painted = -1;           // the frame held in "current": clip << 16 | frame
     byte[] current = new byte[0], previous = new byte[0];
     long fadeFrom = -1;         // start of the cross-fade from "previous", or -1
     bool dirty, hasImage, paused, hiddenByQuiet;
@@ -44,7 +45,8 @@ sealed partial class Azusa : Form {
     public Azusa() {
         Text = "Azusa"; FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.Manual;
         ShowInTaskbar = false; TopMost = true;
-        for (int i = 1; i <= Act.Count; i++) clips[i] = new Clip(Path.Combine(dir, "assets", i.ToString("00") + ".az"), Path.Combine(dir, "layout.txt"));
+        for (int i = 1; i <= Act.Count; i++) clips[i] = i > Act.Files ? clips[Act.Source(i)]       // a short movement is played from the file it is a piece of
+            : new Clip(Path.Combine(dir, "assets", i.ToString("00") + ".az"), Path.Combine(dir, "layout.txt"));
         mind = new Mind(random);
         LoadState();
         BuildMenu();
@@ -101,7 +103,7 @@ sealed partial class Azusa : Form {
     long Tick() {
         long now = clock.ElapsedMilliseconds;
         if (paused) { if (frozenAt < 0) frozenAt = now; return now + 250; }
-        if (frozenAt >= 0) { resumed = true; long slept = now - frozenAt; begin += slept; swingAt += slept; danceUntil += slept; fightHoldUntil += slept; nextSelf += slept; if (pauseUntil > 0) pauseUntil += slept; frozenAt = -1; }      // the pause is taken out of every clock a clip runs on
+        if (frozenAt >= 0) { resumed = true; long slept = now - frozenAt; begin += slept; swingAt += slept; danceUntil += slept; fightHoldUntil += slept; holdUntil += slept; stoodAt += slept; nextSelf += slept; if (pauseUntil > 0) pauseUntil += slept; frozenAt = -1; }      // the pause is taken out of every clock a clip runs on
         Demo(now);
         RunTrial(now);
         if (pacer == null) return now + 1000;      // closed during this very step (the end of a trial or a demo): nothing more is looked at or drawn
@@ -119,6 +121,11 @@ sealed partial class Azusa : Form {
             int calm = Act.CalmPassed(frame);
             if (calm != calmSeen) { calmSeen = calm; if (calm > 0) ended = true; }
         }
+        // Begun in the middle of its clip, standing comes to such a moment sooner: she stands a while all the same, and runs on over the end of the loop.
+        if (ended && clip == Act.Idle && now - stoodAt < Act.StandMs) {
+            if (reached) { begin = FrameTime(clips[clip].Count); frame = Playhead(now, out ended); }
+            ended = false;
+        }
         if (!ended && scene != null && clip == Act.Idle && pauseUntil > 0 && now >= pauseUntil) ended = true;     // the pause inside a story is over
         if (ended) {
             string line;
@@ -127,8 +134,9 @@ sealed partial class Azusa : Form {
             // straight on into its first frame, with no fade. In the middle of the loop there is nothing to do at all
             // (setting its start to the end of the pass would throw her back to the first frame and hold her there).
             if (next == Act.Idle && clip == Act.Idle && line == null && !walkBlocked) { if (reached) begin = FrameTime(clips[clip].Count); }
+            else if (nextAnswers) Answer(next, line);
             else Play(next, line);
-            sceneOwn = false;
+            sceneOwn = nextAnswers = false;
             frame = Playhead(now, out ended);
         }
         if (Act.IsWalk(clip) && !down) Walk(frame);
@@ -150,6 +158,7 @@ sealed partial class Azusa : Form {
 
     /// <summary>True while the looping part of the current clip should keep repeating.</summary>
     bool Holding(long now) {
+        if (now < holdUntil) return true;
         switch (clip) {
             case Act.Work: return Working && Lead() == FocusHelper;
             case Act.Sleep: return asleep;
@@ -201,9 +210,9 @@ sealed partial class Azusa : Form {
         bool holds = Holding(now);
         if (holds) held = true;
         int skip = holds ? -1 : Act.Skip(clip, frame, held);
-        if (skip >= 0) {                                    // the reading is over: straight to putting the book away
+        if (skip >= 0) {                                    // the reading is over: straight to putting the book away (or the cut of a short movement)
             FadeFromHere(now);
-            frame = skip; begin = now - ((long)(frame - first) * 1000 + Clip.Fps - 1) / Clip.Fps;
+            frame = since = skip; begin = now - ((long)(frame - first) * 1000 + Clip.Fps - 1) / Clip.Fps;
         }
         int brief = Act.Unheld(clip);
         ended = frame >= end || walkBlocked || (brief > 0 && !holds && (held || frame - first >= brief));
@@ -211,6 +220,12 @@ sealed partial class Azusa : Form {
     }
 
     bool held;                          // the current clip has been held (see Holding) since it began
+    long holdUntil;                     // the clip is held until this time because whoever started it asked for that (see Hold)
+    bool second;                        // the clip that is about to begin is the second half of her answer (see Next)
+    int holdNext;                       // ... for this many milliseconds, for the clip that is about to begin
+    int standAt;                        // the frame at which she will begin to stand the next time: known early, so that it is decoded early
+    long stoodAt;                       // when the present standing began
+    int since;                          // the first frame of this clip, or the one it last jumped to: nothing before it is shown in its place
     int calmSeen;                       // how many of standing's calm frames this pass of its loop has gone by
     int swingDir, swingFrame, shown;    // direction of a clip that is swinging (0: playing normally), its last turning frame, the frame last asked for
     long swingAt;                       // clock time of that turn
@@ -237,6 +252,13 @@ sealed partial class Azusa : Form {
         }
     }
 
+    /// <summary>
+    /// The clip that begins next lasts this long (ms, counted from its beginning), then plays on to its end. For the clips
+    /// that can be held (Act.CanHold); the others are played once through as ever. A step of a story calls this before it
+    /// returns its clip, whatever else begins instead takes the wish with it.
+    /// </summary>
+    void Hold(int ms) { holdNext = ms; }
+
     /// <summary>Starts a clip, cross-fading from whatever is on screen. "line" is a key of Lines or null.</summary>
     unsafe void Play(int next, string line) {
         long now = clock.ElapsedMilliseconds;
@@ -246,6 +268,14 @@ sealed partial class Azusa : Form {
         FadeFromHere(now);
         if (clip == Act.Fight && next != Act.Fight && shown < 209) fightCutAt = now;     // the sword practice was cut short
         clip = next; begin = now; painted = -1; swingDir = 0; plays++; held = false; calmSeen = 0;
+        int hold = holdNext > 0 && Act.CanHold(next) ? holdNext : Act.Linger(next), end;
+        holdNext = 0; holdUntil = hold > 0 ? now + hold : 0;
+        Act.Range(next, clips[next].Count, out since, out end);
+        if (next == Act.Idle) {
+            stoodAt = now; since = standAt; calmSeen = Act.CalmPassed(standAt);
+            begin = now - (standAt * 1000L + Clip.Fps - 1) / Clip.Fps;
+            standAt = Act.StandFrom[poses.Next(Act.StandFrom.Length)];
+        }
         if (next == Act.Fight) {
             // Sword practice never turns back inside a stroke: it only lingers, swaying, in one of its two
             // still poses (sword held high, or standing at ease), and then plays on to its end.
@@ -256,7 +286,9 @@ sealed partial class Azusa : Form {
             fightHoldUntil = fightHigh == 0 ? 0 : begin + fightHigh * 1000L / Clip.Fps + (trialDir != null ? 2500 : 2500 + random.Next(3500));
             fightCutAt = 0;
         }
-        helloShown = !own && (next == Act.Greet || next == Act.Glad) && (line == null || line == "back" || line == "missed");
+        bool half = second; second = false;                 // the second half of an answer is still that answer
+        follow = 0; answering = half && answering; glancing = glimpse && !own; glimpse = false;
+        helloShown = !own && !glancing && ((half && helloShown) || next == Act.Greet || next == Act.Glad || (next == Act.GreetBrief || next == Act.Away || next == Act.Glance) && line != null) && (half || line == null || line == "back" || line == "missed");
         if (next != Act.Copy) pasteNext = false;     // whatever cut the writing short, the note is not stuck afterwards
         asleep = next == Act.Sleep; walkBlocked = false; walkOrigin = Left;
         if (next == Act.Dance) danceUntil = now + 3L * clips[next].Count * 1000 / Clip.Fps - 300;
@@ -299,7 +331,7 @@ sealed partial class Azusa : Form {
             else if (f >= end) {
                 c = clip == Act.Fight ? Act.Idle : Rest(); loop = false;
                 Act.Range(c, clips[c].Count, out first, out end);
-                f = first;
+                f = c == Act.Idle && clip != Act.Idle ? standAt : first;
             }
         }
         player.Want(want, n);
@@ -310,7 +342,9 @@ sealed partial class Azusa : Form {
     unsafe void Present(long now, int frame) {
         if (frame >= 0) {
             // The newest ready frame up to the playhead; while none of this clip is ready, keep what is shown.
-            int key = player.PaintLatest(clip, frame, 10, painted, current, ref top, ref headX);
+            if (frame < since) since = 0;           // the loop has come round
+            int key = player.PaintLatest(clip, frame, Math.Min(10, frame - since), painted < 0 ? -1 : Player.Key(clip, painted & 0xFFFF), current, ref top, ref headX);
+            if (key >= 0) key = clip << 16 | (key & 0xFFFF);
             if (key >= 0 && key != painted) { painted = key; dirty = true; }
             if (painted < 0) return;
         }
@@ -438,7 +472,7 @@ sealed partial class Azusa : Form {
             case 5: taps = 1; tapZone = Zone.Legs; ResolveTaps(now); break;
             case 6: taps = 2; tapZone = Zone.Body; ResolveTaps(now); break;
             case 7: taps = 9; tapZone = Zone.Body; ResolveTaps(now); break;
-            case 8: Play(mind.Stroke(now), "stroke"); break;
+            case 8: Answer(mind.Stroke(now), "stroke"); break;
             case 9: Play(Act.Sit, "sit"); break;
             case 10: Play(Act.Drag, "carry"); velocityX = -1.6; velocityY = -.5; gliding = true; glideX = Left; glideY = Top; glideAt = now; break;
             case 11: {                                       // led to the right, then to the left, then lifted
@@ -460,9 +494,9 @@ sealed partial class Azusa : Form {
                 Play(mind.Shaken(), "shaken");
                 break;
             }
-            case 13: Play(mind.TaskEvent(Agents.Started, 0, now), "start"); break;
-            case 14: Play(mind.TaskEvent(Agents.Finished, 1, now), "done"); break;
-            case 15: Play(mind.TaskEvent(Agents.Failed, 1, now), "fail"); break;
+            case 13: Answer(mind.TaskEvent(Agents.Started, 0, now), "start"); break;
+            case 14: Answer(mind.TaskEvent(Agents.Finished, 1, now), "done"); break;
+            case 15: Answer(mind.TaskEvent(Agents.Failed, 1, now), "fail"); break;
             case 16: Play(WalkWhere(), null); break;
             case 17: case 18: break;                          // walking
             case 19: Play(Act.Sleep, "sleep"); sleptAt = now; break;
@@ -489,6 +523,7 @@ sealed partial class Azusa : Form {
         pace = settings.Int("pace", 0, 0, 2); focus = settings.Int("focus", FocusAuto, FocusAuto, FocusGame);
         mind.Select(settings.Int("personality", 0, 0, Mind.Personalities.Length - 1));
         mind.Restore(settings.Text("mood", null));
+        mind.RestoreLife(settings.Text("life", null), clock.ElapsedMilliseconds);
         days = settings.Int("days", 0, 0, 100000);
         if (!DateTime.TryParseExact(settings.Text("day", ""), "yyyy-MM-dd", null, System.Globalization.DateTimeStyles.None, out lastDay)) lastDay = DateTime.MinValue;
         NewDayCheck();
@@ -538,7 +573,7 @@ sealed partial class Azusa : Form {
         settings.Set("auto", auto); settings.Set("helpers", link); settings.Set("speech", speech);
         settings.Set("music", music); settings.Set("breaks", breaks); settings.Set("quiet", quiet); settings.Set("film", film); settings.Set("saver", saver); settings.Set("events", events);
         settings.Set("ev_game", evGame); settings.Set("ev_clip", evClip); settings.Set("ev_device", evDevice); settings.Set("ev_typing", evTyping); settings.Set("break", breakEvery);
-        settings.Set("personality", mind.Personality); settings.Set("mood", mind.Serialize());
+        settings.Set("personality", mind.Personality); settings.Set("mood", mind.Serialize()); settings.Set("life", mind.SerializeLife(clock.ElapsedMilliseconds));
         settings.Set("days", days);
         settings.Set("day", (lastDay == DateTime.MinValue ? DateTime.Today : lastDay).ToString("yyyy-MM-dd"));      // the day that was counted: saved after midnight, the new one is still counted at the next look
         settings.Save();

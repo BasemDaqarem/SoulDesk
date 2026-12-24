@@ -28,7 +28,8 @@ sealed class Player : IDisposable {
     public long CachedBytes { get { lock (gate) return bytes; } }
     public int CachedFrames { get { lock (gate) return cache.Count; } }
 
-    public static int Key(int clip, int frame) { return clip << 16 | frame; }
+    /// <summary>What a frame is kept under: the file it is in. A short movement and the clip it is a piece of share their frames.</summary>
+    public static int Key(int clip, int frame) { return Act.Source(clip) << 16 | frame; }
 
     public Player(Clip[] clips, long budgetBytes, System.Diagnostics.Stopwatch clock, Action ready) {
         this.clips = clips; this.ready = ready; this.clock = clock; budget = budgetBytes;

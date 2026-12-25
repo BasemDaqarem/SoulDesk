@@ -28,7 +28,7 @@ sealed class Scene {
             if (Array.IndexOf(Scenes.Gloomy, step.Clip) >= 0) gloomy = true;
         }
     }
-    readonly bool bright, gloomy;   // something in it is merry, or smiles; she droops on the stool in it
+    readonly bool bright, gloomy;   // something in it is merry, or smiles; she droops in it
     public Scene In(int feelings) { When = feelings; return this; }
     public Scene NotIn(int feelings) { NotWhen = feelings; return this; }
     /// <summary>It suits this feeling. Whatever its kind, nothing with a merry clip in it is told while she is cross, sad or worn out, and nothing with a gloomy one while she is happy or excited.</summary>
@@ -54,8 +54,8 @@ static class Scenes {
     public static readonly int[] Merry = { Act.Joke, Act.Dance, Act.Glad, Act.Heart, Act.Laugh, Act.Victory, Act.Cheer, Act.Butterfly, Act.Wink, Act.Chuckle, Act.GladBrief, Act.DanceBrief, Act.GreetBrief,
         Act.Pleased, Act.Mirror, Act.Coffee, Act.Read, Act.ReadAmused, Act.Curious, Act.Sit, Act.Perch, Act.Tilt };
 
-    /// <summary>On the stool, with her head down or near to tears.</summary>
-    public static readonly int[] Gloomy = { Act.Bored, Act.Tearful, Act.Sigh, Act.Stare };
+    /// <summary>On the stool, with her head down or near to tears; and the low looks she has on her feet.</summary>
+    public static readonly int[] Gloomy = { Act.Bored, Act.Tearful, Act.Sigh, Act.Stare, Act.Breath, Act.Huff, Act.Dull, Act.Downcast };
 
     static Step C(int clip) { return new Step(clip, 0, 0, null); }
     static Step C(int clip, int pauseMs) { return new Step(clip, 0, pauseMs, null); }
@@ -113,6 +113,7 @@ static class Scenes {
         new Scene("aff_quiet", "الغرفة هادئة", A, 0, 0, 0, 0, H(Act.Quiet, 10000, 0), C(Act.Longing, 1500, "self_quiet"), H(Act.Stare, 14000)).In(Lonely),
         new Scene("aff_page", "تقرأ لتملأ الوقت", A, 0, 0, 0, 0, H(Act.ReadQuiet, 9000, 2000), C(Act.Glance, 1500, "self_page"), H(Act.Perch, 4500)).In(Lonely),
         new Scene("aff_cup", "كوب واحد فقط", A, 0, 0, 0, 0, C(Act.CoffeeQuiet, 2000, "self_cup"), C(Act.Glance, 1500), H(Act.Stare, 12000)).In(Lonely),
+        new Scene("aff_miss", "نفَس وانتظار", A, 0, 0, 0, 0, C(Act.Longing, 0), C(Act.Breath, 0, "self_quiet"), H(Act.Quiet, 9000)).In(Lonely),
 
         new Scene("rest_spark", "تبحث عما تفعله", R, 0, 0, 0, 0, C(Act.Bored, 2000, "self_restless"), C(Act.CuriousBrief, 600), C(Act.Butterfly)).NotIn(Low),
         new Scene("rest_snack", "استراحة صغيرة", R, 0, 0, 0, 0, C(Act.Curious, 2000), C(Act.Coffee, 0, "self_snack")),
@@ -127,6 +128,8 @@ static class Scenes {
         new Scene("rest_idea", "فكرة... ثم لا", R, 0, 0, 0, 0, C(Act.Puzzled, 900), C(Act.Pleased, 900, "self_idea"), C(Act.Aside, 1500), H(Act.Stare, 8000)),
         new Scene("rest_sway", "تتمايل من الملل", R, 0, 0, 0, 0, C(Act.DanceBrief, 1500, "self_sway"), C(Act.Glance, 1500), H(Act.Perch, 4500)).NotIn(Low),
         new Scene("rest_cup", "كوب بلا سبب", R, 0, 0, 0, 0, C(Act.CoffeeQuiet, 1500, "self_nothing"), C(Act.Aside, 1500), C(Act.CuriousBrief)),
+        new Scene("rest_roll", "زهقت من كل شيء", R, 0, 0, 0, 0, C(Act.Breath, 0), C(Act.Dull, 0, "self_restless"), H(Act.Quiet, 8000)),
+        new Scene("rest_wait", "الوقت لا يمشي", R, 0, 0, 0, 0, H(Act.Quiet, 8000, 0), C(Act.Dull, 0, "self_clock"), C(Act.Aside)),
 
         new Scene("tired_coffee", "تحتاج قهوة", T, 0, 0, 0, 0, H(Act.Stare, 9000, 2000), C(Act.CoffeeQuiet, 0, "self_tired")),
         new Scene("tired_sit", "تجلس لترتاح", T, 0, 0, 0, 0, C(Act.CoffeeQuiet, 2500), C(Act.Sigh), H(Act.Stare, 20000, 0, "self_rest")),
@@ -138,6 +141,7 @@ static class Scenes {
         new Scene("tired_slow", "كل شيء على مهل", T, 0, 0, 0, 0, C(Act.CoffeeQuiet, 2500, "self_slow"), H(Act.ReadQuiet, 9000)),
         new Scene("tired_steps", "خطوتان ثم الكرسي", T, 0, 0, 0, 0, C(Walk, 1500), C(Act.Sigh, 0, "self_rest"), H(Act.Stare, 15000)),
         new Scene("tired_nod", "رأسها يميل", T, 0, 0, 0, 0, H(Act.Quiet, 8000, 0), C(Act.Drowsy, 1500, "self_eyes"), H(Act.Stare, 16000)),
+        new Scene("tired_breath", "تلتقط أنفاسها", T, 0, 0, 0, 0, C(Walk, 0), C(Act.Breath, 0, "self_long"), H(Act.Quiet, 10000)),
 
         new Scene("sulk_book", "تنشغل بكتابها", S, 0, 0, 0, 0, H(Act.ReadQuiet, 10000, 0, "sulk"), C(Act.Sulk), H(Act.Stare, 10000)),
         new Scene("sulk_away", "تجلس بعيداً", S, 0, 0, 0, 0, H(Act.Away, 2500), H(Act.Stare, 18000, 0, "self_sigh")),
@@ -149,6 +153,8 @@ static class Scenes {
         new Scene("sulk_space", "تحتاج مساحة", S, 0, 0, 0, 0, C(Walk, 1500, "self_space"), C(Act.Sulk)),
         new Scene("sulk_silent", "تشيح وتسكت", S, 0, 0, 0, 0, H(Act.Away, 2500), H(Act.Quiet, 9000, 0), C(Act.CoffeeQuiet, 0, "self_calm")),
         new Scene("sulk_page", "الصفحة نفسها مرتين", S, 0, Gentle, 0, 0, H(Act.ReadQuiet, 7000), H(Act.Pout, 3500, 0, "self_page2")),
+        new Scene("sulk_huff", "تكشيرة وصمت", S, 0, Gentle, 0, 0, H(Act.Huff, 5000, 0, "sulk"), H(Act.Quiet, 10000)),
+        new Scene("sulk_count", "تعدّ للعشرة", S, 0, 0, 0, 0, C(Act.Breath), H(Act.Quiet, 9000), C(Act.CoffeeQuiet, 0, "self_calm")),
 
         new Scene("focus_study", "جلسة مذاكرة", W, 0, 0, 0, 0, C(Act.Read, 2000, "self_study"), C(Act.CuriousBrief)),
         new Scene("focus_break", "قهوة ثم كتاب", W, 0, 0, 0, 0, C(Act.Coffee, 2000), H(Act.ReadQuiet, 10000)),
@@ -170,6 +176,8 @@ static class Scenes {
         new Scene("blue_try", "تحاول أن تبتسم", B, 0, 0, 0, 0, H(Act.Tearful, 5000, 2500), C(Act.Warm, 0, "self_okay")),
         new Scene("blue_hair", "ترتّب نفسها ببطء", B, 0, 0, 0, 0, C(Act.Hair, 2000), H(Act.Stare, 15000, 0, "self_sigh")),
         new Scene("blue_stop", "تتوقف عند سطر", B, 0, 0, 0, 0, H(Act.ReadQuiet, 7000, 2000), C(Act.Sigh, 0, "self_line"), H(Act.Stare, 12000)),
+        new Scene("blue_tears", "دمعة على الطرف", B, 0, 0, 0, 0, C(Act.Breath), H(Act.Downcast, 6000, 0, "self_mind"), H(Act.Quiet, 10000)),
+        new Scene("blue_stand", "تقف وحدها قليلاً", B, 0, 0, 0, 0, H(Act.Quiet, 8000), H(Act.Downcast, 6000, 0, "self_blue"), H(Act.Stare, 12000)),
 
         new Scene("high_party", "حفلة صغيرة", X, 0, Timid | Sleepy, 0, 45, C(Act.Dance, 0, "self_party"), C(Act.GladBrief, 600), C(Act.Victory)).NotIn(Lonely),
         new Scene("high_still", "لا تستطيع الوقوف ساكنة", X, 0, 0, 0, 0, C(Act.DanceBrief, 500, "self_still"), C(Walk, 500), C(Act.DanceBrief)).NotIn(Lonely),

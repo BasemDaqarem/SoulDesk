@@ -69,7 +69,7 @@ sealed partial class Azusa {
         MouseWheel += (s, e) => { if (!down && trialDir == null) { SetHeight((int)Math.Round(Height * Math.Pow(1.08, e.Delta / 120.0))); SaveSoon(); } };
         MouseEnter += delegate {
             long now = clock.ElapsedMilliseconds;
-            if (trialDir == null && auto && !down && tapDue == 0 && clip == Act.Idle && now > nextLook && !Working && !Playing) {
+            if (trialDir == null && auto && !paused && !down && tapDue == 0 && clip == Act.Idle && now > nextLook && !Working && !Playing) {
                 nextLook = now + 45000;
                 if (random.Next(3) == 0 && mind.Taking <= Mind.Side.Calm) Play(Act.Curious, "curious");      // it smiles
             }
@@ -136,7 +136,9 @@ sealed partial class Azusa {
         if (paused) {           // she is only put somewhere else: no walk, no flight, and nothing she would feel
             if (!dragging && dx * dx + dy * dy <= DragStart * DragStart) return;
             dragging = true;
+            int before = Left;
             Location = Keep(new Rectangle(anchor.X + dx, anchor.Y + dy, Width, Height)).Location;
+            walkOrigin += Left - before;        // paused on a walk of her own, she goes on from where she was put
             return;
         }
         if (!dragging) {
@@ -291,15 +293,28 @@ sealed partial class Azusa {
         else Tapped(now);
     }
 
+    /// <summary>In this press she was shaken or swept about: no merry word about the trip afterwards.</summary>
+    bool Swung { get { return roughLevel > 0 || rushSaid; } }
+
+    /// <summary>
+    /// She is on her feet again and goes back to what she was at. With a word that is not merry (she is cross, low or worn out)
+    /// she stands a while without a smile first.
+    /// </summary>
+    void Settled(string line) {
+        int rest = Rest();
+        if (rest == Act.Idle && line != null && speech && mind.Taking >= Mind.Side.Low) { rest = Upright(); glimpse = true; Hold(6000); }
+        Play(rest, line);
+    }
+
     /// <summary>She was moved and is let go: dizzy from a shaking, set down where she was led or carried, or thrown.</summary>
     void PutDown(Carry was, long now) {
         bool led = was == Carry.Walk, thrown = Throw(now, led);
         dazed = roughLevel > 0 && now - roughHitAt < 2500;
         // Shaken and then set down, she is dizzy at once (she already felt it while it happened: here she only shows it). Shaken and then flung, she flies first.
         if (dazed && !(thrown && Math.Sqrt(velocityX * velocityX + velocityY * velocityY) >= FlingSpeed * Math.Max(1, Sized))) { gliding = false; Play(mind.Dizzy(), "shaken"); return; }
-        if (led && !thrown) { Play(Rest(), Math.Abs(Left - pressLeft) > Width && !bubble.Active && Answers(.3, now) ? "arrived" : null); return; }         // she stops where she was led to, and goes back to what she was at
+        if (led && !thrown) { Settled(Math.Abs(Left - pressLeft) > Width && !Swung && !bubble.Active && Answers(.3, now) ? "arrived" : null); return; }         // she stops where she was led to, and goes back to what she was at
         if (led) Play(Act.Drag, null);                              // flung out of the walk: off her feet
-        if (!thrown) { Play(Rest(), Answers(.35, now) ? "put_down" : null); return; }
+        if (!thrown) { Settled(Answers(.35, now) ? "put_down" : null); return; }
         // Thrown: a toss is fun, a hard throw is not. She glides on in the same clip and says so.
         hardThrow = Math.Sqrt(velocityX * velocityX + velocityY * velocityY) / Math.Max(1, Sized) >= HardThrow; bumps = 0;      // small, she is not thrown "harder" by the same hand
         if (hardThrow) { mind.Feel(Mind.Ev.Hurled); Tell("thrown_hard"); }
@@ -334,6 +349,7 @@ sealed partial class Azusa {
     }
 
     void Hover(Point at) {
+        if (paused) { strokeTurns = 0; strokeTotal = 0; return; }
         long now = clock.ElapsedMilliseconds;
         if (ZoneAt(at) != Zone.Head || clip == Act.Drag || clip == Act.Sleep || clip == Act.Pat || now < strokeReady) { strokeTurns = 0; strokeTotal = 0; strokeX = at.X; strokeAt = now; return; }
         if (now - strokeAt > 600) { strokeTurns = 0; strokeTotal = 0; strokeRun = 0; strokeDirection = 0; }
@@ -349,7 +365,8 @@ sealed partial class Azusa {
         if (strokeTurns >= 3 && strokeTotal > Width * .45) {
             strokeTurns = 0; strokeTotal = 0; strokeReady = now + 3500;
             tapDue = 0; taps = 0;
-            Answer(mind.Stroke(now), "stroke");
+            int answer = mind.Stroke(now);
+            Answer(answer, answer == Act.Contented ? "tap_content" : "stroke");
             answering = true;
         }
     }
@@ -479,7 +496,7 @@ sealed partial class Azusa {
         if (into / Math.Max(1, Sized) >= BumpSpeed) glideAt = now + ImpactMs;
         if (Math.Sqrt(velocityX * velocityX + velocityY * velocityY) < StopSpeed) {
             gliding = false;
-            if (clip == Act.Drag) { if (hardThrow || bumps > 0 || dazed) Play(mind.Dizzy(), null); else Play(Rest(), !bubble.Active && Answers(.3, now) ? "landed" : null); }       // anything that started meanwhile plays on
+            if (clip == Act.Drag) { if (hardThrow || bumps > 0 || dazed) Play(mind.Dizzy(), null); else Settled(!Swung && !bubble.Active && Answers(.3, now) ? "landed" : null); }       // anything that started meanwhile plays on
             hardThrow = dazed = slipped = false; bumps = 0;
         }
         return gliding;

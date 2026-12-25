@@ -155,7 +155,7 @@ sealed partial class Azusa {
     /// <summary>A match is running (League of Legends says so itself): her place is sword practice beside the player.</summary>
     bool Playing { get { return events && evGame && rift != null && rift.InGame; } }
     bool clickThrough;                      // during a match clicks pass through her to the game
-    long nextDownload, nextKillClip, nextDeathClip, nextAssist, nextObjective, nextAllyClip, nextTeamLine;
+    long nextDownload, nextDownloadLine, nextKillClip, nextDeathClip, nextAssist, nextObjective, nextAllyClip, nextTeamLine;
     int milestone;                          // a round number of days together, celebrated after the greeting
     int sessionEvent;                       // set by Windows when the session is locked (1) or unlocked (2)
 
@@ -602,7 +602,7 @@ sealed partial class Azusa {
         if (!evGame && thing >= Happenings.GameStart) thing = 0;
         if (!evDevice) { power = 0; if (thing >= Happenings.Drive && thing <= Happenings.Speakers) thing = 0; }
         if (!evClip) news = ClipWatch.News.None;
-        if (thing == Happenings.Asked) { thing = 0; agents.Ask(); if (evt == 0) evt = Agents.Waiting; }      // Claude Code said so itself, through its hook
+        if (thing == Happenings.Asked) { thing = 0; agents.Ask(); if (evt == 0) evt = Agents.Waiting; else heldAsk = true; }      // Claude Code said so itself, through its hook
         if (thing >= Happenings.GameStart) lastRiftAt = now;
         if (session == 1) { locked = true; bubble.Dismiss(); SaveState(); }
         else if (session == 2) {
@@ -625,11 +625,11 @@ sealed partial class Azusa {
         bool kept = heldEvt == Agents.Finished || heldEvt == Agents.Failed;
         if (evt == 0 || (kept && evt != Agents.Finished && evt != Agents.Failed)) evt = heldEvt;
         if (power != 0) heldPower = 0;          // the newer news of the same thing
-        if (thing != 0) heldThing = 0;
-        if (session != 2 && !answering) {       // the hello, or the news of a task, is shown to its end first
+        if (thing != 0 && (hiddenByQuiet || SameKind(thing, heldThing))) heldThing = 0;
+        if (session != 2 && (!answering || hiddenByQuiet)) {       // the hello, or the news of a task, is shown to its end first
             if (power == 0) power = heldPower;
-            if (thing == 0) thing = heldThing;
-            heldPower = heldThing = 0;
+            if (thing == 0) { thing = heldThing; heldThing = 0; }
+            heldPower = 0;
         }
         heldEvt = 0;
         // Hidden behind a full-screen program nobody would see her answer either. What a helper reported waits like the
@@ -646,11 +646,18 @@ sealed partial class Azusa {
         if (heldAsk) {
             heldAsk = false;
             if (agents.Asking) {
-                if (evt == 0 || evt == Agents.Started) evt = Agents.Waiting;
-                else if (evt != Agents.Waiting) { awaitSince = clock.ElapsedMilliseconds; nextAwaitLine = 0; }      // the celebration first; then she sits down with the question (see Next)
+                if (evt != Agents.Finished && evt != Agents.Failed) evt = Agents.Waiting;
+                else { awaitSince = clock.ElapsedMilliseconds; nextAwaitLine = 0; }      // the celebration first; then she sits down with the question (see Next)
             }
         }
+        if (evt == 0 && power != 0 && thing != 0 && thing < Happenings.GameStart) { heldThing = thing; thing = 0; }       // one after the other
         return false;
+    }
+
+    /// <summary>Two pieces of news about the same thing: the newer one is the one that counts.</summary>
+    static bool SameKind(int a, int b) {
+        return a == b || (a == Happenings.Online || a == Happenings.Offline) && (b == Happenings.Online || b == Happenings.Offline)
+            || (a == Happenings.Headphones || a == Happenings.Speakers) && (b == Happenings.Headphones || b == Happenings.Speakers);
     }
 
     /// <summary>A helper started, finished, failed, stopped, asked, or reported on its own helpers.</summary>
@@ -658,7 +665,7 @@ sealed partial class Azusa {
         taskEnd = now; lastIdle = idle;
         if (evt == Agents.Handed || evt == Agents.Progress) { HelperNews(evt, now, idle); return; }
         if (evt == Agents.Waiting) {            // she waves: the helper needs an answer. Then she sits and waits (see Next).
-            if (!Awaiting || clip != Act.Sit) Play(Act.Greet, "waiting");
+            if (!Awaiting || clip != Act.Sit) { Play(Act.Greet, "waiting"); answering = true; }       // nothing smaller cuts it short
             awaitSince = now; nextAwaitLine = 0;
             return;
         }
@@ -778,7 +785,7 @@ sealed partial class Azusa {
             thing = 0;
             if (now >= nextTeamLine) { nextTeamLine = now + 20000; said = words; Say(Lines.Pick(words, random)); }
         }
-        else if (events && thing == Happenings.Downloaded && now < nextDownload) { thing = 0; if (!bubble.Active) Tell("download_more"); }      // one file after another: a word is enough
+        else if (events && thing == Happenings.Downloaded && now < nextDownload) { thing = 0; if (!bubble.Active && now >= nextDownloadLine) { nextDownloadLine = now + 15000; Tell("download_more"); } }      // one file after another: a word is enough, and not for each
         else if (events && thing == Happenings.Killed && now < nextKillClip) { thing = 0; Tell("kill"); }
         else if (events && thing == Happenings.Died && now < nextDeathClip) { thing = 0; Tell("died"); }
         if (clipAct != 0) { act = clipAct; line = clipLine; }

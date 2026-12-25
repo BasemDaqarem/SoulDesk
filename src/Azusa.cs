@@ -125,7 +125,9 @@ sealed partial class Azusa : Form {
         long now = clock.ElapsedMilliseconds;
         if (paused) return Paused(now);
         if (frozenAt >= 0) { resumed = true; long slept = now - frozenAt; begin += slept; swingAt += slept; danceUntil += slept; fightHoldUntil += slept; holdUntil += slept; stoodAt += slept; nextSelf += slept; if (pauseUntil > 0) pauseUntil += slept; frozenAt = -1;      // the pause is taken out of every clock a clip runs on
-            happenings.Forget();
+            happenings.Forget(); ambient.TakePowerEvent();
+            // Locked and unlocked again meanwhile: that is no return any more.
+            if (System.Threading.Interlocked.CompareExchange(ref sessionEvent, 0, 2) == 2) { locked = false; if (clipWatch != null) clipWatch.Refresh(); }
             if (stoppedShort) { stoppedShort = false; Play(Rest(), null); }
         }
         Demo(now);
@@ -185,6 +187,7 @@ sealed partial class Azusa : Form {
     }
 
     bool stoppedShort;                      // the pause began while she was in the hand or flying: there is nothing to go on with afterwards
+    bool filmGone;                          // ... and the film she sat beside when it began has left the full screen since
     long pausedLook;
 
     /// <summary>
@@ -198,16 +201,23 @@ sealed partial class Azusa : Form {
             bubble.Dismiss();
             if (fadeFrom >= 0) { fadeFrom = -1; dirty = true; }         // she stops in one picture, not between two
             if (!hiddenByQuiet) Present(now, -1);
-            frozenAt = now; pausedLook = 0;
+            frozenAt = now; pausedLook = 0; filmGone = false;
         }
         if (down) WatchPress(now);
         if (now >= pausedLook) {
             pausedLook = now + 500;
             int screen = ScreenNow();
             bool self = trialDir == null && Native.OwnFront();          // her own menu or panel is in front: nothing is decided from that
-            bool away = quiet && screen >= 2 && screen <= 4 && !filming && !Playing;
+            bool full = screen >= 2 && screen <= 4;
+            if (!full) filmGone = true;
+            bool away = quiet && full && (!filming || filmGone) && !(Playing && clickThrough);        // in a match she was already part of she stays: clicks pass through her
             if (!self && away != hiddenByQuiet) StepAside(away);
         }
+        if (hiddenByQuiet || displayOff || sessionEvent == 1) {         // unseen for a minute: her frames are given back here too
+            if (unseenAt < 0) unseenAt = now;
+            else if (unseenAt != long.MaxValue && now - unseenAt > UnseenMs) { unseenAt = long.MaxValue; player.Forget(); }
+        }
+        else unseenAt = -1;
         if (trialDir != null) { RunTrial(now); if (pacer == null) return now + 1000; if (!paused) return now; }
         return now + (down || trialDir != null ? 50 : 250);
     }
@@ -323,6 +333,7 @@ sealed partial class Azusa : Form {
         bool own = sceneOwn;                    // the next step of the story she is telling; anything else ends the story
         sceneOwn = false;
         if (scene != null && !own) EndScene(now);
+        if (frozenAt >= 0) stoppedShort = false;        // chosen by the user during the pause: that is what she goes on with
         FadeFromHere(now);
         if (clip == Act.Fight && next != Act.Fight && shown < 209) fightCutAt = now;     // the sword practice was cut short
         clip = next; begin = now; painted = -1; swingDir = 0; plays++; held = false; calmSeen = 0;

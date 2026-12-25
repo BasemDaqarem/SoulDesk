@@ -498,7 +498,7 @@ static class Tests {
 
     /// <summary>What she says: every line is short, in English, said by one moment only, and not said twice running.</summary>
     static void Words() {
-        string[] banned = { "love you", "in love", "kiss", "sexy", "hot", "body", "date", "darling", "babe", "touch", "naughty", "cuddle", "bed with" };
+        string[] banned = { "love you", "in love", "kiss", "sexy", "hot", "body", "date", "darling", "babe", "touch", "naughty", "cuddle", "bed with", "mmph", "fit inside", "bouncy" };
         string[] often = { "tap_pat", "tap_shy", "tap_joke", "tap_greet", "tap_laugh", "tap_butterfly", "tap_dance", "curious", "heart", "annoyed", "held", "carry", "walk", "thrown", "put_down",
             "start", "done", "kill", "died", "watch", "watch_mid", "fight_quiet", "typing", "music" };
         var where = new System.Collections.Generic.Dictionary<string, string>();
@@ -565,6 +565,11 @@ static class Tests {
             }
         }
         for (int i = 0; i < 60; i++) Check(Array.IndexOf(Lines.All("music.bored"), Lines.Pick("music", "bored", dice, out toned)) >= 0, "bored, she does not ask for a dance");
+        for (int i = 0; i < 60; i++) Check(Array.IndexOf(Lines.All("shot.bored"), Lines.Pick("shot", "bored", dice, out toned)) >= 0, "bored, she only glances at a screenshot: nothing about her hair");
+        foreach (string key in new[] { "slipped", "boing", "landed", "zigzag", "liftoff", "arrived" }) {
+            Check(Lines.Has(key + ".gentle"), "the gentle ones have their own words for the hand: " + key);
+            foreach (string line in Lines.All(key + ".gentle")) Check(line.IndexOf("Hmph", StringComparison.OrdinalIgnoreCase) < 0, "and do not scold: " + line);
+        }
         Lines.Forget();
         // The word while she is cross follows the reason the panel gives.
         Check(Azusa.SulkLine("cross.own") == "sulk_own" && Azusa.SulkLine("cross.taps") == "sulk", "cross by herself she says it is nobody's doing; pestered, she does not");
@@ -1638,14 +1643,33 @@ static class Tests {
         int[] roughly = { Mind.Ev.Shaken, Mind.Ev.TooMany, Mind.Ev.Hurled };
         for (int k = 0; k < Mind.Personalities.Length; k++) {
             int hidden = 0, all = 0;
-            foreach (string from in new[] { "stillness", "daydream", "yawns", "seen_all", "wants_company", "funny_memory" }) foreach (int ev in roughly)
+            foreach (string from in new[] { "stillness", "daydream", "yawns", "seen_all", "wants_company", "funny_memory", "sad_story", "hair_bad" }) foreach (int ev in roughly)
                 for (int seed = 1; seed <= 6; seed++) {
                     time[0] = morning; Mind g = alive(k, 1300 + seed); g.Come(from);
                     for (int i = 0; i < 2; i++) { time[0] = time[0].AddMinutes(1); g.Advance(60, Mind.Doing.Present); }
                     for (int i = 0; i < 3; i++) { g.Feel(ev); time[0] = time[0].AddSeconds(10); g.Advance(10, Mind.Doing.Present); }
-                    all++; if (g.OwnMoment >= 0 && g.Feeling != Mind.Band.Cross && g.WhyKey.EndsWith(".own")) hidden++;
+                    all++; if (g.WhyKey.EndsWith(".own")) hidden++;
                 }
             Check(hidden == 0, "rough handling ends what she was feeling by herself (personality " + k + ": hidden in " + hidden + " of " + all + ")");
+            // Not touched for long, she is hurt by it and not simply longing for a pat; and what the panel advises then does help.
+            int longing = 0, useless = 0, once = 0, twice = 0;
+            foreach (string from in new[] { "funny_memory", "daydream", "wants_company", "dull_book" }) foreach (int ev in new[] { Mind.Ev.Shaken, Mind.Ev.TooMany, Mind.Ev.Hurled, Mind.Ev.Bumped, Mind.Ev.Rushed })
+                for (int seed = 1; seed <= 6; seed++) {
+                    time[0] = morning; Mind g = alive(k, 1500 + seed); g.Put(Mind.Company, 78); g.Put(Mind.Boredom, 60); g.Come(from);
+                    for (int i = 0; i < 2; i++) { time[0] = time[0].AddMinutes(1); g.Advance(60, Mind.Doing.Present); }
+                    for (int i = 0; i < 3; i++) { g.Feel(ev); time[0] = time[0].AddSeconds(10); g.Advance(10, Mind.Doing.Present); }
+                    if (g.Get(Mind.Irk) > 30 && g.Feeling == Mind.Band.Sad && g.Help() != Tongue.T("مسحة على رأسها تفيد")) useless++;
+                    for (int i = 0; i < 6; i++) { if (g.Feeling == Mind.Band.Lonely || g.Feeling == Mind.Band.Bored || g.WhyKey == "calm.missing" || g.WhyKey == "calm.restless") longing++; time[0] = time[0].AddSeconds(30); g.Advance(30, Mind.Doing.Present); }
+                }
+            foreach (int ev in new[] { Mind.Ev.Bumped, Mind.Ev.Rushed })
+                for (int seed = 1; seed <= 6; seed++) {
+                    time[0] = morning; Mind g = alive(k, 1600 + seed); g.Come("funny_memory"); time[0] = time[0].AddMinutes(1); g.Advance(60, Mind.Doing.Present);
+                    g.Feel(ev); if (g.OwnMoment < 0) once++;
+                    time[0] = time[0].AddSeconds(5); g.Advance(5, Mind.Doing.Present); g.Feel(ev); if (g.OwnMoment >= 0) twice++;
+                }
+            Check(longing == 0, "handled roughly, she is not simply longing or bored (personality " + k + ": " + longing + ")");
+            Check(useless == 0, "sore and sad, the panel advises what helps (personality " + k + ": " + useless + ")");
+            Check((once == 0 || k == Mind.Moody) && twice == 0, "one knock does not end her good moment (the moody one takes even that to heart), a second one does (personality " + k + ": " + once + ", " + twice + ")");
         }
         foreach (int k in new[] { Mind.Dynamic, Mind.Moody, Mind.Diligent }) {
             time[0] = morning; Mind g = alive(k, 42); g.Feel(Mind.Ev.TaskFail); bool agree = true;
@@ -1673,6 +1697,8 @@ static class Tests {
         for (int k = 0; k < Mind.Personalities.Length; k++) {
             time[0] = morning; Mind g = alive(k, 8); g.Come("funny_memory"); time[0] = time[0].AddMinutes(2); g.Advance(120, Mind.Doing.Present); g.Feel(Mind.Ev.Won);
             Check(g.WhyKey == "up.won", "after a win the win is the reason, not what she was thinking of (personality " + k + ": " + g.WhyKey + ")");
+            time[0] = time[0].AddMinutes(1); g.Advance(60, Mind.Doing.Present); g.Feel(Mind.Ev.Small);
+            Check(g.WhyKey == "up.won", "... and a small thing after it does not take its place (personality " + k + ": " + g.WhyKey + ")");
         }
         // Hours without a touch let her need grow, and still she does not tell the same few stories over and over.
         for (int k = 0; k < Mind.Personalities.Length; k++) {

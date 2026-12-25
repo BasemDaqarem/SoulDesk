@@ -165,14 +165,15 @@ sealed class Player : IDisposable {
     /// age, each would go just before its turn came round, and every frame would be decoded again on every pass.
     /// </summary>
     void Evict() {
-        int current = wanted.Length > 0 ? wanted[0] >> 16 : -1, behind = wanted.Length > 0 ? (wanted[0] & 0xFFFF) - 10 : 0;
+        int current = wanted.Length > 0 ? wanted[0] >> 16 : -1, head = wanted.Length > 0 ? wanted[0] & 0xFFFF : 0, behind = head - 10, from = 0, to = 0;
+        if (current < 0 || !Act.Loop(current, clips[current].Count, out from, out to) || head < from) from = 0;
         while (bytes > budget) {
             int oldest = -1, own = -1; long best = long.MaxValue, bestOwn = long.MaxValue;
             foreach (var pair in cache) {
                 if (Array.IndexOf(wanted, pair.Key) >= 0) continue;
                 if (pair.Key >> 16 != current) { if (pair.Value.Stamp < best) { best = pair.Value.Stamp; oldest = pair.Key; } }
-                else {      // the one that is needed last: just played, and only then the end of the clip
-                    int f = pair.Key & 0xFFFF; long order = f < behind ? -100000L - f : -f;
+                else {      // the one that is needed last: the way into a loop she is already in, then what was just played, and only then the end of the clip
+                    int f = pair.Key & 0xFFFF; long order = f < from ? -200000L - f : f < behind ? -100000L - f : -f;
                     if (order < bestOwn) { bestOwn = order; own = pair.Key; }
                 }
             }

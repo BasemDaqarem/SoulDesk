@@ -69,6 +69,7 @@ sealed class Happenings : IDisposable {
     /// <summary>After a pause: what happened meanwhile is no news any more. Only a question that was asked is still open.</summary>
     public void Forget() {
         lock (queue) { bool asked = queue.Contains(Asked); queue.Clear(); if (asked) queue.Enqueue(Asked); }
+        drives = Environment.GetLogicalDrives(); online = -1; onlineVotes = 0; soundKnown = false;      // nor is what was plugged in or lost
     }
 
     // ------------------------------------------------------------------ reading

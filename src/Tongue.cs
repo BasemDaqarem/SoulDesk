@@ -80,7 +80,7 @@ static class Tongue {
             if (File.Exists(left)) {
                 var asked = new Settings(left);
                 foreach (string key in new[] { "language", "name" }) if (asked.Text(key, "") != "") settings.Set(key, asked.Text(key, ""));
-                if (!settings.Frozen) { settings.Save(); File.Delete(left); }
+                if (!settings.Frozen && !asked.Frozen) { settings.Save(); File.Delete(left); }
             }
         } catch (IOException) { } catch (UnauthorizedAccessException) { }
         string chosen = settings.Text("language", "");

@@ -252,8 +252,8 @@ sealed class Agents : IDisposable {
                 try {
                     if (!Directory.Exists(root)) continue;
                     foreach (var file in Sessions(root)) {
-                        // The folder's list does not know how far a file has grown that is still held open: a young one is asked itself.
-                        if (file.CreationTimeUtc >= young) { file.Refresh(); if (!file.Exists) continue; }
+                        // The folder's list does not know how far a file has grown that is still held open: a young one is asked itself, and at the first look every one.
+                        if (!started || file.CreationTimeUtc >= young) { file.Refresh(); if (!file.Exists) continue; }
                         // Unknown at the first look: history, skip to its end. Unknown later: created since, all of it is new.
                         if (!offsets.ContainsKey(file.FullName)) offsets[file.FullName] = started ? 0 : file.Length;
                         if (file.LastWriteTimeUtc >= since) recent.Add(new KeyValuePair<DateTime, string>(file.LastWriteTimeUtc, file.FullName));

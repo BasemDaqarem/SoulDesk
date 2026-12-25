@@ -1671,6 +1671,42 @@ static class Tests {
             Check(useless == 0, "sore and sad, the panel advises what helps (personality " + k + ": " + useless + ")");
             Check((once == 0 || k == Mind.Moody) && twice == 0, "one knock does not end her good moment (the moody one takes even that to heart), a second one does (personality " + k + ": " + once + ", " + twice + ")");
         }
+        // Pestered with taps or shaken: it shows at once and has its reason, nothing merry comes to her by herself for eight minutes, and a stroke makes up for it.
+        for (int k = 0; k < Mind.Personalities.Length; k++) {
+            int unseen = 0, merry = 0, sulking = 0;
+            foreach (bool taps in new[] { true, false })
+                for (int seed = 1; seed <= 8; seed++) {
+                    time[0] = morning; Mind g = alive(k, 1700 + seed);
+                    for (int i = 0; i < 40 + seed * 7; i++) { time[0] = time[0].AddMinutes(1); g.Advance(60, Mind.Doing.Present); }
+                    if (taps) { g.Tap(1, Zone.Body, 0); g.Tap(9, Zone.Body, 0); } else for (int i = 0; i < 3; i++) g.Feel(Mind.Ev.Shaken);
+                    Func<bool> shows = () => g.Feeling == Mind.Band.Sad || g.Feeling == Mind.Band.Cross || (g.Feeling == Mind.Band.Calm && g.Mild == Mind.Shade.Low);
+                    if (!shows() || g.Why() == Tongue.T("شيء عكّر خاطرها قبل قليل")) unseen++;
+                    string kept = g.Serialize(), life = g.SerializeLife(1000);
+                    for (int i = 0; i < 15; i++) { time[0] = time[0].AddSeconds(30); g.Advance(30, Mind.Doing.Present); if (i < 5 && !shows()) unseen++; if (g.Feeling == Mind.Band.Happy || g.Feeling == Mind.Band.Excited) merry++; }
+                    time[0] = time[0].AddSeconds(-450); Mind soothed = alive(k, 1700 + seed);
+                    if (taps) { soothed.Tap(1, Zone.Body, 0); soothed.Tap(9, Zone.Body, 0); } else for (int i = 0; i < 3; i++) soothed.Feel(Mind.Ev.Shaken);
+                    time[0] = time[0].AddSeconds(20); soothed.Advance(20, Mind.Doing.Present); soothed.Stroke(0);
+                    if (soothed.Feeling == Mind.Band.Sad || soothed.Feeling == Mind.Band.Cross) sulking++;
+                }
+            Check(unseen == 0, "rough handling shows on her at once and is named (personality " + k + ": " + unseen + ")");
+            Check(merry == 0, "nothing merry comes to her by herself soon after it (personality " + k + ": " + merry + ")");
+            Check(sulking == 0, "a stroke makes up for it (personality " + k + ": " + sulking + ")");
+        }
+        // Left to herself she does not swing between the same two feelings: hardly once a day, taken over many days.
+        for (int k = 0; k < Mind.Personalities.Length; k++) {
+            int swings = 0; const int days = 8;
+            for (int seed = 1; seed <= days; seed++) {
+                time[0] = morning; Mind g = alive(k, 1800 + seed); var turns = new System.Collections.Generic.List<int>();
+                for (int i = 0; i < 14 * 60; i++) { time[0] = time[0].AddMinutes(1); g.Advance(60, Mind.Doing.Present); if (turns.Count == 0 || turns[turns.Count - 1] != g.Feeling) turns.Add(g.Feeling); }
+                for (int i = 3; i < turns.Count; i++) if (turns[i] == turns[i - 2] && turns[i - 1] == turns[i - 3]) swings++;
+            }
+            Check(swings <= days * 3 / 2, "she does not swing between two feelings all day (personality " + k + ": " + swings + " times in " + days + " days)");
+        }
+        {
+            time[0] = morning; Mind g = alive(Mind.Dynamic, 5); g.OwnLife = false; var told = new System.Collections.Generic.HashSet<string>();
+            for (int i = 0; i < 6; i++) { g.Feel(Mind.Ev.TaskDone); if (g.WhyKey == "up.done") { told.Add(g.Why()); Check(g.Why() == g.Why(), "the panel's words stand still"); } time[0] = time[0].AddMinutes(9); g.Advance(540, Mind.Doing.Working); }
+            Check(told.Count >= 5, "one finished task after another has words that take turns (" + told.Count + ")");
+        }
         foreach (int k in new[] { Mind.Dynamic, Mind.Moody, Mind.Diligent }) {
             time[0] = morning; Mind g = alive(k, 42); g.Feel(Mind.Ev.TaskFail); bool agree = true;
             for (int i = 0; i < 12; i++) { time[0] = time[0].AddSeconds(10); g.Advance(10, Mind.Doing.Present); g.Feel(Mind.Ev.Shaken); if (g.Get(Mind.Irk) >= 72 && g.Feeling != Mind.Band.Cross) agree = false; }
@@ -2280,6 +2316,7 @@ static class Tests {
             Settings held;
             using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) held = new Settings(path);
             held.Set("days", 1); held.Save();
+            Check(held.Unread && !new Settings(path).Unread && !new Settings(path + ".none").Unread, "it is known that what the user chose could not be read");
             Check(held.Frozen && new Settings(path).Int("days", 0, 0, 1000) == 40, "a settings file that cannot be read is left as it is");
             using (var busy = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) {
                 var free = new Thread(() => { Thread.Sleep(250); busy.Dispose(); }); free.Start();

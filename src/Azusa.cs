@@ -648,6 +648,10 @@ sealed partial class Azusa : Form {
         auto = settings.Flag("auto", true); link = settings.Flag("helpers", true); speech = settings.Flag("speech", true);
         music = settings.Flag("music", true); breaks = settings.Flag("breaks", true); quiet = settings.Flag("quiet", true); film = settings.Flag("film", true); saver = settings.Flag("saver", true); events = settings.Flag("events", true);
         evGame = settings.Flag("ev_game", true); evClip = settings.Flag("ev_clip", true); evDevice = settings.Flag("ev_device", true); evTyping = settings.Flag("ev_typing", true);
+        if (settings.Unread) {      // perhaps the user turned some of it off: then nothing is watched in this run
+            link = evGame = evClip = evDevice = evTyping = false;
+            Log.Write("settings", new IOException("settings.txt could not be read. Nothing is watched and nothing is saved until the next start."));
+        }
         breakEvery = breakSteps[Math.Max(0, Array.IndexOf(breakSteps, settings.Int("break", 50, 30, 100)))];
         pace = settings.Int("pace", 0, 0, 2); focus = settings.Int("focus", FocusAuto, FocusAuto, FocusGame);
         mind.Select(settings.Int("personality", 0, 0, Mind.Personalities.Length - 1));

@@ -536,6 +536,14 @@ sealed partial class Azusa {
         trialThing = Happenings.Headphones;
         foreach (int w in Wait("headphones during the hello", () => said == "headphones", 2500)) yield return w;
         foreach (int w in Wait("... and the lost connection is still told after them", () => said == "offline", 16000)) yield return w;
+        Ready(); yield return 600;
+        System.Threading.Interlocked.Exchange(ref sessionEvent, 1); yield return 900; trialThing = Happenings.Offline; yield return 900; said = null;
+        trialThing = Happenings.Online; System.Threading.Interlocked.Exchange(ref sessionEvent, 2);
+        foreach (int w in Wait("the connection comes back with the unlocking: the hello", () => said == "back", 2500)) yield return w;
+        foreach (int w in Wait("... and then that it is back, not that it is gone", () => said == "online" || said == "offline", 16000)) yield return w;
+        Expect("... it is the newer news that is told", said == "online");
+        Ready(); yield return 300; TapOn(Zone.Body, 9); yield return TapMs + 100;
+        Expect("pestered with taps: it shows in her mood, with its reason", (mind.Feeling == Mind.Band.Cross || mind.Feeling == Mind.Band.Sad || mind.Mild == Mind.Shade.Low) && mind.Why() == Tongue.T("نقرات كثيرة متتالية"));
         Ready(); yield return 300; mind.Put(Mind.Irk, 90); yield return 200; Location = new Point(reach.Left + 40, Top); Grab(Zone.Body);
         for (int i = 0; i < 70; i++) { Pull(10, 0); yield return 16; }
         yield return 200; Hush(); bubble.Dismiss(); said = null; Release(); Expect("led somewhere while cross: a cross word, and no smile with it", said == "arrived" && saidTone == "cross" && In(Act.Quiet, Act.Folded));

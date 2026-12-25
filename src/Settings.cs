@@ -26,7 +26,7 @@ sealed class Settings {
     }
 
     bool GivesUp(int tries) {
-        if (tries >= 10) { Frozen = true; return true; }
+        if (tries >= 10) { Frozen = Unread = true; return true; }
         System.Threading.Thread.Sleep(100);
         return false;
     }
@@ -41,6 +41,8 @@ sealed class Settings {
 
     /// <summary>When set, nothing is written to disk.</summary>
     public bool Frozen;
+    /// <summary>The file is there but could not be read: what the user has chosen is not known in this run.</summary>
+    public bool Unread { get; private set; }
 
     public string Text(string key, string fallback) { string v; return values.TryGetValue(key, out v) ? v : fallback; }
     public int Int(string key, int fallback, int min, int max) {

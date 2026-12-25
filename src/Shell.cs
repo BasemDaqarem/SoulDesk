@@ -384,7 +384,6 @@ sealed partial class Azusa {
 
     /// <summary>The menu and the windows are made anew with the words of now: after another language or another name.</summary>
     void Reworded() {
-        Text = Tongue.Name;
         // Not at once: this is asked for from inside the very menu or window that is to go.
         BeginInvoke((Action)delegate {
             try {

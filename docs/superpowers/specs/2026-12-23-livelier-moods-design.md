@@ -97,7 +97,7 @@ somebody who does not come; lonely only) and 35 (eyes fall shut, head sinks; tir
 stance through the film's own beginning, played backwards. After a low story she often stands in 33 instead of staying on the stool.
 
 Clip numbers from 36 on (Act.Files + n) are pieces of the files: each has a source file and a first and last frame, and for some a part that swings or is held.
-No new asset files; frame numbers of the first 32 files do not change (33-35 came later) (the modest edition replaces the files and must keep working).
+No new asset files; frame numbers of the first 32 files do not change (33-35 came later).
 
 - Looks between: glance (1: 54-113), hair tuck (1: 110-190), head tilt (1: 318-370), pleased blink (6: 0-36), warm smile (7: 0-28), startled blush (20: 0-24),
   bashful smile (20: 196-219), wink (21: 0-20), looks aside (25: 0-44), chuckle (29: 0-41), short forms of 16, 18, 22 and 30.

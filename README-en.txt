@@ -10,7 +10,9 @@ Installing
   If you got the file straight from its maker and trust it: "More info", then "Run anyway".
   If it came from somewhere else, do not run it; ask its maker for it.
   Your browser may warn you too. With Smart App Control turned on in Windows 11 it may be blocked without a button to run it.
-  She runs on Windows 10 and 11 (64-bit) and needs no internet. Remove her from Apps in the Windows settings.
+  She runs on Windows 10 and 11 (64-bit) and needs no internet. 
+  In the Start menu and under Apps in the Windows settings she is called "Desktop Buddy": start her from the first, remove
+  her from the second.
 
 With the mouse
   One click           She answers, depending on where you click, her nature and her feeling.

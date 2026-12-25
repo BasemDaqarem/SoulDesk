@@ -7,7 +7,7 @@
 ;
 ; For an installation without questions: /VERYSILENT, and /PETNAME="..." for the name she is to have.
 
-; What the program is called here. The editions differ in these lines only.
+; What the program is called here.
 #define App "Desktop Buddy"
 #define AppAr "رفيقة المكتب"
 #define Folder "Desktop Buddy"

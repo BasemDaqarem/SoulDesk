@@ -1051,7 +1051,7 @@ sealed class Mind {
             case Family.Blues: v = (SadAt + 10 - j) / 20 * Clamp((CrossAt + 10 - k) / 20, 0, 1); break;
             case Family.Spirits: v = Clamp((j - ExcitedAt + 10) / 10, 0, 1) * Clamp((e - 35) / 20, 0, 1) * Clamp((45 - k) / 25, 0, 1); break;
             case Family.Restless: v = e < 25 ? 0 : (Level(Boredom) - 35) / 40; break;
-            case Family.Affectionate: v = Math.Max(0, (Level(Company) - 45) / 45) * .8 + bond / 250; break;
+            case Family.Affectionate: v = (Feeling == Band.Lonely ? Math.Max(0, (Level(Company) - 40) / 40) * .8 : .1) + bond / 250; break;      // a need that grows quietly must not crowd out every other story
             case Family.Playful: v = Clamp((j - 50) / 25, 0, 1) * Clamp((e - 35) / 30, 0, 1) * Clamp((45 - k) / 25, 0, 1); break;      // nobody plays while cross
             case Family.Focused: v = working && k < 40 ? 1.2 : .25; break;
             default: v = .35; break;

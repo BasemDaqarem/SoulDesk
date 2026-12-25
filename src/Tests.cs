@@ -1594,6 +1594,20 @@ static class Tests {
             Check(dull == 0, "a match ends her boredom and her longing (personality " + k + ": " + dull + ")");
             Check(weak == 0 && awake == 0, "she is not in high spirits without strength, nor yawning wide awake (personality " + k + ": " + weak + ", " + awake + ")");
         }
+        // Hours without a touch let her need grow, and still she does not tell the same few stories over and over.
+        for (int k = 0; k < Mind.Personalities.Length; k++) {
+            int twice = 0, narrated = 0;
+            for (int seed = 1; seed <= 4; seed++) {
+                time[0] = morning; Mind g = alive(k, 1100 + seed); g.Put(Mind.Bond, 45); var when = new System.Collections.Generic.Dictionary<int, long>(); long now = 1000000;
+                for (int i = 0; i < 240; i++) {
+                    time[0] = time[0].AddSeconds(90); now += 90000; g.Advance(90, Mind.Doing.Present);
+                    int story = g.Plan(now, true); if (story < 0) continue;
+                    long before; if (when.TryGetValue(story, out before) && now - before < 20 * 60000) twice++;
+                    when[story] = now; narrated++; g.Begin(story, now); g.Told(story, now);
+                }
+            }
+            Check(narrated > 800 && twice * 100 <= narrated * 9, "alone for hours beside the user she still tells ever new stories (personality " + k + ": " + twice + " of " + narrated + " within twenty minutes)");
+        }
         // What has happened goes on in the story after it, whoever she is.
         foreach (int[] pair in new[] { new[] { Mind.Ev.Stroke, Mind.Family.Affectionate }, new[] { Mind.Ev.TapPlay, Mind.Family.Playful }, new[] { Mind.Ev.Music, Mind.Family.Playful }, new[] { Mind.Ev.Won, Mind.Family.Spirits }, new[] { Mind.Ev.Lost, Mind.Family.Blues } }) {
             int fits = 0, all = 0;

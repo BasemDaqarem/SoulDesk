@@ -5,6 +5,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Globalization;
 using System.IO;
+using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Windows.Media.Imaging;
 
@@ -134,8 +135,7 @@ sealed class Scratch : IDisposable {
     public byte[] Canvas = new byte[0];   // the window-sized frame being drawn
     public byte[] FileA = new byte[0], FileB = new byte[0];   // the two packed pictures as read from the clip (they only grow)
     public FramePool Pool;                // where finished frames get their memory from; none: a new array each time
-    public byte[] Rows = new byte[0];     // the frame after the horizontal pass of the resampler
-    public int[] Sum = new int[0];        // one output row being accumulated
+    public float[] Rows = new float[0];   // the rows the resampler is working on
     GCHandle pin; Bitmap wrapper; int fullW, fullH;
 
     public void Size(int w, int h) {
@@ -274,6 +274,10 @@ sealed class Clip : IDisposable {
                 uint* op = (uint*)(full + (long)y * w * 4);
                 int first = -1, last = -1;
                 for (int x = 0; x < w; x++, cp += 3) {
+                    if (x + 8 <= w && *(ulong*)(mp + x) == 0) {      // more than half of a picture is empty: eight pixels at once
+                        ulong* empty = (ulong*)(op + x); empty[0] = 0; empty[1] = 0; empty[2] = 0; empty[3] = 0;
+                        x += 7; cp += 21; continue;
+                    }
                     uint a = mp[x];
                     if (a == 0) { op[x] = 0; continue; }
                     if (first < 0) first = x;
@@ -367,10 +371,14 @@ static unsafe class Resampler {
             if (half.Length < hw * hh * 4) { half = new byte[hw * hh * 4]; if (level == 0) scratch.HalfA = half; else scratch.HalfB = half; }
             fixed (byte* from = source, to = half)
                 for (int r = 0; r < hh; r++) {
-                    byte* a = from + ((long)(box.Top + 2 * r) * sourceWidth + box.Left) * 4, b = a + (long)sourceWidth * 4, o = to + (long)r * hw * 4;
-                    for (int i = 0; i < hw * 4; i += 4, a += 8, b += 8) {
-                        o[i] = (byte)((a[0] + a[4] + b[0] + b[4] + 2) >> 2); o[i + 1] = (byte)((a[1] + a[5] + b[1] + b[5] + 2) >> 2);
-                        o[i + 2] = (byte)((a[2] + a[6] + b[2] + b[6] + 2) >> 2); o[i + 3] = (byte)((a[3] + a[7] + b[3] + b[7] + 2) >> 2);
+                    uint* a = (uint*)from + (long)(box.Top + 2 * r) * sourceWidth + box.Left, b = a + sourceWidth, o = (uint*)to + (long)r * hw;
+                    for (int i = 0; i < hw; i++, a += 2, b += 2) {
+                        uint p = a[0], q = a[1], s = b[0], t = b[1];
+                        if ((p | q | s | t) == 0) { o[i] = 0; continue; }
+                        // Two channels of a pixel at a time: each has room for the sum of four and the rounding.
+                        uint even = (p & 0x00FF00FF) + (q & 0x00FF00FF) + (s & 0x00FF00FF) + (t & 0x00FF00FF) + 0x00020002;
+                        uint odd = (p >> 8 & 0x00FF00FF) + (q >> 8 & 0x00FF00FF) + (s >> 8 & 0x00FF00FF) + (t >> 8 & 0x00FF00FF) + 0x00020002;
+                        o[i] = even >> 2 & 0x00FF00FF | (odd >> 2 & 0x00FF00FF) << 8;
                     }
                 }
             // The half-size picture starts where the box started and is twice as coarse.
@@ -383,7 +391,8 @@ static unsafe class Resampler {
     /// <summary>For each output position: the first source position and the weights of its neighbours.</summary>
     sealed class Taps {
         public int From, To;            // output range [From, To)
-        public int[] First, Weights;    // Weights holds Width entries per output position
+        public int[] First;
+        public float[] Weights;         // Width entries per output position, whole numbers that add up to One
         public int Width;
     }
 
@@ -403,7 +412,7 @@ static unsafe class Resampler {
             Width = (int)Math.Ceiling(2 * radius) + 1
         };
         int n = Math.Max(0, t.To - t.From);
-        t.First = new int[n]; t.Weights = new int[n * t.Width];
+        t.First = new int[n]; t.Weights = new float[n * t.Width];
         var raw = new float[t.Width];
         for (int d = 0; d < n; d++) {
             float centre = (t.From + d + .5f - origin) / scale;
@@ -415,7 +424,7 @@ static unsafe class Resampler {
             int skip = Math.Max(0, sourceFrom - first);
             t.First[d] = first + skip;
             for (int i = skip; i < t.Width; i++)
-                if (first + i < sourceTo && sum != 0) t.Weights[d * t.Width + i - skip] = (int)Math.Round(raw[i] / sum * One);
+                if (first + i < sourceTo && sum != 0) t.Weights[d * t.Width + i - skip] = (float)Math.Round(raw[i] / sum * One);
             if (t.First[d] + t.Width > sourceTo) {      // shift the window back inside the box
                 int shift = Math.Min(t.First[d] + t.Width - sourceTo, t.First[d] - sourceFrom);
                 if (shift > 0) {
@@ -427,50 +436,82 @@ static unsafe class Resampler {
         return t;
     }
 
-    static byte Clamp(int value) { value = (value + One / 2) >> Shift; return (byte)(value < 0 ? 0 : value > 255 ? 255 : value); }
+    /// <summary>
+    /// The four channels of a pixel are one vector, so the processor weighs and adds them together. Whole numbers up to 2^24 are
+    /// exact in these vectors and no sum here comes near that, so the result is the one that whole-number arithmetic gives.
+    /// "Settle" takes a sum back to 0..255, rounded to the nearest (halves upwards): the last bits of a number are lost when 2^23
+    /// is added, which leaves the whole number in the low byte of each channel.
+    /// </summary>
+    static readonly Vector4 unit = new Vector4(1f / One), half = new Vector4(1f / (2 * One)), most = new Vector4(255), whole = new Vector4(8388608);
 
     static void Draw(Scratch scratch, byte[] picture, int sourceWidth, Rectangle box, float x, float y, float kx, float ky, int w, int h) {
         Taps across = Plan(x, kx, box.Left, box.Right, w), down = Plan(y, ky, box.Top, box.Bottom, h);
-        int ow = across.To - across.From, oh = down.To - down.From;
-        if (ow <= 0 || oh <= 0 || across.Width > box.Width || down.Width > box.Height) return;
-        if (scratch.Rows.Length < box.Height * ow * 4) scratch.Rows = new byte[box.Height * ow * 4];
-        if (scratch.Sum.Length < ow * 4) scratch.Sum = new int[ow * 4];
-        fixed (byte* source = picture, rows = scratch.Rows, canvas = scratch.Canvas)
-        fixed (int* weightsX = across.Weights, weightsY = down.Weights, firstX = across.First, sum = scratch.Sum) {
-            // Horizontal pass: every source row of the box becomes one row of the output width.
-            int tapsX = across.Width;
-            for (int r = 0; r < box.Height; r++) {
-                byte* line = source + ((long)(box.Top + r) * sourceWidth) * 4, output = rows + (long)r * ow * 4;
-                for (int d = 0; d < ow; d++, output += 4) {
-                    int* weight = weightsX + d * tapsX;
-                    byte* p = line + (long)firstX[d] * 4;
-                    int b = 0, g = 0, red = 0, a = 0;
-                    for (int i = 0; i < tapsX; i++, p += 4) {
-                        if (p[3] == 0) continue;            // transparent neighbours add nothing
-                        int k = weight[i];
-                        b += p[0] * k; g += p[1] * k; red += p[2] * k; a += p[3] * k;
-                    }
-                    if (a == 0) *(uint*)output = 0;
-                    else { output[0] = Clamp(b); output[1] = Clamp(g); output[2] = Clamp(red); output[3] = Clamp(a); }
-                }
-            }
-            // Vertical pass, one output row at a time.
+        int ow = across.To - across.From, oh = down.To - down.From, tapsX = across.Width, tapsY = down.Width;
+        if (ow <= 0 || oh <= 0 || tapsX > box.Width || tapsY > box.Height) return;
+        // Rows that went through the horizontal pass, as many as one output row needs, used in turn.
+        int room = (tapsY * ow + box.Width) * 4;
+        if (scratch.Rows.Length < room) scratch.Rows = new float[room];
+        Vector4 toUnit = unit, up = half, top = most, lift = whole, zero = Vector4.Zero;
+        int* first = stackalloc int[tapsY], last = stackalloc int[tapsY], held = stackalloc int[tapsY];      // of each kept row: where the figure begins and ends in it, and which row it is
+        Vector4** lines = stackalloc Vector4*[tapsY]; float* factors = stackalloc float[tapsY];
+        uint* bits = stackalloc uint[4];
+        for (int i = 0; i < tapsY; i++) held[i] = -1;
+        fixed (byte* source = picture, canvas = scratch.Canvas)
+        fixed (float* rows = scratch.Rows, weightsX = across.Weights, weightsY = down.Weights)
+        fixed (int* firstX = across.First) {
+            Vector4* wide = (Vector4*)rows + tapsY * ow - box.Left;             // one source row as vectors
             for (int d = 0; d < oh; d++) {
-                for (int i = 0; i < ow * 4; i++) sum[i] = 0;
-                int* weight = weightsY + d * down.Width;
-                for (int i = 0; i < down.Width; i++) {
-                    int k = weight[i];
-                    if (k == 0) continue;
-                    byte* line = rows + (long)(down.First[d] + i - box.Top) * ow * 4;
-                    for (int j = 0; j < ow * 4; j++) sum[j] += line[j] * k;
+                int taps = 0, from = ow, to = 0;
+                for (int i = 0; i < tapsY; i++) {
+                    float share = weightsY[d * tapsY + i];
+                    if (share == 0) continue;
+                    int r = down.First[d] + i, slot = r % tapsY;
+                    Vector4* kept = (Vector4*)rows + slot * ow;
+                    if (held[slot] != r) {          // horizontal pass: a source row becomes a row of the output width
+                        uint* line = (uint*)source + (long)r * sourceWidth;
+                        int left = box.Left, right = box.Right, begin = ow, end = 0;
+                        while (left < right && line[left] == 0) left++;             // nothing comes of what lies outside the figure
+                        while (right > left && line[right - 1] == 0) right--;
+                        int clear = Math.Min(box.Right, right + tapsX);
+                        for (int c = Math.Max(box.Left, left - tapsX); c < clear; c++) {
+                            uint v = line[c];
+                            wide[c] = v == 0 ? zero : new Vector4(v & 0xFF, v >> 8 & 0xFF, v >> 16 & 0xFF, v >> 24);
+                        }
+                        for (int o = 0; o < ow; o++) {
+                            int start = firstX[o];
+                            if (start >= right || start + tapsX <= left) continue;
+                            float* weight = weightsX + o * tapsX; Vector4* p = wide + start;
+                            Vector4 sum = p[0] * weight[0];
+                            for (int t = 1; t < tapsX; t++) sum += p[t] * weight[t];
+                            kept[o] = Vector4.Min(Vector4.Max(sum * toUnit + up, zero), top) + lift - lift;
+                            if (o < begin) begin = o;
+                            end = o + 1;
+                        }
+                        held[slot] = r; first[slot] = begin; last[slot] = end;
+                    }
+                    if (last[slot] == 0) continue;
+                    lines[taps] = kept; factors[taps] = share; taps++;
+                    if (first[slot] < from) from = first[slot];
+                    if (last[slot] > to) to = last[slot];
                 }
-                byte* output = canvas + ((long)(down.From + d) * w + across.From) * 4;
-                for (int j = 0; j < ow; j++, output += 4) {
-                    byte a = Clamp(sum[j * 4 + 3]);
-                    if (a == 0) { *(uint*)output = 0; continue; }
+                // Vertical pass, one output row at a time. The canvas is empty: only the figure's part of the row is written.
+                uint* output = (uint*)canvas + (long)(down.From + d) * w + across.From;
+                for (int i = 0; i < taps; i++) {            // outside its own part a kept row still holds an older one
+                    int slot = (int)((lines[i] - (Vector4*)rows) / ow);
+                    for (int o = from; o < first[slot]; o++) lines[i][o] = zero;
+                    for (int o = Math.Max(from, last[slot]); o < to; o++) lines[i][o] = zero;
+                    if (from < first[slot]) first[slot] = from;
+                    if (to > last[slot]) last[slot] = to;
+                }
+                for (int o = from; o < to; o++) {
+                    Vector4 sum = zero;
+                    for (int i = 0; i < taps; i++) sum += lines[i][o] * factors[i];
+                    sum = Vector4.Min(Vector4.Max(sum * toUnit + up, zero), top) + lift;
+                    *(Vector4*)bits = sum;
+                    uint a = bits[3] & 0xFF;
+                    if (a == 0) continue;
                     // The filter can overshoot slightly; premultiplied colour may never exceed its alpha.
-                    output[0] = Math.Min(a, Clamp(sum[j * 4])); output[1] = Math.Min(a, Clamp(sum[j * 4 + 1]));
-                    output[2] = Math.Min(a, Clamp(sum[j * 4 + 2])); output[3] = a;
+                    output[o] = Math.Min(a, bits[0] & 0xFF) | Math.Min(a, bits[1] & 0xFF) << 8 | Math.Min(a, bits[2] & 0xFF) << 16 | a << 24;
                 }
             }
         }

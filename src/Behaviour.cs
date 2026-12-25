@@ -108,7 +108,7 @@ sealed partial class Azusa {
     bool shownNews;                         // the bubble on screen is news (a task, the battery, the match), not small talk
     readonly long[] touchTimes = { long.MinValue / 2, long.MinValue / 2, long.MinValue / 2, long.MinValue / 2 };
     int touchAt;
-    static readonly string[] smallTalk = { "heart", "heart_dance", "annoyed", "curious", "held", "stroke", "carry", "walk", "thrown", "wiggle", "dizzy", "rushed", "thrown_hard", "bumped", "put_down", "sit", "sulk", "sulk_own", "fight_quiet", "game_back" };
+    static readonly string[] smallTalk = { "heart", "heart_dance", "annoyed", "curious", "held", "stroke", "carry", "walk", "thrown", "wiggle", "dizzy", "rushed", "thrown_hard", "bumped", "slipped", "boing", "landed", "zigzag", "liftoff", "arrived", "download_more", "put_down", "sit", "sulk", "sulk_own", "fight_quiet", "game_back" };
     static bool Small(string key) { return key.StartsWith("tap_") || key.StartsWith("self_") || key.StartsWith("watch_") || key.StartsWith("work_") || Array.IndexOf(smallTalk, key) >= 0; }
 
     /// <summary>
@@ -135,11 +135,14 @@ sealed partial class Azusa {
             case Act.Pat: case Act.PatBrief: return "tap_pat";
             case Act.Shy: case Act.Bashful: return "tap_shy";
             case Act.DanceBrief: return "tap_dance";
-            case Act.Warm: case Act.Pleased: case Act.Contented: return "tap_warm";
-            case Act.Chuckle: case Act.Giggle: return "tap_chuckle";
+            case Act.Warm: case Act.Pleased: return "tap_warm";
+            case Act.Contented: return "tap_content";
+            case Act.Chuckle: return "tap_chuckle";
+            case Act.Giggle: return "tap_giggle";
             case Act.Wink: return "tap_wink";
             case Act.Aside: return "tap_aside";
-            case Act.Pout: case Act.Huff: return "tap_pout";
+            case Act.Pout: return "tap_pout";
+            case Act.Huff: return "tap_huff";
             case Act.Joke: return "tap_joke";
             case Act.Laugh: return "tap_laugh";
             case Act.Butterfly: return "tap_butterfly";
@@ -152,7 +155,7 @@ sealed partial class Azusa {
     /// <summary>A match is running (League of Legends says so itself): her place is sword practice beside the player.</summary>
     bool Playing { get { return events && evGame && rift != null && rift.InGame; } }
     bool clickThrough;                      // during a match clicks pass through her to the game
-    long nextKillClip, nextDeathClip, nextAssist, nextObjective, nextAllyClip, nextTeamLine;
+    long nextDownload, nextKillClip, nextDeathClip, nextAssist, nextObjective, nextAllyClip, nextTeamLine;
     int milestone;                          // a round number of days together, celebrated after the greeting
     int sessionEvent;                       // set by Windows when the session is locked (1) or unlocked (2)
 
@@ -161,6 +164,7 @@ sealed partial class Azusa {
         else if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock) System.Threading.Interlocked.Exchange(ref sessionEvent, 2);
     }
 
+    bool heldAsk;                           // ... and among it a question, which something else came before
     int heldEvt, heldPower, heldThing;      // what happened while she was in the user's hand or the computer was locked
     bool locked;                            // the session is locked: nobody is looking
     int missed;                             // tasks that finished while the user was away
@@ -257,7 +261,7 @@ sealed partial class Azusa {
     /// </summary>
     void Tell(string key) {
         string tone = toneTaken ? takenTone : mind.Tone; bool toned;
-        if (mind.Gentle && (tone == "cross" || key == "annoyed" || key == "thrown_hard" || key == "battery") && Lines.Has(key + ".gentle")) tone = "gentle";      // she asks, she does not scold
+        if (mind.Gentle && (tone == "cross" || key == "annoyed" || key == "thrown_hard" || key == "slipped" || key == "battery") && Lines.Has(key + ".gentle")) tone = "gentle";      // she asks, she does not scold
         string text = Lines.Pick(key, tone, random, out toned);
         said = key; saidTone = toned ? tone : null;
         Say(text);
@@ -335,13 +339,24 @@ sealed partial class Azusa {
         EndScene(now);
         // A low story does not end in the smile she stands with: on her stool she stays seated, or stands without a smile, for a good part of the time until the next.
         // At the lively pace the next story would follow in seconds: low, she takes her time.
-        if (low && (trialDir == null || trialGlimpse) && (clip == Act.Stare || clip == Act.Sigh || clip == Act.Tearful)) { nextSelf = Math.Max(nextSelf, now + 14000 + random.Next(12000)); glimpse = true;
-            bool tears = clip != Act.Tearful && mind.Feeling == Mind.Band.Sad && trialDir == null && random.Next(2) == 0;       // sad, she is as often near to tears as lost in thought
+        if (low && (trialDir == null || trialGlimpse) && mind.Feeling != Mind.Band.Happy && mind.Feeling != Mind.Band.Excited) { nextSelf = Math.Max(nextSelf, now + 14000 + random.Next(12000)); glimpse = true;
+            bool tears = Seated(clip) && clip != Act.Tearful && mind.Feeling == Mind.Band.Sad && trialDir == null && random.Next(2) == 0;       // sad, she is as often near to tears as lost in thought
             Hold((int)Math.Min(nextSelf - now, tears ? 12000 : 25000 + random.Next(20000)));
             if (tears) return Act.Tearful;
-            return clip == Act.Stare && trialDir == null && random.Next(100) < 60 ? Upright() : Act.Stare;       // having sat there already, she more often gets up and stands, without a smile
+            return AfterLow(clip, Upright(), trialDir != null || random.Next(100) >= 60);
         }
         return Act.Idle;
+    }
+
+    static bool Seated(int clip) { return clip == Act.Stare || clip == Act.Sigh || clip == Act.Tearful; }
+
+    /// <summary>
+    /// What a low story passes into, by its last clip. On her stool she stays there; having sat there already, she more often gets
+    /// up. From her feet she stands on without a smile. "upright": the way of standing her feeling asks for.
+    /// </summary>
+    internal static int AfterLow(int last, int upright, bool stay) {
+        if (Seated(last)) return last == Act.Stare && !stay ? upright : Act.Stare;
+        return upright == last ? Act.Quiet : upright;
     }
 
     /// <summary>Standing without a smile, in the way of her feeling: sad, often with her eyes on the ground; cross, often with folded arms (the gentle ones do not).</summary>
@@ -507,13 +522,17 @@ sealed partial class Azusa {
         LeftAlone(now, idle, was);
     }
 
+    int ScreenNow() { return trialDir == null ? Native.ScreenState() : trialScreen ? trialState : 0; }
+
+    void StepAside(bool away) { hiddenByQuiet = away; Native.ShowWindow(Handle, away ? Native.SW_HIDE : Native.SW_SHOWNOACTIVATE); }
+
     /// <summary>
     /// What has the screen: a game, a film, a presentation, or nothing in particular. From that she takes her small seat
     /// beside a film, steps aside for a full-screen program, and lets clicks through to a match.
     /// </summary>
     void SenseScreen(long now) {
         // Stay out of the way of full-screen apps, games and presentations.
-        int screen = trialDir == null ? Native.ScreenState() : trialScreen ? trialState : 0;
+        int screen = ScreenNow();
         bool busyNow = screen >= 2 && screen <= 4;
         string front = "", title = ""; bool self = false; IntPtr frontWindow = IntPtr.Zero;
         // Only when something depends on it: with films and events both turned off she does not look what the program is.
@@ -545,15 +564,15 @@ sealed partial class Azusa {
             if (!filming && fits) EnterFilm(now, frontWindow);
             else if (filming && !fits) LeaveFilm();
         }
+        if (clickThrough && !Playing) cheerUntil = Math.Max(cheerUntil, now + 1000);       // the match has ended in this very look: she stays to tell how
         bool busyScreen = quiet && busyNow && now >= cheerUntil && !Playing && !filming;       // she stays for a match she reacts to, and for a film
         if (Playing != clickThrough) {          // over a game a click meant for the game must not land on her
             clickThrough = Playing; lastRiftAt = now;
             Native.ClickThrough(Handle, clickThrough);
         }
         if (busyScreen != hiddenByQuiet) {
-            hiddenByQuiet = busyScreen;
             if (busyScreen) { bubble.Dismiss(); gliding = false; }      // unseen she would never come to rest, and count as in the hand
-            Native.ShowWindow(Handle, busyScreen ? Native.SW_HIDE : Native.SW_SHOWNOACTIVATE);
+            StepAside(busyScreen);
         }
         if (filmHello && !hiddenByQuiet) { filmHello = false; if (now >= nextFilmHello) { nextFilmHello = now + 20 * 60000; Tell("watch_full"); } }
         if (gameBack && !hiddenByQuiet) { gameBack = false; if (Chats("game_back", 1, 30 * 60000, false, now)) Tell("game_back"); }
@@ -601,9 +620,13 @@ sealed partial class Azusa {
     bool HeldBack(ref int evt, ref int power, ref int thing, int session, uint idle) {
         // Whatever happens while she is in the user's hand, or while the computer is locked, waits until
         // she is free again: a finished task is still celebrated, a plugged charger still noticed.
+        if (heldEvt == Agents.Waiting && !agents.Asking) heldEvt = 0;           // answered meanwhile
+        if (evt == Agents.Waiting || heldEvt == Agents.Waiting) heldAsk = true;
         bool kept = heldEvt == Agents.Finished || heldEvt == Agents.Failed;
         if (evt == 0 || (kept && evt != Agents.Finished && evt != Agents.Failed)) evt = heldEvt;
-        if (session != 2) {
+        if (power != 0) heldPower = 0;          // the newer news of the same thing
+        if (thing != 0) heldThing = 0;
+        if (session != 2 && !answering) {       // the hello, or the news of a task, is shown to its end first
             if (power == 0) power = heldPower;
             if (thing == 0) thing = heldThing;
             heldPower = heldThing = 0;
@@ -619,6 +642,14 @@ sealed partial class Azusa {
             lastIdle = idle;
             return true;
         }
+        if (evt != 0) { if (power != 0) heldPower = power; if (thing != 0) heldThing = thing; }      // the task is told now; this after it
+        if (heldAsk) {
+            heldAsk = false;
+            if (agents.Asking) {
+                if (evt == 0 || evt == Agents.Started) evt = Agents.Waiting;
+                else if (evt != Agents.Waiting) { awaitSince = clock.ElapsedMilliseconds; nextAwaitLine = 0; }      // the celebration first; then she sits down with the question (see Next)
+            }
+        }
         return false;
     }
 
@@ -631,7 +662,7 @@ sealed partial class Azusa {
             awaitSince = now; nextAwaitLine = 0;
             return;
         }
-        if (evt == Agents.Stopped) { if (clip != Rest()) Play(Rest(), null); return; }     // helpers may still be at work in the background: then she stays at hers
+        if (evt == Agents.Stopped) { if (!Telling && clip != Rest()) Play(Rest(), null); return; }     // helpers may still be at work in the background: then she stays at hers
         if (evt == Agents.Finished) { finished++; if (idle > 60000 && !Watching && !filming) missed++; }     // watching a film without a touch is not being away
         int answer = mind.TaskEvent(evt, finished, now);
         bool party = answer == Act.Dance && finished % 5 == 0;
@@ -747,6 +778,7 @@ sealed partial class Azusa {
             thing = 0;
             if (now >= nextTeamLine) { nextTeamLine = now + 20000; said = words; Say(Lines.Pick(words, random)); }
         }
+        else if (events && thing == Happenings.Downloaded && now < nextDownload) { thing = 0; if (!bubble.Active) Tell("download_more"); }      // one file after another: a word is enough
         else if (events && thing == Happenings.Killed && now < nextKillClip) { thing = 0; Tell("kill"); }
         else if (events && thing == Happenings.Died && now < nextDeathClip) { thing = 0; Tell("died"); }
         if (clipAct != 0) { act = clipAct; line = clipLine; }
@@ -761,7 +793,7 @@ sealed partial class Azusa {
         else if (events && thing == Happenings.Offline) { on = Mind.On.BadNews; line = "offline"; }
         else if (events && thing == Happenings.Online) { on = Mind.On.GoodNews; line = "online"; }
         else if (events && thing == Happenings.Drive) { on = Mind.On.NewThing; line = "drive"; }
-        else if (events && thing == Happenings.Downloaded) { on = Mind.On.GoodNews; line = "download"; }
+        else if (events && thing == Happenings.Downloaded) { nextDownload = now + (trialDir != null ? 3000 : 25000); on = Mind.On.GoodNews; line = "download"; }
         else if (events && thing == Happenings.Headphones) { on = Mind.On.NewThing; line = "headphones"; }
         else if (events && thing == Happenings.Speakers) { on = Mind.On.NewThing; line = "speakers"; }
         else if (events && thing == Happenings.GameStart && now >= cheerUntil) { cheerUntil = now + 160L * 1000 / Clip.Fps; act = Act.Cheer; line = "game"; }
@@ -792,7 +824,7 @@ sealed partial class Azusa {
             if (act == Act.Idle) { Answer(act, line); return false; }       // not in the mood to dance: a word about the song
         }
         else if (breaks && !Playing && !Telling && ambient.WorkMinutes(now) >= breakEvery) { ambient.RestTaken(now); act = mind.Taking >= Mind.Side.Low ? Act.CoffeeQuiet : Act.Coffee; line = "break"; }
-        else if (events && !Playing && DateTime.Now.Hour < 5 && idle < 60000 && now >= nextLate) { nextLate = now + LateGapMs; act = mind.Taking == Mind.Side.Good ? Act.Tilt : Act.Bored; line = "late"; }      // in high spirits she does not droop
+        else if (events && !Playing && !Telling && DateTime.Now.Hour < 5 && idle < 60000 && now >= nextLate) { nextLate = now + LateGapMs; act = mind.Taking == Mind.Side.Good ? Act.Tilt : Act.Bored; line = "late"; }      // in high spirits she does not droop
         if (act == 0 && on >= 0) act = mind.Answer(on, now);      // how she feels decides the clip, and the same feeling colours the words
         if (act == 0) return false;
         tapDue = 0; taps = 0;

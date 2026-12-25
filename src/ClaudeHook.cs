@@ -82,8 +82,12 @@ static class ClaudeHook {
         } catch (Exception error) { return error.Message; }
     }
 
+    const string NotJson = "ملف settings.json فيه خطأ في الكتابة (ليس JSON سليماً).";
     static Dictionary<string, object> Parse(string json) {
-        var root = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = 1 << 26 }.DeserializeObject(json) as Dictionary<string, object>;
+        Dictionary<string, object> root;
+        // The parser's own message holds the text it could not read, keys and all, and this one is shown in a box: only that it failed is said.
+        try { root = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = 1 << 26 }.DeserializeObject(json) as Dictionary<string, object>; }
+        catch (ArgumentException) { throw new FormatException(Tongue.T(NotJson)); } catch (InvalidOperationException) { throw new FormatException(Tongue.T(NotJson)); }
         if (root == null) throw new FormatException("settings.json is not a JSON object");
         return root;
     }

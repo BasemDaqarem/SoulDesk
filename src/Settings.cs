@@ -11,12 +11,32 @@ sealed class Settings {
 
     public Settings(string file) {
         path = file;
-        try {
-            foreach (string line in File.ReadAllLines(path, Encoding.UTF8)) {
-                int cut = line.IndexOf('=');
-                if (cut > 0) values[line.Substring(0, cut).Trim()] = line.Substring(cut + 1).Trim();
+        // Only a file that is not there means a new user. One that cannot be read just now (a virus scanner, a backup) is
+        // tried again for a second; after that nothing is saved in this run, so that what it holds is not written over.
+        for (int tries = 1; ; tries++)
+            try {
+                foreach (string line in File.ReadAllLines(path, Encoding.UTF8)) {
+                    int cut = line.IndexOf('=');
+                    if (cut > 0) values[line.Substring(0, cut).Trim()] = line.Substring(cut + 1).Trim();
+                }
+                return;
             }
-        } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            catch (FileNotFoundException) { return; } catch (DirectoryNotFoundException) { return; }
+            catch (IOException) { if (GivesUp(tries)) return; } catch (UnauthorizedAccessException) { if (GivesUp(tries)) return; }
+    }
+
+    bool GivesUp(int tries) {
+        if (tries >= 10) { Frozen = true; return true; }
+        System.Threading.Thread.Sleep(100);
+        return false;
+    }
+
+    /// <summary>A date as it is kept, the same whatever calendar Windows is set to.</summary>
+    public static string DayText(DateTime day) { return day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); }
+    /// <summary>The date that was kept; MinValue when there is none. A year before 2000 was written in another calendar by an earlier version: also none.</summary>
+    public static DateTime DayOf(string text) {
+        DateTime day;
+        return DateTime.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out day) && day.Year >= 2000 ? day : DateTime.MinValue;
     }
 
     /// <summary>When set, nothing is written to disk.</summary>
@@ -32,14 +52,15 @@ sealed class Settings {
     public void Set(string key, int value) { values[key] = value.ToString(CultureInfo.InvariantCulture); }
     public void Set(string key, bool value) { values[key] = value ? "1" : "0"; }
 
-    /// <summary>Writes to a temporary file first so a crash cannot leave half a settings file.</summary>
+    /// <summary>Writes to a temporary file first, and waits until it is really on the disk, so neither a crash nor a power cut can leave half a settings file.</summary>
     public void Save() {
         if (Frozen) return;
         try {
             var text = new StringBuilder();
             foreach (var pair in values) text.Append(pair.Key).Append('=').Append(pair.Value).Append("\r\n");
             string temp = path + ".tmp";
-            File.WriteAllText(temp, text.ToString(), new UTF8Encoding(false));
+            byte[] bytes = new UTF8Encoding(false).GetBytes(text.ToString());
+            using (var file = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None)) { file.Write(bytes, 0, bytes.Length); file.Flush(true); }
             if (File.Exists(path)) File.Replace(temp, path, null); else File.Move(temp, path);
         } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }

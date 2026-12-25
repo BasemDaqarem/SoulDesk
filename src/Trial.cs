@@ -259,7 +259,7 @@ sealed partial class Azusa {
             Afresh(); yield return 60;
             int y = (top + Height) / 2, x = (int)(Width * (.5 + way * held)); hand = new Point(Left + x, Top + y); Press(new Point(x, y), hand);
             foreach (int w in Sweep(way * area.Width * .62, 20, -20, 420, 1)) yield return w;
-            foreach (int w in Wait("swung into the " + (way > 0 ? "right" : "left") + " edge, held " + (held > 0 ? "by her outer side" : "in the middle") + ": she hits it and flies back", () => !down && gliding && said == "bumped" && Math.Sign(velocityX) == -way, 400)) yield return w;
+            foreach (int w in Wait("swung into the " + (way > 0 ? "right" : "left") + " edge, held " + (held > 0 ? "by her outer side" : "in the middle") + ": she hits it, says that she slipped, and flies back", () => !down && gliding && said == "slipped" && Math.Sign(velocityX) == -way, 400)) yield return w;
             Release(); yield return 60; gliding = false;
         }
         // Brought there quickly, but braked: she is set down, not hurt.
@@ -267,7 +267,7 @@ sealed partial class Azusa {
             Afresh(); yield return 60; Location = new Point(way > 0 ? reach.Right - Width - 900 : reach.Left + 900, Top); Grab(Zone.Body);
             foreach (int w in Sweep(way * (900 + DragStart + 20), 15, 10, 520, 1)) yield return w;
             yield return 150; bool still = down && !gliding; Release();
-            Expect("brought quickly to the edge by a hand that brakes: she stays in it (" + (way > 0 ? "right" : "left") + ")", still && !gliding && said != "bumped");
+            Expect("brought quickly to the edge by a hand that brakes: she stays in it (" + (way > 0 ? "right" : "left") + ")", still && !gliding && said != "bumped" && said != "slipped");
         }
         // The same, held by her outer side, until the pointer itself stands at the end of the screen, and let go of at once.
         foreach (int way in new[] { 1, -1 }) {
@@ -275,14 +275,14 @@ sealed partial class Azusa {
             int y = (top + Height) / 2, x = (int)(Width * (.5 + way * .3)); hand = new Point(Left + x, Top + y); Press(new Point(x, y), hand);
             foreach (int w in Sweep(way > 0 ? all.Right + 2 - hand.X : all.Left - 3 - hand.X, 15, 10, 520, 1)) yield return w;
             yield return 120; Release();
-            Expect("the pointer brakes at the very end of the screen: she is set down, not thrown (" + (way > 0 ? "right" : "left") + ")", !gliding && said != "bumped");
+            Expect("the pointer brakes at the very end of the screen: she is set down, not thrown (" + (way > 0 ? "right" : "left") + ")", !gliding && said != "bumped" && said != "slipped");
         }
         // Brought to the edge as one puts something down there: she stays.
         foreach (int way in new[] { 1, -1 }) {
             Play(Act.Idle, null); mind.Settle(); mind.Put(Mind.Bond, 20); Centre(); yield return 60; said = null; Grab(Zone.Body);
             foreach (int w in Sweep(way * (area.Width / 2.0 - Width * .32 + 10), 30, 20, 900, 1)) yield return w;
             yield return 150; bool stayed = down; Release(); yield return 100;
-            Expect("carried to the edge and set down there: she stays (" + (way > 0 ? "right" : "left") + ")", stayed && !gliding && said != "bumped");
+            Expect("carried to the edge and set down there: she stays (" + (way > 0 ? "right" : "left") + ")", stayed && !gliding && said != "bumped" && said != "slipped");
             // Then she stretches out her arms: she moves in just as far as she needs.
             Play(Act.Heart, null); yield return 900; int side = (int)(Width * Room(Act.Heart));
             Expect("at the edge she makes room for her arms", Left >= area.Left - side && Right <= area.Right + side);
@@ -407,10 +407,10 @@ sealed partial class Azusa {
         Release();
         Expect("the button coming up afterwards changes nothing", gliding && velocityX > 0);
         foreach (int w in Wait("the bounce comes to rest", () => !gliding, 5000)) yield return w;
-        Expect("the wall was felt, and she is inside the screen and away from it", said == "bumped" && Inside() && Left > area.Left);
+        Expect("the wall was felt, and she is inside the screen and away from it", said == "slipped" && Inside() && Left > area.Left);
         yield return 600; Play(Act.Idle, null);
         // Set down briskly on the floor: the hand goes a little too far and stops by itself. That is no throw.
-        Location = new Point(area.Left + 600, area.Bottom - Height - 260); yield return 100; said = null;
+        Location = new Point(area.Left + 600, area.Bottom - Height - 260); yield return 100; Hush(); said = null;
         Grab(Zone.Body); Pull(0, -DragStart - 4);
         foreach (int far in new[] { 20, 45, 60, 60, 50, 35, 22, 12, 6, 3, 1 }) { Pull(0, far); yield return 16; }
         yield return 60;
@@ -446,6 +446,86 @@ sealed partial class Azusa {
         yield return 600; Play(Act.Idle, null); Centre();
     }
 
+    /// <summary>A clean start for one step: she stands in the middle, with nothing said and nothing remembered.</summary>
+    void Ready() { gliding = false; Afresh(); Hush(); bubble.Dismiss(); nextDizzy = nextWalkLine = 0; said = null; }
+
+    /// <summary>What she says to being bounced, landed and led about; the pause; news that comes together, or while nobody is there.</summary>
+    IEnumerable<int> Extras(Rectangle area) {
+        Section("words for the hand");
+        Rectangle reach = Reach(area, Width, Height);
+        Ready(); yield return 200; Location = new Point(reach.Left + 60, Top); Play(Act.Drag, null); int irk = mind.Get(Mind.Irk); Fly(-.55 * Math.Max(1, Sized), 0, clock.ElapsedMilliseconds);
+        foreach (int w in Wait("a soft bounce off the edge is fun", () => said == "boing", 1500)) yield return w;
+        foreach (int w in Wait("... it hurts nobody, and she stands again", () => !gliding && clip == Act.Idle && mind.Get(Mind.Irk) == irk, 5000)) yield return w;
+        Ready(); yield return 200; Play(Act.Drag, null); Fly(.3, 0, clock.ElapsedMilliseconds);
+        foreach (int w in Wait("a short flight without a wall: a word about the landing", () => said == "landed" && clip == Act.Idle, 4000)) yield return w;
+        Ready(); yield return 200; Location = new Point(reach.Left + 40, Top); Grab(Zone.Body);
+        for (int i = 0; i < 70; i++) { Pull(10, 0); yield return 16; }
+        Expect("led: she speaks of the walk", said == "walk" && carry == Carry.Walk); Hush(); bubble.Dismiss(); said = null;
+        Pull(0, -Height / 4); Expect("lifted out of the walk: her feet left without her", said == "liftoff" && carry == Carry.Float); Release(); yield return 200;
+        Ready(); yield return 200; Location = new Point(reach.Left + 40, Top); Grab(Zone.Body);
+        for (int i = 0; i < 70; i++) { Pull(10, 0); yield return 16; }
+        yield return 200; Hush(); bubble.Dismiss(); said = null; Release(); Expect("led a good way and let go: a word about the place", said == "arrived" && clip == Act.Idle);
+        Ready(); yield return 200; Grab(Zone.Body); Pull(DragStart + 4, 0); said = null;
+        for (int i = 0; i < 9; i++) { Pull(i / 3 % 2 == 0 ? 24 : -24, 0); yield return 16; }
+        Expect("led quickly to and fro on the ground: zig and zag", said == "zigzag" && carry == Carry.Walk); Release(); yield return 200;
+
+        Section("paused");
+        Ready(); yield return 300;
+        Say("Task done!"); Location = new Point(reach.Right - Width - 300, Top); Play(Act.Drag, null); Fly(1.5, 0, clock.ElapsedMilliseconds); yield return 40;
+        paused = true; yield return 400; int x = Left, played = plays; irk = mind.Get(Mind.Irk);
+        Expect("paused in flight: she stops, whole, and her bubble is gone", !gliding && !bubble.Active && fadeFrom < 0);
+        Grab(Zone.Body); yield return 2600; Expect("a long press during the pause is not answered", plays == played); Release();
+        TapOn(Zone.Head, 2); yield return 800; Expect("nor is a tap", plays == played);
+        Grab(Zone.Body); for (int i = 0; i < 24; i++) { Pull(i / 2 % 2 == 0 ? 40 : -40, 0); yield return 16; }
+        for (int i = 0; i < 6; i++) { Pull(-60, 0); yield return 16; }
+        Release(); Expect("moved and swung about during the pause: she is only somewhere else", !gliding && !down && Left < x && plays == played && mind.Get(Mind.Irk) == irk);
+        x = Left; trialState = 3; trialScreen = true; trialFront = "chrome";
+        foreach (int w in Wait("a full-screen program during the pause: she makes room", () => hiddenByQuiet, 2000)) yield return w;
+        trialScreen = false; foreach (int w in Wait("... and is back after it", () => !hiddenByQuiet, 2000)) yield return w;
+        trialState = Native.ScreenFull;
+        happenings.Post(Happenings.Downloaded); said = null; paused = false; yield return 100;
+        foreach (int w in Wait("the pause ends: she stands", () => clip == Act.Idle, 1000)) yield return w;
+        foreach (int w in Stay("... where she was put, without flying off, and tells nothing old", () => !gliding && Left == x && said == null, 1500)) yield return w;
+
+        Section("news that comes together");
+        Ready(); nextDownload = 0; yield return 200; trialThing = Happenings.Downloaded;
+        foreach (int w in Wait("a download: she is glad", () => Fits(Mind.On.GoodNews) && said == "download", 2000)) yield return w;
+        nextDownload = clock.ElapsedMilliseconds + 10000; bubble.Dismiss(); played = plays; trialThing = Happenings.Downloaded;
+        foreach (int w in Wait("the next one right after it: a word, and the clip is not begun again", () => said == "download_more" && plays == played, 2000)) yield return w;
+        Ready(); nextDownload = 0; yield return 600;
+        string second = trialSession.Replace("session.jsonl", "second.jsonl"), first = trialSession;
+        Entry(UserEntry); trialSession = second; Entry(UserEntry); trialSession = first;
+        foreach (int w in Wait("two sessions at work", () => agents.Busy && clip == Act.Work, 24000)) yield return w;       // a new file is found within twenty seconds
+        yield return 1500;
+        System.Threading.Interlocked.Exchange(ref sessionEvent, 1); yield return 900;
+        Entry(EndEntry); yield return 1200; Happenings.Signal(Path.Combine(dir, "signals.txt"), "waiting"); yield return 1500; said = null;
+        Expect("behind the lock one finished, and the other has a question", locked && agents.Asking);
+        System.Threading.Interlocked.Exchange(ref sessionEvent, 2);
+        foreach (int w in Wait("unlocked: first what finished", () => said == "done" && Pleased, 2500)) yield return w;
+        foreach (int w in Wait("then she sits down with the question", () => clip == Act.Sit && said == "waiting_sit", 24000)) yield return w;
+        System.Threading.Interlocked.Exchange(ref sessionEvent, 1); yield return 900;
+        Happenings.Signal(Path.Combine(dir, "signals.txt"), "waiting"); yield return 900;
+        trialSession = second; Entry(UserEntry); yield return 1500; said = null;
+        System.Threading.Interlocked.Exchange(ref sessionEvent, 2);
+        foreach (int w in Stay("a question that was answered meanwhile is not asked again", () => said != "waiting" && said != "waiting_sit", 3000)) yield return w;
+        Entry(StopEntry); trialSession = first; Entry(StopEntry);
+        foreach (int w in Wait("both are stopped", () => !agents.Busy, 5000)) yield return w;
+        Ready(); yield return 600;
+        System.Threading.Interlocked.Exchange(ref sessionEvent, 1); yield return 900; trialThing = Happenings.Online; yield return 900; said = null;
+        System.Threading.Interlocked.Exchange(ref sessionEvent, 2);
+        foreach (int w in Wait("unlocked: the hello", () => said == "back", 2500)) yield return w;
+        int hello = clip; foreach (int w in Stay("the hello is not cut short by the network", () => clip == hello && said == "back", 1500)) yield return w;
+        foreach (int w in Wait("that comes after it", () => said == "online", 16000)) yield return w;
+
+        Section("after a low story");
+        Ready(); mind.Put(Mind.Irk, 90); auto = true; trialGlimpse = true; SetPace(1, clock.ElapsedMilliseconds); yield return 200; string words;
+        Play(SceneStart(Scenes.Find("sulk_melt"), clock.ElapsedMilliseconds, out words), words);
+        Expect("cross: her arms are folded", clip == Act.Folded && scene != null);
+        foreach (int w in Wait("the story ends", () => scene == null, 60000)) yield return w;
+        Expect("and she stands on without a smile", sceneDone && (clip == Act.Quiet || clip == Act.Folded || clip == Act.Sorrow));
+        trialGlimpse = false; auto = false; SetPace(0, clock.ElapsedMilliseconds); Ready(); yield return 400;
+    }
+
     IEnumerable<int> Trial() {
         string claude = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
         if (claude == null || Environment.GetEnvironmentVariable("CODEX_HOME") == null || !Directory.Exists(Path.Combine(claude, "projects", "trial"))) {
@@ -471,7 +551,7 @@ sealed partial class Azusa {
         Expect("no helper is seen as busy in an empty test folder", !agents.Busy);
         SetHeight(DefaultHeight); Centre();
         string part = Environment.GetEnvironmentVariable("AZUSA_TRIAL_PART");       // only one part, for work on it
-        if (part != null) { foreach (int w in part == "carry" ? Carrying(area) : part == "sweep" ? Sweeps(area) : Throws(area)) yield return w; yield break; }
+        if (part != null) { foreach (int w in part == "carry" ? Carrying(area) : part == "sweep" ? Sweeps(area) : part == "extra" ? Extras(area) : Throws(area)) yield return w; yield break; }
 
         // ------------------------------------------------------------ every clip
         Section("every clip is shown");
@@ -815,6 +895,7 @@ sealed partial class Azusa {
         foreach (int w in Wait("the baron for the player's side: she is glad", () => Fits(Mind.On.Team) && said == "objective_big", 2000)) yield return w;
         league.Time = 1500; league.Add("GameEnd", "\"Result\":\"Win\""); rift.Poll();
         foreach (int w in Wait("victory: her victory dance", () => Fits(Mind.On.Won) && said == "won", 2000)) yield return w;
+        Expect("... and it is really said: the closing screen has not hidden her", bubble.Active && !hiddenByQuiet);
         yield return 600;
         Expect("the match is over for her, she takes clicks again, and the result shows over the closing screen", !Playing && !Native.IsClickThrough(Handle) && !hiddenByQuiet);
         cheerUntil = 0;
@@ -1192,6 +1273,7 @@ sealed partial class Azusa {
         foreach (int w in Wait("... and she works on", () => clip == Act.Work, 14000)) yield return w;
         trialGlimpse = false; Entry(StopEntry);
         foreach (int w in Wait("the task is stopped", () => !agents.Busy && clip == Act.Idle, 5000)) yield return w;
+        foreach (int w in Extras(area)) yield return w;
         TogglePanel((ToolStripMenuItem)menu.Items[0]); yield return 2500;
         Expect("the feelings panel opens and draws", panel != null && !panel.IsDisposed && panel.Visible);
         TogglePanel((ToolStripMenuItem)menu.Items[0]);

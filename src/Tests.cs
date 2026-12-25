@@ -815,7 +815,7 @@ static class Tests {
 
     /// <summary>The stories she tells by herself: the catalogue keeps its rules, and the choice follows her feeling without repeating itself.</summary>
     static void Stories() {
-        int[] allowed = { Act.Bored, Act.Coffee, Act.Butterfly, Act.Sit, Act.Curious, Act.Dance, Act.Shy, Act.Joke, Act.Read, Act.Mirror, Act.Glad, Act.Heart, Act.Laugh, Act.Work, Act.Victory, Act.Cheer, Scenes.Walk,
+        int[] allowed = { Act.Bored, Act.Coffee, Act.Butterfly, Act.Sit, Act.Curious, Act.Dance, Act.Joke, Act.Read, Act.Mirror, Act.Glad, Act.Heart, Act.Laugh, Act.Work, Act.Victory, Act.Cheer, Scenes.Walk,
             Act.Glance, Act.Hair, Act.Tilt, Act.Pleased, Act.Warm, Act.Startled, Act.Bashful, Act.Wink, Act.Aside, Act.Chuckle, Act.CuriousBrief, Act.DanceBrief, Act.PatBrief, Act.GladBrief, Act.GreetBrief,
             Act.Sulk, Act.Pout, Act.Away, Act.Puzzled, Act.Tearful, Act.Sigh, Act.Stare, Act.Perch, Act.CoffeeQuiet, Act.ReadQuiet, Act.ReadAmused, Act.Quiet, Act.Longing, Act.Drowsy,
             Act.Breath, Act.Huff, Act.Dull, Act.Downcast, Act.Folded, Act.Sorrow, Act.Contented, Act.Giggle, Act.Demure, Act.Thrilled };
@@ -873,6 +873,18 @@ static class Tests {
             perFamily[s.Family]++; if (!special) open[s.Family]++;
         }
         for (int f = 0; f < Mind.Family.Count; f++) Check(perFamily[f] >= 6 && open[f] >= 4, "every kind has six stories, four of them for everyone and any time: " + Mind.Family.English[f]);
+        // A low story does not pass into the smile she stands with: she stays on her stool, or stands on without a smile.
+        int lowEnds = 0;
+        foreach (Scene s in Scenes.All) {
+            if (s.Family != Mind.Family.Tired && s.Family != Mind.Family.Sulky && s.Family != Mind.Family.Blues) continue;
+            int end = s.Steps[s.Steps.Length - 1].Clip; bool onStool = Array.IndexOf(stool, end) >= 0;
+            foreach (int way in new[] { Act.Quiet, Act.Folded, Act.Sorrow }) foreach (bool stay in new[] { false, true }) {
+                int then = Azusa.AfterLow(end, way, stay);
+                Check((onStool && then == Act.Stare) || ((!onStool || end == Act.Stare) && (then == Act.Quiet || then == Act.Folded || then == Act.Sorrow)), "after the low story " + s.Name + " no smile and no jump onto the stool");
+            }
+            if (!onStool) lowEnds++;
+        }
+        Check(lowEnds >= 15, "and many of them end on her feet (" + lowEnds + ")");
         foreach (string key in Lines.Keys) if (key.StartsWith("self_") && key.IndexOf('.') < 0) Check(spoken.Contains(key), "every line of her own is said in some story: " + key);
         for (int band = 0; band < Mind.Band.Names.Length; band++) {
             int suits = 0, sad = 0; foreach (Scene s in Scenes.All) if (s.Suits(band) && s.Only == 0) { suits++; if ((Scenes.Low & 1 << band) != 0 && s.Family == Mind.Family.Affectionate) sad++; }
@@ -1622,6 +1634,46 @@ static class Tests {
             Check(dull == 0, "a match ends her boredom and her longing (personality " + k + ": " + dull + ")");
             Check(weak == 0 && awake == 0, "she is not in high spirits without strength, nor yawning wide awake (personality " + k + ": " + weak + ", " + awake + ")");
         }
+        // Handled roughly while she is at something of her own, she shows it, whoever she is; a tap does not undo it, and nothing of it is left behind.
+        int[] roughly = { Mind.Ev.Shaken, Mind.Ev.TooMany, Mind.Ev.Hurled };
+        for (int k = 0; k < Mind.Personalities.Length; k++) {
+            int hidden = 0, all = 0;
+            foreach (string from in new[] { "stillness", "daydream", "yawns", "seen_all", "wants_company", "funny_memory" }) foreach (int ev in roughly)
+                for (int seed = 1; seed <= 6; seed++) {
+                    time[0] = morning; Mind g = alive(k, 1300 + seed); g.Come(from);
+                    for (int i = 0; i < 2; i++) { time[0] = time[0].AddMinutes(1); g.Advance(60, Mind.Doing.Present); }
+                    for (int i = 0; i < 3; i++) { g.Feel(ev); time[0] = time[0].AddSeconds(10); g.Advance(10, Mind.Doing.Present); }
+                    all++; if (g.OwnMoment >= 0 && g.Feeling != Mind.Band.Cross && g.WhyKey.EndsWith(".own")) hidden++;
+                }
+            Check(hidden == 0, "rough handling ends what she was feeling by herself (personality " + k + ": hidden in " + hidden + " of " + all + ")");
+        }
+        foreach (int k in new[] { Mind.Dynamic, Mind.Moody, Mind.Diligent }) {
+            time[0] = morning; Mind g = alive(k, 42); g.Feel(Mind.Ev.TaskFail); bool agree = true;
+            for (int i = 0; i < 12; i++) { time[0] = time[0].AddSeconds(10); g.Advance(10, Mind.Doing.Present); g.Feel(Mind.Ev.Shaken); if (g.Get(Mind.Irk) >= 72 && g.Feeling != Mind.Band.Cross) agree = false; }
+            Check(agree && g.Feeling == Mind.Band.Cross, "a failure and then a shaking: sad at first, and cross when it is too much (personality " + k + ")");
+            time[0] = morning; g = alive(k, 42); agree = true; bool scolded = false;
+            for (int i = 0; i < 10; i++) { if (g.TaskEvent(Agents.Failed, 0, 0) == Act.Scold) { scolded = true; if (g.Feeling != Mind.Band.Cross) agree = false; } time[0] = time[0].AddMinutes(2); g.Advance(120, Mind.Doing.Working); }
+            Check(agree && scolded, "when she scolds over a failure she is cross, and not only her face (personality " + k + ")");
+            // The sadness that turned to anger leaves no weight behind: later she is where the shaking alone would have left her, less the failure itself.
+            var later = new double[2];
+            for (int n = 0; n < 2; n++) {
+                time[0] = morning; Mind calmer = alive(k, 42); calmer.OwnLife = false; if (n == 1) calmer.Feel(Mind.Ev.TaskFail);
+                for (int i = 0; i < 10; i++) calmer.Feel(Mind.Ev.Shaken);
+                for (int i = 0; i < 45; i++) { time[0] = time[0].AddMinutes(1); calmer.Advance(60, Mind.Doing.Playing); }
+                later[n] = calmer.Get(Mind.Joy);
+            }
+            Check(later[0] - later[1] < 7, "three quarters of an hour later nothing of it weighs on her (personality " + k + ": " + later[0].ToString("0") + " and " + later[1].ToString("0") + ")");
+        }
+        {
+            time[0] = morning; Mind g = alive(Mind.Dynamic, 42); g.OwnLife = false; g.Feel(Mind.Ev.TooMany); g.Feel(Mind.Ev.Shaken);
+            double sore = g.Get(Mind.Irk); g.Tap(1, Zone.Body, 0);
+            Check(sore >= 30 && g.Feeling != Mind.Band.Happy && g.Feeling != Mind.Band.Excited, "still sore, she does not beam after a single tap (" + sore.ToString("0") + ")");
+            g.Feel(Mind.Ev.Stroke); Check(g.Get(Mind.Irk) < sore, "a stroke does soothe her");
+        }
+        for (int k = 0; k < Mind.Personalities.Length; k++) {
+            time[0] = morning; Mind g = alive(k, 8); g.Come("funny_memory"); time[0] = time[0].AddMinutes(2); g.Advance(120, Mind.Doing.Present); g.Feel(Mind.Ev.Won);
+            Check(g.WhyKey == "up.won", "after a win the win is the reason, not what she was thinking of (personality " + k + ": " + g.WhyKey + ")");
+        }
         // Hours without a touch let her need grow, and still she does not tell the same few stories over and over.
         for (int k = 0; k < Mind.Personalities.Length; k++) {
             int twice = 0, narrated = 0;
@@ -1854,12 +1906,34 @@ static class Tests {
                 bool heard = false; for (int i = 0; i < 10; i++) { Thread.Sleep(50); if (off.Poll(1000 + i * 3000) != 0) heard = true; }
                 Check(!heard && !off.Busy, "turned off, she follows no session");
             }
+            // A session file that its program still holds open: the folder's list lags behind, and what is in it is history all the same.
+            string open = Path.Combine(codex, "rollout-open.jsonl");
+            using (var writer = new FileStream(open, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete)) {
+                byte[] old = System.Text.Encoding.ASCII.GetBytes("{\"timestamp\":\"2026-01-01T00:00:00Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\"}}\n{\"timestamp\":\"2026-01-01T00:00:00Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\"}}\n");
+                writer.Write(old, 0, old.Length); writer.Flush();
+                using (var beside = new Agents()) { int told = 0; for (int i = 0; i < 12; i++) { Thread.Sleep(30); told |= beside.Poll(1000 + i * 3000); } Check(told == 0, "started beside an open session, she does not celebrate what is long done"); }
+            }
+            File.Delete(open);
             using (var agents = new Agents()) {
                 long now = 1000;
                 Func<int> wait = () => { int got = 0; for (int i = 0; i < 60 && got == 0; i++) { Thread.Sleep(50); got = agents.Poll(now += 50); } return got; };
                 Check(agents.Poll(now) == 0 && !agents.Busy, "old history starts nothing");
                 string[] kinds = { "task_started", "exec_approval_request", "task_complete", "task_started", "turn_aborted", "task_started", "error" };
                 int[] expect = { Agents.Started, Agents.Waiting, Agents.Finished, Agents.Started, Agents.Stopped, Agents.Started, Agents.Failed };
+                {   // The mark of a failed request may stand far along its line, after a long message.
+                    string entry = "{\"parentUuid\":\"x\",\"isSidechain\":false,";
+                    File.AppendAllText(session, entry + "\"type\":\"user\",\"message\":{}}\n"); Check(wait() == Agents.Started, "a prompt starts a task");
+                    File.AppendAllText(session, entry + "\"message\":{\"content\":\"" + new string('m', 900) + "\"},\"isApiErrorMessage\":true,\"type\":\"assistant\"}\n");
+                    Check(wait() == Agents.Failed && !agents.Busy, "a failed request is seen wherever it says so");
+                }
+                {   // Half a line at the end of a file is no answer to a question.
+                    string asking = Path.Combine(codex, "rollout-ask.jsonl"), line = "{\"timestamp\":\"2026-01-01T00:00:00Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"";
+                    File.WriteAllText(asking, line + "task_started\"}}\n"); Check(wait() == Agents.Started, "a task that will ask");
+                    File.AppendAllText(asking, line + "exec_approval_request\"}}\n{\"timest"); Check(wait() == Agents.Waiting, "it asks");
+                    for (int i = 0; i < 20; i++) { Thread.Sleep(20); agents.Poll(now += 400); }
+                    Check(agents.Asking, "half a line is not an answer");
+                    File.AppendAllText(asking, "amp\":0}\n" + line + "task_complete\"}}\n"); Check(wait() == Agents.Finished && !agents.Asking, "and it ends as usual");
+                }
                 for (int i = 0; i < kinds.Length; i++) {
                     File.AppendAllText(rollout, "{\"timestamp\":\"2026-01-01T00:00:00Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"" + kinds[i] + "\"}}\n");
                     int got = wait();
@@ -2065,6 +2139,14 @@ static class Tests {
                 Check(!seen(Happenings.Downloaded), "an ordinary rename is not a download");
                 File.Move(Path.Combine(root, "big.zip.crdownload"), Path.Combine(root, "big.zip"));
                 Check(seen(Happenings.Downloaded), "a finished download is noticed");
+                File.WriteAllText(Path.Combine(root, "~WRD0001.tmp"), "x");
+                File.Move(Path.Combine(root, "~WRD0001.tmp"), Path.Combine(root, "report.docx"));
+                Check(!seen(Happenings.Downloaded), "Word saving a document is not a download");
+                for (int i = 0; i < 5; i++) things.Post(Happenings.Downloaded);
+                things.Post(Happenings.Won);
+                Check(things.Take(now += 50) == Happenings.Downloaded && things.Take(now += 50) == Happenings.Won && things.Take(now += 50) == 0, "several of a kind at once are told once, and hide nothing behind them");
+                things.Post(Happenings.Killed); things.Post(Happenings.Asked); things.Post(Happenings.Won); things.Forget();
+                Check(things.Take(now += 50) == Happenings.Asked && things.Take(now += 50) == 0, "after a pause only the open question is left");
                 Happenings.Signal(signal, "waiting");
                 Check(seen(Happenings.Asked), "the hook's signal arrives");
                 Check(!seen(Happenings.Asked), "and only once");
@@ -2167,6 +2249,28 @@ static class Tests {
             File.WriteAllText(path, "height=99999\nnonsense\nauto=maybe\n");
             var bad = new Settings(path);
             Check(bad.Int("height", 564, 200, 1152) == 564 && bad.Flag("auto", true), "out-of-range values fall back");
+            // Held by another program just now, it is not an empty one: nothing in it is written over.
+            File.WriteAllText(path, "days=40\r\n");
+            Settings held;
+            using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) held = new Settings(path);
+            held.Set("days", 1); held.Save();
+            Check(held.Frozen && new Settings(path).Int("days", 0, 0, 1000) == 40, "a settings file that cannot be read is left as it is");
+            using (var busy = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) {
+                var free = new Thread(() => { Thread.Sleep(250); busy.Dispose(); }); free.Start();
+                held = new Settings(path); free.Join();
+            }
+            Check(!held.Frozen && held.Int("days", 0, 0, 1000) == 40, "one that is busy for a moment is waited for");
+            var before = Thread.CurrentThread.CurrentCulture;
+            try {
+                Thread.CurrentThread.CurrentCulture = new System.Globalization.CultureInfo("ar-SA");
+                Check(Settings.DayText(new DateTime(2026, 12, 25)) == "2026-12-25" && Settings.DayOf("2026-12-25") == new DateTime(2026, 12, 25), "a day is kept alike under every calendar");
+                Check(Settings.DayOf("1448-07-16") == DateTime.MinValue && Settings.DayOf("") == DateTime.MinValue, "a day in another calendar is no day");
+            } finally { Thread.CurrentThread.CurrentCulture = before; }
+            foreach (string broken in new[] { "{ \"key\": \"sk-secret\" // mine\n }", "{ \"key\": \"sk-secret\" \"b\": 1 }", "{ \"key\": \"sk-secret", "[\"sk-secret\"" }) {
+                string told = null;
+                try { ClaudeHook.Apply(broken, true, "C:\\x\\Azusa.exe"); } catch (FormatException error) { told = error.Message; }
+                Check(told != null && told.IndexOf("secret", StringComparison.Ordinal) < 0, "what is wrong with settings.json is told without showing what is in it");
+            }
         } finally { File.Delete(path); }
         Say("settings ok");
     }

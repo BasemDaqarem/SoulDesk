@@ -631,6 +631,8 @@ sealed class Mind {
     /// become routine, or was small to begin with, only loosens its hold.
     /// </summary>
     void Turn(int ev, double felt, double harm) {
+        // Handled roughly, she does not go on as if nothing had happened: whatever she was feeling by herself is over.
+        if (harm >= 5 && (ev == Ev.TooMany || ev == Ev.Shaken || ev == Ev.Hurled || ev == Ev.Bumped || ev == Ev.Rushed) && band != Band.Cross) { spell = false; if (Held) Release(.3); return; }
         if (!Held) return;
         int b = Moments[moment].Band;
         bool low = b == Band.Bored || b == Band.Lonely || b == Band.Sad || b == Band.Cross, merry = b == Band.Happy || b == Band.Excited;
@@ -652,11 +654,13 @@ sealed class Mind {
     void Stir(int ev, int was, double damp, double harm) {
         int to = turns[ev];
         if (harm >= 5) badAt = alive;
+        if (harm >= 5 && stirred == Band.Sad && irk >= CrossAt) { stirred = -1; Release(0); if (to >= 0) return; }       // one thing too many: the sadness turns to anger
         if (to < 0) { if (harm >= 5 && stirred >= 0 && stirred <= Band.Excited) { stirred = -1; Release(0); } return; }       // handled roughly: no gladness hides that
         bool good = to == Band.Happy, played = ev == Ev.Tap || ev == Ev.DoubleTap || ev == Ev.TapPlay || ev == Ev.Tossed;
         double full = Clamp((damp - .3) / .4, 0, 1);
         if (!good) { badAt = alive; if (Fed) to = Band.Cross; }
-        if (good ? was == Band.Happy || was == Band.Excited : was == Band.Sad || was == Band.Cross) {      // she feels so already: it goes on a little
+        if (played && Level(Irk) >= 30) return;         // nor is all forgotten after one tap while she is still sore
+        if (good ? was == Band.Happy || was == Band.Excited : was == to || was == Band.Cross) {      // she feels so already: it goes on a little
             if (stirred >= 0 && full >= .25) stirredUntil = Math.Max(stirredUntil, alive + 60 * full * 2);
             return;
         }
@@ -935,6 +939,10 @@ sealed class Mind {
         get {
             if (moment < 0 || stirred >= 0 || (!Held && alive - Math.Max(momentSince, lastHeld) > 900)) return -1;
             int b = Moments[moment].Band, f = Feeling;
+            // Something newer and real that makes her glad is the better reason.
+            if (f == Band.Happy || f == Band.Excited)
+                for (int k = 0; k < causeCount; k++)
+                    if (causes[k].Ev >= 0 && turns[causes[k].Ev] == Band.Happy && causes[k].Cheer >= .5 && (Clock() - causes[k].At).TotalSeconds < alive - momentSince) return -1;
             if (Held && b == Band.Calm && Moments[moment].Force > 0 && f == Band.Happy && LastCause(true, 45) < 0) return moment;       // a contented one lifted her a little further than it was meant to
             if (f == Band.Sad && b >= Band.Bored && LastCause(false, 45) < 0) return moment;       // and a dull or a tiring one can take her further down
             if (f != Band.Calm) return b == f || ((f == Band.Happy || f == Band.Excited) && (b == Band.Happy || b == Band.Excited)) ? moment : -1;
@@ -942,7 +950,7 @@ sealed class Mind {
             switch (shade) {
                 case Shade.Plain: return b == Band.Calm ? moment : -1;
                 case Shade.Drowsy: return b == Band.Tired ? moment : -1;
-                case Shade.Missing: return b == Band.Lonely ? moment : -1;
+                case Shade.Missing: return b == Band.Lonely || b == Band.Calm ? moment : -1;      // what she is at, rather than the same longing hour after hour; the word and the advice still say it
                 case Shade.Restless: return b == Band.Bored ? moment : -1;
                 case Shade.Low: return b != Band.Calm && b != Band.Happy && b != Band.Excited ? moment : -1;
                 default: return b == Band.Calm || b == Band.Happy || b == Band.Excited ? moment : -1;
@@ -1094,7 +1102,7 @@ sealed class Mind {
     public void Record(int action, long now, bool own) {
         if (action == Act.Idle) return;
         Array.Copy(recent, 0, recent, 1, recent.Length - 1); recent[0] = action;
-        readyAt[action] = now + (action == Act.Curious ? 45000 : 20000);
+        readyAt[action] = now + (action == Act.Thrilled ? 300000 : action == Act.Curious ? 45000 : 20000);
         // Sitting down or having a coffee because the user is not doing anything is no rest either: it happens at every short pause.
         bool idled = action == pastime;
         pastime = 0; look = true;

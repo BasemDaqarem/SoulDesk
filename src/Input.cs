@@ -22,7 +22,7 @@ sealed partial class Azusa {
     const int WallMs = 250;                 // swung into the edge of the screen and let go within this long: she still bounces off it
     // Rough handling, measured from the hand itself: quick reversals in any direction add up (and fade in about a
     // second), and so does distance covered at great speed. Speeds are in pixels per millisecond at her usual height.
-    const double RoughFadeMs = 1200, HardThrow = 2.2, BumpSpeed = .8, RushSpeed = 2.4, ShakeSpeed = .5, RushFadeMs = 2000;
+    const double RoughFadeMs = 1200, HardThrow = 2.2, BumpSpeed = .8, SoftSpeed = .25, RushSpeed = 2.4, ShakeSpeed = .5, RushFadeMs = 2000;
     static readonly double[] roughSteps = { 4, 8, 13 };      // reversals at which she protests, then protests again
     const double LevelSlope = .75;          // a drag flatter than about 37 degrees is "along the ground": no hand goes perfectly straight, least of all a quick one
     const int TurnPixels = 14;              // travel against the walking direction before she turns round
@@ -89,6 +89,7 @@ sealed partial class Azusa {
         down = Capture = true; dragging = heldSaid = false; gliding = false; carry = Carry.None; goneSince = 0;
         pressAt = screen; anchor = Location; pressTime = clock.ElapsedMilliseconds;
         tapZone = ZoneAt(at);
+        pressLeft = Left; slipped = false;
         trailCount = 0; ledSaid = false; carrySaid = false; wallAt = -WallMs - 1;
         rough = rushed = 0; roughLevel = turnX = turnY = runX = runY = 0; rushSaid = false; wiggled = false;
     }
@@ -112,7 +113,7 @@ sealed partial class Azusa {
         if (!wiggled && roughLevel == 0 && rough >= 1.8 && rough < roughSteps[0]) {      // two turns of the hand (the count fades a little between them)
             wiggled = true;
             mind.Feel(Mind.Ev.Tossed);
-            if (Answers(.8, now)) Tell("wiggle");
+            if (Answers(.8, now)) Tell(carry == Carry.Walk ? "zigzag" : "wiggle");
         }
         if (roughLevel < roughSteps.Length && rough >= roughSteps[roughLevel]) {
             roughLevel++; roughHitAt = now;
@@ -132,6 +133,12 @@ sealed partial class Azusa {
         if (!down) return;
         long now = clock.ElapsedMilliseconds;
         int dx = p.X - pressAt.X, dy = p.Y - pressAt.Y;
+        if (paused) {           // she is only put somewhere else: no walk, no flight, and nothing she would feel
+            if (!dragging && dx * dx + dy * dy <= DragStart * DragStart) return;
+            dragging = true;
+            Location = Keep(new Rectangle(anchor.X + dx, anchor.Y + dy, Width, Height)).Location;
+            return;
+        }
         if (!dragging) {
             int slack = DragStart;
             if (dx * dx + dy * dy <= slack * slack) return;
@@ -192,9 +199,11 @@ sealed partial class Azusa {
         if (fresh) trailCount = 0;          // out of a walk the way the hand came still counts: it may be the beginning of a throw upwards
         bool word = !carrySaid && Answers(.5, now);       // once a press at most, whether she was picked up at once or out of a walk
         carrySaid = carrySaid || fresh || word;
-        Play(Act.Drag, word ? "carry" : null);
+        Play(Act.Drag, word ? fresh ? "carry" : "liftoff" : null);
     }
     bool carrySaid, wiggled;
+    int pressLeft;                          // where she stood when the button went down
+    bool slipped;                           // she flies because she hit the edge in the hand, not because she was thrown
     long airAt;                             // when she was last lifted off the ground
 
     /// <summary>
@@ -259,7 +268,7 @@ sealed partial class Azusa {
     /// simply ends, with none of the answers a tap or a long press gets.
     /// </summary>
     void WatchPress(long now) {
-        if (down && !dragging && !heldSaid && clip != Act.Sleep && now - pressTime > StillMs && (trialDir != null || Native.ButtonDown())) { heldSaid = true; Held(); }
+        if (down && !dragging && !heldSaid && !paused && clip != Act.Sleep && now - pressTime > StillMs && (trialDir != null || Native.ButtonDown())) { heldSaid = true; Held(); }
         if (!down || trialDir != null) return;
         if (Native.ButtonDown()) { goneSince = 0; return; }
         if (goneSince == 0) { goneSince = now; return; }
@@ -274,7 +283,8 @@ sealed partial class Azusa {
         long now = clock.ElapsedMilliseconds;
         Carry was = carry;
         carry = Carry.None;
-        if (dragging) { dragging = false; PutDown(was, now); }
+        if (paused) dragging = false;                   // the hand is gone, and that is all
+        else if (dragging) { dragging = false; PutDown(was, now); }
         else if (clip == Act.Sleep) { greetAfterWake = false; mind.IdleAction(0, now); mind.Feel(Mind.Ev.Woken); Play(Act.Wake, "wake"); }
         else if (heldSaid) { }                          // she has said it already
         else if (now - pressTime > HoldMs) Held();
@@ -287,7 +297,7 @@ sealed partial class Azusa {
         dazed = roughLevel > 0 && now - roughHitAt < 2500;
         // Shaken and then set down, she is dizzy at once (she already felt it while it happened: here she only shows it). Shaken and then flung, she flies first.
         if (dazed && !(thrown && Math.Sqrt(velocityX * velocityX + velocityY * velocityY) >= FlingSpeed * Math.Max(1, Sized))) { gliding = false; Play(mind.Dizzy(), "shaken"); return; }
-        if (led && !thrown) { Play(Rest(), null); return; }         // she stops where she was led to, and goes back to what she was at
+        if (led && !thrown) { Play(Rest(), Math.Abs(Left - pressLeft) > Width && !bubble.Active && Answers(.3, now) ? "arrived" : null); return; }         // she stops where she was led to, and goes back to what she was at
         if (led) Play(Act.Drag, null);                              // flung out of the walk: off her feet
         if (!thrown) { Play(Rest(), Answers(.35, now) ? "put_down" : null); return; }
         // Thrown: a toss is fun, a hard throw is not. She glides on in the same clip and says so.
@@ -318,7 +328,7 @@ sealed partial class Azusa {
         string key = TapLine(count, answer, tooMuch);
         if (key == "curious" && mind.Shyly) key = "tap_shy";
         // A protest, a heart and a cross answer always come with their word; the other taps mostly do.
-        bool always = key == "annoyed" || key == "heart" || key == "heart_dance" || key == "tap_scold" || key == "tap_pout";
+        bool always = key == "annoyed" || key == "heart" || key == "heart_dance" || key == "tap_scold" || key == "tap_pout" || key == "tap_huff";
         Answer(answer, key != null && (always || Answers(count == 1 ? .7 : .85, now)) ? key : null);
         answering = answer != Act.Idle;         // a copy made right after a touch does not cut her answer short
     }
@@ -419,6 +429,7 @@ sealed partial class Azusa {
         dazed = roughLevel > 0 && now - roughHitAt < 2500;
         down = Capture = dragging = false; carry = Carry.None; hardThrow = false; bumps = 0;
         if (clip != Act.Drag) Play(Act.Drag, null);
+        slipped = true;
         Fly(x, y, now);
         SaveSoon();
     }
@@ -442,6 +453,9 @@ sealed partial class Azusa {
         return true;
     }
 
+    /// <summary>How fast she goes into a side or the top of the screen; the floor, on which she stands, is left out.</summary>
+    double Aside(Rectangle area) { return Math.Max(glideX < area.Left || glideX > area.Right - Width ? Math.Abs(velocityX) : 0, glideY < area.Top ? Math.Abs(velocityY) : 0); }
+
     /// <summary>Moves her along after a throw, slowing down and bouncing softly off the screen edges.</summary>
     bool Glide(long now) {
         if (!gliding) return false;
@@ -455,7 +469,8 @@ sealed partial class Azusa {
         area = Reach(area, Width, Height);          // it is she who hits the edge, not the empty part of her window
         // How fast she goes into the wall, not along it: a toss along the floor she stands on is no bump.
         double into = Math.Max(glideX < area.Left || glideX > area.Right - Width ? Math.Abs(velocityX) : 0, glideY < area.Top || glideY > area.Bottom - Height ? Math.Abs(velocityY) : 0);
-        if (into / Math.Max(1, Sized) >= BumpSpeed && bumps++ == 0) { mind.Feel(Mind.Ev.Bumped); Tell("bumped"); }      // she hit the edge of the screen, and it hurt
+        if (into / Math.Max(1, Sized) >= BumpSpeed && bumps++ == 0) { mind.Feel(Mind.Ev.Bumped); Tell(slipped ? "slipped" : "bumped"); }      // she hit the edge of the screen, and it hurt
+        else if (bumps == 0 && !dazed && !hardThrow && !bubble.Active && Aside(area) / Math.Max(1, Sized) >= SoftSpeed && Answers(.7, now)) Tell("boing");      // only a soft bounce: that is fun
         if (glideX < area.Left) { glideX = area.Left; velocityX = -velocityX * Bounce; }
         if (glideX > area.Right - Width) { glideX = area.Right - Width; velocityX = -velocityX * Bounce; }
         if (glideY < area.Top) { glideY = area.Top; velocityY = -velocityY * Bounce; }
@@ -464,8 +479,8 @@ sealed partial class Azusa {
         if (into / Math.Max(1, Sized) >= BumpSpeed) glideAt = now + ImpactMs;
         if (Math.Sqrt(velocityX * velocityX + velocityY * velocityY) < StopSpeed) {
             gliding = false;
-            if (clip == Act.Drag) { if (hardThrow || bumps > 0 || dazed) Play(mind.Dizzy(), null); else Play(Rest(), null); }       // anything that started meanwhile plays on
-            hardThrow = dazed = false; bumps = 0;
+            if (clip == Act.Drag) { if (hardThrow || bumps > 0 || dazed) Play(mind.Dizzy(), null); else Play(Rest(), !bubble.Active && Answers(.3, now) ? "landed" : null); }       // anything that started meanwhile plays on
+            hardThrow = dazed = slipped = false; bumps = 0;
         }
         return gliding;
     }

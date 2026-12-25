@@ -32,6 +32,7 @@ sealed class Agents : IDisposable {
     readonly string codexRoot, claudeRoot;
     static readonly Regex codexKind = new Regex(@"^.{0,100}?""type""\s*:\s*""event_msg""\s*,\s*""payload""\s*:\s*\{\s*""type""\s*:\s*""([a-z_]+)""");
     static readonly byte[] endTurn = Encoding.ASCII.GetBytes("\"stop_reason\":\"end_turn\"");
+    static readonly byte[] apiError = Encoding.ASCII.GetBytes("\"isApiErrorMessage\":true");
     static readonly byte[] toolUse = Encoding.ASCII.GetBytes("\"stop_reason\":\"tool_use\"");
     // Tools that run for minutes by themselves and never ask for permission: no "waiting" after these.
     static readonly byte[][] slowTools = { Encoding.ASCII.GetBytes("\"name\":\"Agent\""), Encoding.ASCII.GetBytes("\"name\":\"Task\""), Encoding.ASCII.GetBytes("\"name\":\"Workflow\"") };
@@ -204,13 +205,16 @@ sealed class Agents : IDisposable {
     public Agents(bool on = true) {
         On = on;
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        codexRoot = Path.Combine(Environment.GetEnvironmentVariable("CODEX_HOME") ?? Path.Combine(home, ".codex"), "sessions");
-        claudeRoot = Path.Combine(Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") ?? Path.Combine(home, ".claude"), "projects");
+        codexRoot = Plain(Path.Combine(Environment.GetEnvironmentVariable("CODEX_HOME") ?? Path.Combine(home, ".codex"), "sessions"));
+        claudeRoot = Plain(Path.Combine(Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") ?? Path.Combine(home, ".claude"), "projects"));
         if (!on) return;
         Watch(codexRoot, "rollout-*.jsonl");
         Watch(claudeRoot, "*.jsonl");
         Probe(0);       // everything written before she started is history: note the current end of each file
     }
+
+    /// <summary>One spelling for each path, whichever slashes the folder was set with: the watcher and the folder list must name a file alike.</summary>
+    static string Plain(string path) { try { return Path.GetFullPath(path); } catch (ArgumentException) { return path; } catch (NotSupportedException) { return path; } catch (IOException) { return path; } }
 
     void Watch(string dir, string filter) {
         try {
@@ -243,11 +247,13 @@ sealed class Agents : IDisposable {
         if (now >= nextRescan) {
             nextRescan = now + RescanMs;
             var recent = new List<KeyValuePair<DateTime, string>>();
-            DateTime since = DateTime.UtcNow.AddHours(-2);
+            DateTime since = DateTime.UtcNow.AddHours(-2), young = DateTime.UtcNow.AddDays(-21);
             foreach (string root in new[] { codexRoot, claudeRoot })
                 try {
                     if (!Directory.Exists(root)) continue;
                     foreach (var file in Sessions(root)) {
+                        // The folder's list does not know how far a file has grown that is still held open: a young one is asked itself.
+                        if (file.CreationTimeUtc >= young) { file.Refresh(); if (!file.Exists) continue; }
                         // Unknown at the first look: history, skip to its end. Unknown later: created since, all of it is new.
                         if (!offsets.ContainsKey(file.FullName)) offsets[file.FullName] = started ? 0 : file.Length;
                         if (file.LastWriteTimeUtc >= since) recent.Add(new KeyValuePair<DateTime, string>(file.LastWriteTimeUtc, file.FullName));
@@ -296,9 +302,10 @@ sealed class Agents : IDisposable {
                     long start;
                     offsets.TryGetValue(path, out start);
                     f.Position = start <= f.Length ? start : 0;
-                    long before = f.Position;
                     int found = claude ? ReadClaude(f, path, now) : ReadCodex(f, path, now);
-                    if (f.Position > before) {
+                    long end;
+                    offsets.TryGetValue(path, out end);
+                    if (end != start) {             // whole lines only: half a line at the end of the file, looked at again and again, is no answer
                         waiting.Remove(path);       // it wrote something: it was answered, or it went on
                         wrote[path] = now;
                         if (!claude && active.ContainsKey(path)) active[path] = now;
@@ -414,7 +421,7 @@ sealed class Agents : IDisposable {
     }
 
     int ReadClaude(FileStream f, string path, long now) {
-        int result = 0, endAt = 0, toolAt = 0, noteAt = 0; bool ended = false, tool = false, slow = false, note = false;
+        int result = 0, endAt = 0, toolAt = 0, noteAt = 0, errorAt = 0; bool ended = false, tool = false, slow = false, note = false, error = false;
         var slowAt = new int[slowTools.Length];
         Scan(f, path, b => {
             for (int i = 0; i < slowTools.Length; i++) {
@@ -427,13 +434,15 @@ sealed class Agents : IDisposable {
             if (toolAt == toolUse.Length) { tool = true; toolAt = 0; }
             noteAt = b == notice[noteAt] ? noteAt + 1 : b == notice[0] ? 1 : 0;
             if (noteAt == notice.Length) { note = true; noteAt = 0; }
+            errorAt = b == apiError[errorAt] ? errorAt + 1 : b == apiError[0] ? 1 : 0;       // it may stand far along the line, after the message itself
+            if (errorAt == apiError.Length) { error = true; errorAt = 0; }
         }, text => {
-            bool wasEnd = ended, wasTool = tool, wasSlow = slow, wasNote = note;
-            ended = tool = slow = note = false; endAt = toolAt = noteAt = 0;
+            bool wasEnd = ended, wasTool = tool, wasSlow = slow, wasNote = note, wasError = error;
+            ended = tool = slow = note = error = false; endAt = toolAt = noteAt = errorAt = 0;
             Array.Clear(slowAt, 0, slowAt.Length);
             // Conversation entries of the main thread carry "isSidechain":false near the start.
             if (text.IndexOf("\"isSidechain\":false", StringComparison.Ordinal) < 0) return 0;
-            if (text.IndexOf("\"isApiErrorMessage\":true", StringComparison.Ordinal) >= 0) { active.Remove(path); running.Remove(path); return Failed; }
+            if (wasError) { active.Remove(path); running.Remove(path); return Failed; }
             if (wasEnd) {
                 asked.Remove(path); running.Remove(path);
                 if (!active.Remove(path)) return 0;

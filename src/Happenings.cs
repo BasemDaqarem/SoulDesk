@@ -40,7 +40,7 @@ sealed class Happenings : IDisposable {
             if (folder != null && Directory.Exists(folder)) {
                 downloads = new FileSystemWatcher(folder) { NotifyFilter = NotifyFilters.FileName };
                 // Browsers write to a temporary name and give the file its real name when it is complete.
-                downloads.Renamed += (s, e) => { if (IsPartial(e.OldName) && !IsPartial(e.Name)) Post(Downloaded); };
+                downloads.Renamed += (s, e) => { if (IsPartial(e.OldName) && !IsPartial(e.Name) && !e.OldName.StartsWith("~", StringComparison.Ordinal)) Post(Downloaded); };      // "~WRD0001.tmp": Word saving a document
             }
         } catch (IOException) { } catch (UnauthorizedAccessException) { } catch (ArgumentException) { }
     }
@@ -63,7 +63,13 @@ sealed class Happenings : IDisposable {
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
     }
 
-    public void Post(int what) { lock (queue) if (queue.Count < 8) queue.Enqueue(what); }
+    /// <summary>Several of a kind before the next look are one piece of news.</summary>
+    public void Post(int what) { lock (queue) if (queue.Count < 8 && !queue.Contains(what)) queue.Enqueue(what); }
+
+    /// <summary>After a pause: what happened meanwhile is no news any more. Only a question that was asked is still open.</summary>
+    public void Forget() {
+        lock (queue) { bool asked = queue.Contains(Asked); queue.Clear(); if (asked) queue.Enqueue(Asked); }
+    }
 
     // ------------------------------------------------------------------ reading
 

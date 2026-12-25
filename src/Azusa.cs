@@ -105,7 +105,7 @@ sealed partial class Azusa : Form {
             try { displayOff = System.Runtime.InteropServices.Marshal.ReadInt32(m.LParam, 20) == 0; } catch (Exception) { displayOff = false; }
             if (!displayOff && pacer != null) pacer.Now();
         }
-        if (m.Msg == 0x7E) screenChanged = true;        // WM_DISPLAYCHANGE: a monitor came or went, or its resolution changed (see Refit)
+        if (m.Msg == 0x7E) { screenChanged = true; screenAt = clock.ElapsedMilliseconds; }        // WM_DISPLAYCHANGE: a monitor came or went, or its resolution changed (see Refit)
         if (m.Msg != Native.WM_TICK) { base.WndProc(ref m); return; }
         if (pacer == null) return;          // a tick that was still queued when she was closed
         long next = clock.ElapsedMilliseconds + 100;
@@ -323,7 +323,7 @@ sealed partial class Azusa : Form {
 
     void Say(string text) {
         if (!speech || text == null || hiddenByQuiet) return;
-        text = text.Replace("{name}", Tongue.Name);
+        text = text.Replace("{name}", Tongue.Renamed ? Tongue.Name : Tongue.Latin);        // she speaks English: her own name too
         long now = clock.ElapsedMilliseconds;
         shownEnd = now + 1700 + 60 * text.Length; shownNews = true;
         bubble.Say(text, now);
@@ -445,7 +445,7 @@ sealed partial class Azusa : Form {
         home = Keep(new Rectangle(home.Left + home.Width / 2 - width / 2, home.Bottom - height, width, height));
     }
 
-    bool screenChanged;
+    bool screenChanged; long screenAt;      // when the screens last changed, or were last in use by a program
     /// <summary>After a change of the screens: she is not larger than the one she is on, and stands on it whole. Never while a program has the whole screen (a game may change the resolution for a while).</summary>
     void Refit() {
         SetHeight(Height);
@@ -636,7 +636,7 @@ sealed partial class Azusa : Form {
                 // Two of her at once would answer everything twice. Said aloud: with a second copy installed nothing would seem to happen.
                 if (Environment.GetEnvironmentVariable("AZUSA_TRIAL") == null) {
                     Tongue.Load(new Settings(Path.Combine(dir, "settings.txt")) { Frozen = true }, dir);
-                    MessageBox.Show(Tongue.T("أزوسا تعمل الآن. إن أردت تشغيل نسخة أخرى منها فأغلق الأولى من قائمتها (زر الفأرة اليمين)."), Tongue.Name,
+                    MessageBox.Show(Tongue.T("أزوسا تعمل الآن. إن أردت تشغيل نسخة أخرى منها فأغلق الأولى من قائمتها (بزر الفأرة الأيمن)."), Tongue.Name,
                         MessageBoxButtons.OK, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1, Tongue.Box);
                 }
                 return;

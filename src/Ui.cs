@@ -126,7 +126,7 @@ sealed class MoodPanel : Form {
         Text = Tongue.T("مزاج أزوسا"); ShowInTaskbar = false; TopMost = true; DoubleBuffered = true;
         StartPosition = FormStartPosition.Manual; FormBorderStyle = FormBorderStyle.FixedToolWindow;
         BackColor = Look.Night;
-        ClientSize = new Size((int)(304 * scale), (int)(520 * scale));
+        ClientSize = new Size((int)((Tongue.English ? 420 : 304) * scale), (int)(520 * scale));       // English says the same in longer lines
     }
     protected override bool ShowWithoutActivation { get { return true; } }
 

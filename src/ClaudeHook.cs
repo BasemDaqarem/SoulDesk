@@ -42,7 +42,6 @@ static class ClaudeHook {
         catch (Exception) { return false; }
     }
 
-    /// <summary>Turns the hook on or off. Returns null, or what went wrong (the file is then untouched).</summary>
     /// <summary>Is the hook there, and does it run this copy of the program (and not another one elsewhere)?</summary>
     public static bool PointsAt(string exe) {
         try {
@@ -54,11 +53,19 @@ static class ClaudeHook {
 
     /// <summary>She is being removed: her line goes, and with it the copy of the settings that was made before each change.</summary>
     public static void Leave(string exe) {
-        if (PointsAt(exe)) { if (Set(false, exe) != null) return; }
-        else if (Installed()) return;         // another copy of her still has its line there: the file is that one's
+        if (PointsAt(exe) && Set(false, exe) != null) return;
+        DropCopy();
+    }
+
+    /// <summary>Takes the copy of the settings away, unless a line of hers is still in them.</summary>
+    static void DropCopy() {
+        // Another copy of her still has its line there, or the settings cannot be read: the copy may still be needed.
+        try { if (File.Exists(SettingsPath) && Has(Parse(File.ReadAllText(SettingsPath)), null)) return; }
+        catch (Exception) { return; }
         try { File.Delete(SettingsPath + ".azusa-backup"); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
+    /// <summary>Turns the hook on or off. Returns null, or what went wrong (the file is then untouched).</summary>
     public static string Set(bool on, string exe) {
         string path = SettingsPath;
         try {
@@ -70,6 +77,7 @@ static class ClaudeHook {
             string temp = path + ".azusa-tmp";
             File.WriteAllText(temp, after, new UTF8Encoding(false));
             if (File.Exists(path)) File.Replace(temp, path, null); else File.Move(temp, path);
+            if (!on) DropCopy();
             return null;
         } catch (Exception error) { return error.Message; }
     }
@@ -81,6 +89,7 @@ static class ClaudeHook {
     }
 
     /// <summary>Is this the line of this copy? Another edition beside it has a line of its own, which is left alone.</summary>
+    /// <param name="exe">Null: the line of any copy that is still there.</param>
     /// <param name="gone">Also count the line of a copy that is no longer there (its folder was moved or deleted).</param>
     static bool Ours(object handler, string exe, bool gone) {
         var h = handler as Dictionary<string, object>;
@@ -88,7 +97,7 @@ static class ClaudeHook {
         if (h == null || !h.TryGetValue("command", out command) || !h.TryGetValue("args", out args)) return false;
         var list = args as object[];
         return command is string && ((string)command).EndsWith("Azusa.exe", StringComparison.OrdinalIgnoreCase)
-            && (((string)command).Replace('/', '\\').Equals(exe, StringComparison.OrdinalIgnoreCase) || gone && !File.Exists((string)command))
+            && (exe == null ? File.Exists((string)command) : ((string)command).Replace('/', '\\').Equals(exe, StringComparison.OrdinalIgnoreCase) || gone && !File.Exists((string)command))
             && list != null && list.Length > 0 && "signal".Equals(list[0]);
     }
 

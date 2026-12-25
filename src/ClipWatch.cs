@@ -24,8 +24,8 @@ sealed class ClipWatch : IDisposable {
 
     /// <summary>What happened since the last look: times in the clock given at the start, -1 for "nothing".</summary>
     public struct News {
-        public long CopyAt, PasteAt, ShotAt; public bool Cut;
-        public static News None { get { News n; n.CopyAt = n.PasteAt = n.ShotAt = -1; n.Cut = false; return n; } }
+        public long CopyAt, PasteAt, ShotAt; public bool Cut, Again;      // Again: the same thing was pasted before
+        public static News None { get { News n; n.CopyAt = n.PasteAt = n.ShotAt = -1; n.Cut = n.Again = false; return n; } }
     }
 
     [StructLayout(LayoutKind.Sequential)] struct Msg { public IntPtr hwnd; public uint message; public IntPtr w, l; public uint time; public int x, y; }
@@ -70,7 +70,7 @@ sealed class ClipWatch : IDisposable {
     KeyProc keyProc;                // kept so that it is not collected while Windows calls it
     IntPtr keyHook; uint threadId; Listener listener;
     News news = News.None;
-    uint seq; int downMask; long keyAt = -1, pasteKeyAt = -1, nextHook; bool keyCut, complained;
+    uint seq, pastedSeq; int downMask; long keyAt = -1, pasteKeyAt = -1, nextHook; bool keyCut, complained;
     volatile bool stop;
 
     /// <summary>False in the trial: the hook and the listener are installed, but what really happens is ignored.</summary>
@@ -174,7 +174,7 @@ sealed class ClipWatch : IDisposable {
         if (what == 0) return;
         if (what == Paste) {
             Look(now);      // a copy made a moment ago is written down before the paste that follows it
-            lock (gate) { news.PasteAt = pasteKeyAt = now; Pastes++; }
+            lock (gate) { news.PasteAt = pasteKeyAt = now; news.Again = pastedSeq == seq; pastedSeq = seq; Pastes++; }
             Tell("paste keys => paste");
         } else {
             lock (gate) { keyAt = now; keyCut = what == Cut; }
@@ -199,7 +199,7 @@ sealed class ClipWatch : IDisposable {
             int kind = Kind();
             bool keyed = keyAt >= 0 && now - keyAt <= KeyMs;
             if (kind == Empty) told = "clipboard emptied: ignored";
-            else if (!keyed && pasteKeyAt >= 0 && now - pasteKeyAt <= KeyMs) told = "changed during a paste: ignored";
+            else if (!keyed && pasteKeyAt >= 0 && now - pasteKeyAt <= KeyMs) { pastedSeq = at; told = "changed during a paste: ignored"; }
             else if (!keyed && IdleMs() > AwayMs) told = "changed with nobody at the computer: ignored";      // a clipboard shared from another device, also when it is a picture
             else if (!keyed && kind == Picture) { news.ShotAt = now; told = "picture, no keys => screenshot"; }
             else {

@@ -23,7 +23,7 @@ With the mouse
   Throw               Let go with a fast hand: she flies and bounces off the edge of the screen. A light toss amuses her,
                       a hard throw annoys her.
   Mouse wheel         Makes her larger or smaller.
-  Right click         The menu: mood panel, actions, settings, language, pause, close.
+  Right click         The menu: mood panel, animations, settings, language, pause, close.
   Two clicks on her icon next to the clock bring her back to the corner of the main screen.
 
 Settings
@@ -47,10 +47,10 @@ What she does by herself
   When nothing happens she lives little stories that fit her feeling: 103 of them, not repeated soon.
 
 Her feelings and her nature
-  Eight feelings: calm, happy, excited, bored, longing, sad, tired, annoyed. What you do turns them at once, and every few
+  Eight feelings: calm, happy, excited, bored, lonely, sad, tired, annoyed. What you do turns them at once, and every few
   minutes a small moment of her own comes along: a funny memory, a new idea, a puzzle she cannot solve.
   "Why" and "What helps" in the mood panel tell you where a feeling comes from. You never have to do anything: each one passes.
-    Sad: stroke her head, or three clicks to play (two for an impatient one).        Longing: pat or stroke her head.
+    Sad: stroke her head, or three clicks to play (two for an impatient one).        Lonely: pat or stroke her head.
     Bored: three clicks (or two), carry her, or play some music.    Tired: a real break, or let her sleep.
     Annoyed: stroke her head gently, or leave her alone.
   Her energy follows your day: about a third goes in an hour with you, and a real break brings it back.
@@ -63,10 +63,13 @@ Privacy
   (C, X, V, Insert, Delete) and drops every other one at once. What you type or copy is never read, kept or sent.
   (A security program may point out this kind of watching in a program without a signature.)
   Turning off "Copying, pasting and reading" stops the watching altogether.
-  Window titles are read only to know the kind of what is in front of you: a document, a film, a game, a call. Not recorded.
+  Window titles are read only to know the kind of what is in front of you or fills the screen: a document, a film, a game, a call. Not recorded.
+  Sound: only whether something is playing and how loud, never the sound itself. Downloads: only that a file is complete, from
+  its name in the Downloads folder; the file is not opened and its name not kept.
   From Codex and Claude Code only the kind of each new line in their local files is read, and the name of the tool in use
   (such as Edit or Bash), never what you or they write.
   "Instant notice from Claude Code" adds one line to Claude Code's own settings; turning it off or removing her takes it away.
+  While it is on, a copy of those settings stays beside them (settings.json.azusa-backup); it goes in the same way.
 
 Files beside the program
   settings.txt   Your choices, her language, name, place, mood and memory. Delete it to start afresh.

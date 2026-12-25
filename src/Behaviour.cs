@@ -257,7 +257,7 @@ sealed partial class Azusa {
     /// </summary>
     void Tell(string key) {
         string tone = toneTaken ? takenTone : mind.Tone; bool toned;
-        if (mind.Gentle && (tone == "cross" || key == "annoyed" || key == "thrown_hard") && Lines.Has(key + ".gentle")) tone = "gentle";      // she asks, she does not scold
+        if (mind.Gentle && (tone == "cross" || key == "annoyed" || key == "thrown_hard" || key == "battery") && Lines.Has(key + ".gentle")) tone = "gentle";      // she asks, she does not scold
         string text = Lines.Pick(key, tone, random, out toned);
         said = key; saidTone = toned ? tone : null;
         Say(text);
@@ -463,12 +463,16 @@ sealed partial class Azusa {
     }
 
     void Sense(long now) {
-        if (screenChanged && !wasBusy && !filming && !InHand && !locked) { screenChanged = false; Refit(); }
         uint idle = Idle();
         ambient.Sample(now, idle, music || film);         // the film option also needs to hear whether a video is running
         player.MinStep = saver && ambient.OnBattery ? 2 : 1;       // on battery the CPU is throttled: prepare half as many new frames
 
         SenseScreen(now);
+        if (screenChanged) {
+            // Not while a program has the screen (a game may change the resolution), nor in the moment one takes it or gives it back.
+            if (wasBusy || filming || locked || displayOff) screenAt = now;
+            else if (!InHand && now - screenAt >= 2000) { screenChanged = false; Refit(); }
+        }
 
         int evt, power, session, thing; ClipWatch.News news;
         TakeEvents(now, out evt, out power, out session, out thing, out news);
@@ -866,8 +870,6 @@ sealed partial class Azusa {
         return true;
     }
 
-    bool stuck;                             // what was copied last has been pasted since
-
     /// <summary>Answers a copy, a cut, a paste or a screenshot: with a clip (act), with a line, or not at all.</summary>
     void Clipboard(long now, ClipWatch.News n, out int act, out string line) {
         act = 0; line = null;
@@ -889,12 +891,10 @@ sealed partial class Azusa {
             long oldest = clipTimes[clipTimeAt];
             if (now >= burstUntil && oldest > 0 && now - oldest <= BurstMs) {
                 burstUntil = now + BurstQuietMs; storyAt = -1;
-                if (now >= nextBurstLine) { nextBurstLine = now + BurstLineGapMs; said = "burst"; Say(Lines.Pick("burst", random)); }
+                if (now >= nextBurstLine) { nextBurstLine = now + BurstLineGapMs; said = "burst"; Say(Lines.Pick("burst", mind.Tone, random)); }
             }
         }
-        bool after = pasted && (!copied || n.PasteAt >= n.CopyAt), again = stuck && !copied;      // the same thing pasted once more
-        if (copied) stuck = false;
-        if (after) stuck = true;
+        bool after = pasted && (!copied || n.PasteAt >= n.CopyAt), again = n.Again && !copied;      // the same thing pasted once more
         if (not) { if (copied) storyAt = -1; return; }
         if (clip == Act.Copy) { if (after) pasteNext = true; return; }      // still writing: the paste waits for the pen
         if (now < burstUntil) return;

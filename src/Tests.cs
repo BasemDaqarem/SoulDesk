@@ -211,12 +211,12 @@ static class Tests {
     public static bool Run(string[] args) {
         try {
             switch (args[0]) {
-                case "test": Clips(); Margins(); Pieces(); Blending(); Moods(); Answers(); Stories(); Words(); Pulls(); Helpers(); Things(); Copying(); League(); SettingsFile(); Tongues(); Decoder(); Say("ALL OK"); break;
+                case "test": Clips(); Margins(); Pieces(); Blending(); Moods(); Answers(); Stories(); Words(); Pulls(); Helpers(); Things(); Copying(); League(); SettingsFile(); HeldNews(); Tongues(); Decoder(); Say("ALL OK"); break;
                 case "part":        // AzusaTest.exe part 1..4 : the same checks in four independent parts, to be run side by side
                     if (args[1] == "1") { Clips(); Margins(); Pieces(); Blending(); }
                     else if (args[1] == "2") Moods();
                     else if (args[1] == "3") { Answers(); Stories(); Words(); }
-                    else { Pulls(); Helpers(); Things(); Copying(); League(); SettingsFile(); Tongues(); Decoder(); }
+                    else { Pulls(); Helpers(); Things(); Copying(); League(); SettingsFile(); HeldNews(); Tongues(); Decoder(); }
                     Say("PART " + args[1] + " OK"); break;
                 case "hook": {      // AzusaTest.exe hook on|off|check : the Claude Code hook that points at Azusa.exe
                     if (args[1] == "check") {
@@ -1686,11 +1686,45 @@ static class Tests {
                     time[0] = time[0].AddSeconds(-450); Mind soothed = alive(k, 1700 + seed);
                     if (taps) { soothed.Tap(1, Zone.Body, 0); soothed.Tap(9, Zone.Body, 0); } else for (int i = 0; i < 3; i++) soothed.Feel(Mind.Ev.Shaken);
                     time[0] = time[0].AddSeconds(20); soothed.Advance(20, Mind.Doing.Present); soothed.Stroke(0);
-                    if (soothed.Feeling == Mind.Band.Sad || soothed.Feeling == Mind.Band.Cross) sulking++;
+                    if (soothed.Feeling == Mind.Band.Sad || soothed.Feeling == Mind.Band.Cross || (soothed.Feeling == Mind.Band.Calm && soothed.Mild == Mind.Shade.Low)) sulking++;
                 }
             Check(unseen == 0, "rough handling shows on her at once and is named (personality " + k + ": " + unseen + ")");
             Check(merry == 0, "nothing merry comes to her by herself soon after it (personality " + k + ": " + merry + ")");
             Check(sulking == 0, "a stroke makes up for it (personality " + k + ": " + sulking + ")");
+        }
+        // The reason is what really happened: not an older offence, nor the small thing that came after it. No merry story is told over it,
+        // no gladness of a moment ago hides it, and starting her again does not make it undone.
+        for (int k = 0; k < Mind.Personalities.Length; k++) {
+            int wrong = 0, jolly = 0, hidden = 0, lost = 0, after = 0;
+            for (int seed = 1; seed <= 12; seed++) {
+                Action<Mind, double> pass = (m, seconds) => { for (double s = 0; s < seconds; s += 30) { double step = Math.Min(30, seconds - s); time[0] = time[0].AddSeconds(step); m.Advance(step, Mind.Doing.Present); } };
+                time[0] = morning; Mind g = alive(k, 1750 + seed); pass(g, 1200 + 60 * seed);
+                g.Tap(1, Zone.Body, 0); g.Tap(9, Zone.Body, 0); pass(g, 20); g.Stroke(0); pass(g, 1500);
+                g.Feel(Mind.Ev.Hurled); g.Feel(Mind.Ev.Bumped);
+                if (g.Why() == Tongue.T("نقرات كثيرة متتالية") || g.Why() == Tongue.T("شيء عكّر خاطرها قبل قليل") || g.Why() == Tongue.T("شيء أزعجها")) wrong++;
+                time[0] = morning; g = alive(k, 1750 + seed); pass(g, 1200); g.Tap(1, Zone.Body, 0); g.Tap(9, Zone.Body, 0); pass(g, 60); g.Feel(Mind.Ev.Battery);
+                if (g.Why() == Tongue.Cap(Mind.Ev.Names[Mind.Ev.Battery])) wrong++;
+                time[0] = morning; g = alive(k, 1750 + seed); pass(g, 1200); g.Feel(Mind.Ev.Tossed); pass(g, 1); g.Feel(Mind.Ev.Shaken); pass(g, 20);
+                for (int i = 0; i < 4; i++) { int story = g.Plan((long)(i + 1) * 40000, true); if (story >= 0 && (Scenes.All[story].Family == Mind.Family.Playful || Scenes.All[story].Family == Mind.Family.Spirits)) jolly++; }
+                foreach (int ev in new[] { Mind.Ev.Bumped, Mind.Ev.Rushed }) {
+                    time[0] = morning; g = alive(k, 1750 + seed); pass(g, 1200); g.Stroke(0); pass(g, 20); g.Feel(ev); g.Feel(ev);
+                    if (g.Feeling == Mind.Band.Happy || g.Feeling == Mind.Band.Excited) hidden++;
+                }
+                time[0] = morning; g = alive(k, 1750 + seed); pass(g, 1200); g.Tap(1, Zone.Body, 0); g.Tap(9, Zone.Body, 0); pass(g, 10);
+                string mood = g.Serialize(), life = g.SerializeLife(1000), hurt = g.SerializeHurt();
+                time[0] = time[0].AddSeconds(4); Mind revived = alive(k, 90 + seed); revived.Restore(mood); revived.RestoreLife(life, 1000);
+                if (!revived.RestoreHurt(hurt) || revived.Why() != Tongue.T("نقرات كثيرة متتالية")) lost++;
+                foreach (string bad in new[] { null, "", "1 2 3", "x" + hurt, hurt + " 1", hurt + ",1" }) if (revived.RestoreHurt(bad)) lost++;
+                for (int i = 0; i < 14; i++) { pass(revived, 30); if (revived.Feeling == Mind.Band.Happy || revived.Feeling == Mind.Band.Excited) after++; }
+            }
+            Check(wrong == 0, "the panel names what really happened, not something older or smaller (personality " + k + ": " + wrong + ")");
+            Check(jolly == 0, "shaken after a toss, she tells no merry story (personality " + k + ": " + jolly + ")");
+            Check(hidden == 0, "glad of a stroke, a second knock or rush still shows (personality " + k + ": " + hidden + ")");
+            Check(lost == 0 && after == 0, "started again, she has not forgotten it (personality " + k + ": " + lost + ", " + after + ")");
+            time[0] = morning; Mind lone = alive(k, 5); lone.Feel(Mind.Ev.TaskDone); string one = lone.Why();
+            for (int i = 0; i < 3; i++) { lone.Feel(Mind.Ev.TaskFail); time[0] = time[0].AddMinutes(1); lone.Advance(60, Mind.Doing.Present); }
+            bool smooth = false; for (int i = 0; i < 6; i++) { lone.Feel(Mind.Ev.TaskDone); if (lone.WhyKey == "up.done" && (lone.Why() == Tongue.T("العمل يسير بسلاسة") || lone.Why() == Tongue.T("المهام تنجح"))) smooth = true; lone.Feel(Mind.Ev.TaskFail); }
+            Check(one != Tongue.T("انتهت مهمة أخرى") && one != Tongue.T("خطوة أخرى إلى الأمام") && !smooth, "the first task is not called another one, and work does not go smoothly between failures (personality " + k + ")");
         }
         // Left to herself she does not swing between the same two feelings: hardly once a day, taken over many days.
         for (int k = 0; k < Mind.Personalities.Length; k++) {
@@ -2300,6 +2334,15 @@ static class Tests {
         Say("saved " + output);
     }
 
+    /// <summary>What happened while nobody could see an answer: told afterwards, once, and of the same thing only the newest. No window is shown.</summary>
+    static void HeldNews() {
+        string dir = Path.Combine(Path.GetTempPath(), "azusa-held-" + Process.GetCurrentProcess().Id);
+        Directory.CreateDirectory(dir);
+        try { foreach (string wrong in Azusa.TryHeld(dir)) Check(false, "held news: " + wrong); }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+        Say("held news ok");
+    }
+
     static void SettingsFile() {
         string path = Path.Combine(Path.GetTempPath(), "azusa-settings-" + Process.GetCurrentProcess().Id + ".txt");
         try {
@@ -2317,6 +2360,7 @@ static class Tests {
             using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) held = new Settings(path);
             held.Set("days", 1); held.Save();
             Check(held.Unread && !new Settings(path).Unread && !new Settings(path + ".none").Unread, "it is known that what the user chose could not be read");
+            Check(!held.Watch("events") && new Settings(path).Watch("events") && new Settings(path + ".none").Watch("music"), "nothing is watched while it is not known whether the user turned it off");
             Check(held.Frozen && new Settings(path).Int("days", 0, 0, 1000) == 40, "a settings file that cannot be read is left as it is");
             using (var busy = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) {
                 var free = new Thread(() => { Thread.Sleep(250); busy.Dispose(); }); free.Start();

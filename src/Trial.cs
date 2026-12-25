@@ -37,6 +37,49 @@ sealed partial class Azusa {
     Point hand;                                     // the scripted pointer, in screen pixels
     readonly StringBuilder trialReport = new StringBuilder();
 
+    /// <summary>
+    /// For the checks: orders of events around a locked computer and a busy hand, sent through the real TakeEvents and HeldBack of
+    /// an instance that is never shown. "looks" is one entry per look: L lock, U unlock, + charger in, - charger out, f network
+    /// gone, n network back, h headphones, d task finished, H in the hand, R let go. Returns what was told otherwise than expected.
+    /// </summary>
+    internal static List<string> TryHeld(string dir) {
+        string before = Environment.GetEnvironmentVariable("AZUSA_TRIAL");
+        Environment.SetEnvironmentVariable("AZUSA_TRIAL", dir);
+        var wrong = new List<string>();
+        try {
+            using (var her = new Azusa()) {
+                her.settings.Frozen = true; her.link = false; her.events = her.evGame = her.evClip = her.evDevice = true;
+                foreach (string[] row in new[] {
+                    new[] { "L + -U", "hello,-" }, new[] { "L - +U", "hello,+" }, new[] { "L + U", "hello,+" }, new[] { "L f nU", "hello,n" }, new[] { "L n fU", "hello,f" }, new[] { "L f n U", "hello,n" },
+                    new[] { "L h U", "hello,h" }, new[] { "L h + U", "hello,+,h|hello,h,+|hello,+h" }, new[] { "L hU", "hello,h" }, new[] { "L U", "hello" }, new[] { "H d R", "d" }, new[] { "H + - R", "-" }, new[] { "H f n R", "n" }, new[] { "+", "+" }, new[] { "f", "f" } }) {
+                    her.heldEvt = her.heldPower = her.heldThing = 0; her.heldAsk = her.locked = her.dragging = her.answering = her.hiddenByQuiet = false;
+                    var told = new List<string>(); long now = 1000; int busy = 0;
+                    var looks = new List<string>(row[0].Split(' ')); for (int i = 0; i < 14; i++) looks.Add("");
+                    foreach (string look in looks) {
+                        now += 450; int task = 0;
+                        foreach (char c in look) switch (c) {
+                            case 'L': her.sessionEvent = 1; break; case 'U': her.sessionEvent = 2; break;
+                            case '+': her.trialPower = Ambient.Plugged; break; case '-': her.trialPower = Ambient.Unplugged; break;
+                            case 'f': her.trialThing = Happenings.Offline; break; case 'n': her.trialThing = Happenings.Online; break; case 'h': her.trialThing = Happenings.Headphones; break;
+                            case 'd': task = Agents.Finished; break; case 'H': her.dragging = true; break; case 'R': her.dragging = false; break;
+                        }
+                        her.answering = busy > 0; if (busy > 0) busy--;
+                        int evt, power, session, thing; ClipWatch.News news;
+                        her.TakeEvents(now, out evt, out power, out session, out thing, out news);
+                        if (task != 0) evt = task;
+                        if (her.HeldBack(ref evt, ref power, ref thing, session, 0)) continue;
+                        string said = (session == 2 ? "hello" : "") + (evt == Agents.Finished ? "d" : "") + (power == Ambient.Plugged ? "+" : power == Ambient.Unplugged ? "-" : "") + (thing == Happenings.Offline ? "f" : thing == Happenings.Online ? "n" : thing == Happenings.Headphones ? "h" : "");
+                        if (said != "") { told.Add(said); busy = 3; }
+                    }
+                    string all = string.Join(",", told.ToArray());
+                    if (Array.IndexOf(row[1].Split('|'), all) < 0) wrong.Add("[" + row[0] + "] told " + all + " instead of " + row[1]);
+                }
+                her.Shutdown();
+            }
+        } finally { Environment.SetEnvironmentVariable("AZUSA_TRIAL", before); }
+        return wrong;
+    }
+
     void StartTrial() {
         if (trialDir == null) return;
         string log = Path.Combine(dir, "azusa.log");

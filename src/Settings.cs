@@ -49,6 +49,8 @@ sealed class Settings {
         int v;
         return int.TryParse(Text(key, ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out v) && v >= min && v <= max ? v : fallback;
     }
+    /// <summary>May she watch or listen for this? Yes, until the user turns it off; no, while it is not known whether the user did.</summary>
+    public bool Watch(string key) { return !Unread && Flag(key, true); }
     public bool Flag(string key, bool fallback) { return Int(key, fallback ? 1 : 0, 0, 1) != 0; }
     public void Set(string key, string value) { values[key] = value; }
     public void Set(string key, int value) { values[key] = value.ToString(CultureInfo.InvariantCulture); }

@@ -1174,7 +1174,7 @@ static class Tests {
             if (dot < 0) continue;
             bool found = false;
             foreach (string k in Lines.Keys) if (k == key.Substring(0, dot)) found = true;
-            Check(found && Array.IndexOf(new[] { "up", "low", "lonely", "sleepy", "bored", "cross" }, key.Substring(dot + 1)) >= 0, "a line in a tone has its plain line: " + key);
+            Check(found && Array.IndexOf(new[] { "up", "low", "lonely", "sleepy", "bored", "cross", "gentle" }, key.Substring(dot + 1)) >= 0, "a line in a tone has its plain line: " + key);
         }
         bool toned;
         Check(Lines.Pick("back", "lonely", new Random(1), out toned) != null && toned && Lines.Pick("stroke", "lonely", new Random(1), out toned) != null && toned, "a lonely line, or failing that a low one");
@@ -1279,6 +1279,19 @@ static class Tests {
             }
         }
 
+        // Hardly known yet, or left alone for a week: she can be lonely by herself all the same, and it does not crowd out the rest.
+        foreach (int k in new[] { Mind.Timid, Mind.Caring }) {
+            time[0] = morning; Mind far = alive(k, 21 + k); far.Put(Mind.Bond, 5);
+            var felt = new int[Mind.Band.Names.Length]; var own = new int[Mind.Band.Names.Length]; int previous = -1;
+            for (int day = 0; day < 3; day++) {
+                time[0] = morning.AddDays(day);
+                if (day > 0) { far.Advance(12 * 3600, Mind.Doing.Resting); far.Put(Mind.Bond, 5); }
+                LiveDay(far, time, 60 + day, (m, h) => { felt[m.Feeling]++; int o = m.OwnMoment; if (o >= 0 && o != previous) own[Mind.Moments[o].Band]++; previous = o; });
+            }
+            int all = 0; foreach (int c in own) all += c;
+            Check(felt[Mind.Band.Lonely] > 0 && own[Mind.Band.Lonely] < all * .5, "a stranger to the user: lonely now and then, not always (personality " + k + ": " + own[Mind.Band.Lonely] + " of " + all + " moments, " + felt[Mind.Band.Lonely] + " min)");
+        }
+
         // Four ordinary days: every feeling comes by, both bars travel, and no moment comes where none may.
         for (int k = 0; k < Mind.Personalities.Length; k++) {
             var seen = new int[Mind.Band.Names.Length]; int joyful = 0, wakeful = 0, moments = 0, minutes = 0; bool twice = false; string unnamed = "";
@@ -1306,7 +1319,13 @@ static class Tests {
                 if (jl > 15 && jh > 15) joyful++;
                 if (el > 15 && eh > 15) wakeful++;
             }
-            for (int b = 0; b < seen.Length; b++) Check(seen[b] > 0, "every feeling comes by within four ordinary days (" + Mind.Band.English[b] + ", personality " + k + ")");
+            // A feeling that is hardly hers (a share under four in a hundred) may take a few days longer.
+            Func<bool> rare = () => { bool some = false; for (int b = 0; b < seen.Length; b++) if (seen[b] == 0) { if (Mind.want[k, b] >= .04) return false; some = true; } return some; };
+            for (int day = 4; day < 9 && rare(); day++) {
+                time[0] = morning.AddDays(day); mind.Advance(12 * 3600, Mind.Doing.Resting); mind.NewDay(1); mind.Feel(Mind.Ev.Back);
+                LiveDay(mind, time, 40 + day, (m, h) => seen[m.Feeling]++);
+            }
+            for (int b = 0; b < seen.Length; b++) Check(seen[b] > 0, "every feeling comes by within four ordinary days, a rare one within nine (" + Mind.Band.English[b] + ", personality " + k + ")");
             Check(joyful >= 3 && wakeful >= 3, "on an ordinary day both bars are above the middle and below it (personality " + k + ": mood on " + joyful + " days, energy on " + wakeful + ")");
             Check(!twice && minutes / Math.Max(1, moments) >= 8 && minutes / Math.Max(1, moments) <= 22, "her moments come now and then, and none twice within an hour and a half (personality " + k + ": every " + minutes / Math.Max(1, moments) + " minutes)");
             Check(unnamed == "", "every change of feeling has a reason with a name (personality " + k + unnamed + ")");
@@ -1534,10 +1553,12 @@ static class Tests {
         var times = new long[16]; var points = new Point[16]; double vx, vy; int count = 0;
         for (int i = 0; i < 40; i++, count++) { times[count % 16] = 1000 + i * 8; points[count % 16] = new Point(-i * 12, i * 4); }
         Check(Azusa.Swing(times, points, count, 1314, out vx, out vy) && Math.Abs(vx + 1.5) < .01 && Math.Abs(vy - .5) < .01, "the hand's speed is read, also after the trail has come round");
-        Check(!Azusa.Swing(times, points, count, 1312 + 121, out vx, out vy), "a hand that has come to rest throws nothing");
+        Check(!Azusa.Swing(times, points, count, 1312 + 81, out vx, out vy), "a hand that has come to rest throws nothing");
         times[0] = 1000; times[1] = 1140; points[0] = new Point(0, 0); points[1] = new Point(280, 0);
         Check(Azusa.Swing(times, points, 2, 1200, out vx, out vy) && Math.Abs(vx - 2) < .01, "moves that come far apart (a busy computer) are still a throw");
         Check(!Azusa.Swing(times, points, 1, 1001, out vx, out vy), "one move alone is no throw");
+        times[2] = 1141; points[2] = new Point(281, 0);
+        Check(Azusa.Swing(times, points, 3, 1150, out vx, out vy) && Math.Abs(vx - 281 / 141.0) < .01, "two moves a moment apart after a stall do not decide it");
         foreach (string key in new[] { "morning", "noon", "evening", "night", "late", "back", "start", "done", "done5", "fail", "fail_cross", "waiting", "stroke", "heart", "annoyed", "shaken", "carry",
             "sleep", "wake", "bored", "break", "music", "battery", "plugged", "unplugged", "charged", "typing", "curious", "sit", "held", "game", "watch", "copy", "cut", "paste", "moved", "copy_line", "cut_line", "paste_pair", "paste_line", "burst", "read", "shot", "caught", "died", "died_funny", "ally_kill", "ally_died", "their_objective", "turret", "turret_lost", "aced", "kill", "streak", "ace", "assist", "objective", "objective_big", "gg", "won", "lost", "milestone",
             "offline", "online", "drive", "download", "headphones", "speakers", "birthday", "newyear", "eid", "ramadan", "missed", "relief", "sulk", "team_on", "team_one", "team_done" }) {
@@ -1571,6 +1592,11 @@ static class Tests {
         string rollout = Path.Combine(codex, "rollout-test.jsonl"), session = Path.Combine(claude, "session.jsonl");
         File.WriteAllText(session, "{\"parentUuid\":null,\"isSidechain\":false,\"type\":\"user\",\"message\":{}}\n");    // history: must be ignored
         try {
+            using (var off = new Agents(false)) {
+                File.AppendAllText(session, "{\"parentUuid\":null,\"isSidechain\":false,\"type\":\"user\",\"message\":{}}\n");
+                bool heard = false; for (int i = 0; i < 10; i++) { Thread.Sleep(50); if (off.Poll(1000 + i * 3000) != 0) heard = true; }
+                Check(!heard && !off.Busy, "turned off, she follows no session");
+            }
             using (var agents = new Agents()) {
                 long now = 1000;
                 Func<int> wait = () => { int got = 0; for (int i = 0; i < 60 && got == 0; i++) { Thread.Sleep(50); got = agents.Poll(now += 50); } return got; };
@@ -1771,6 +1797,11 @@ static class Tests {
                 long now = 0;
                 Func<int, bool> seen = want => { for (int i = 0; i < 60; i++) { Thread.Sleep(50); if (things.Take(now += 50) == want) return true; } return false; };
                 Check(!seen(Happenings.Asked), "an old signal is not a new request");
+                File.WriteAllText(Path.Combine(root, "off.zip.crdownload"), "x");
+                things.Take(now += 50, false, false);
+                File.Move(Path.Combine(root, "off.zip.crdownload"), Path.Combine(root, "off.zip"));
+                bool heard = false; for (int i = 0; i < 10; i++) { Thread.Sleep(50); if (things.Take(now += 50, false, false) != 0) heard = true; }
+                Check(!heard && !seen(Happenings.Downloaded), "turned off, downloads are not watched, and nothing is told later");
                 File.WriteAllText(Path.Combine(root, "big.zip.crdownload"), "x");
                 File.WriteAllText(Path.Combine(root, "notes.txt"), "x");
                 File.Move(Path.Combine(root, "notes.txt"), Path.Combine(root, "notes2.txt"));

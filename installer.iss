@@ -5,13 +5,14 @@
 ; She is installed for the current user only, with no administrator rights: she writes her
 ; settings beside the program, so her folder has to be one the user may write to.
 
-#define Version "1.1"
+#define Version "1.2"
 
 [Setup]
 AppId={{6E0B2C54-7C1B-4E0F-9B55-A2D5A1F0C7E1}
 AppName=Azusa
 AppVersion={#Version}
 AppVerName=Azusa {#Version}
+AppPublisher=Azusa
 DefaultDirName={localappdata}\Programs\Azusa
 DefaultGroupName=Azusa
 DisableProgramGroupPage=yes
@@ -41,9 +42,9 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
 ar.WelcomeLabel1=أهلاً! أنا أزوسا
-ar.WelcomeLabel2=سأعيش على سطح مكتبك: أجلس وأشتغل معك حين تكتب الكود، أشاهد معك الأفلام والمباريات، وأتفاعل مع ما يحدث على جهازك.%n%nلا أحتاج صلاحيات المسؤول، وأُزال من «التطبيقات» متى شئت.%n%nاضغط «التالي» لأنتقل إلى جهازك.
+ar.WelcomeLabel2=سأعيش على سطح مكتبك: أجلس وأشتغل معك حين تكتب الكود، أشاهد معك الأفلام والمباريات، وأتفاعل مع ما يحدث على جهازك.%n%nلأفعل ذلك ألاحظ متى تنسخ وتلصق وتكتب، واسم النافذة التي أمامك، وانتهاء التنزيلات، ومتى يعمل Codex و Claude Code. لا أقرأ ما تكتبه أو تنسخه، ولا يخرج شيء من جهازك، ولكل ذلك مفتاح في إعداداتي.%n%nلا أحتاج صلاحيات المسؤول، وأُزال من «التطبيقات» متى شئت.%n%nاضغط «التالي» لأنتقل إلى جهازك.
 en.WelcomeLabel1=Hi! I am Azusa
-en.WelcomeLabel2=I will live on your desktop: I sit and work beside you while you code, watch films and matches with you, and react to what happens on your computer.%n%nI need no administrator rights, and you can remove me from Apps whenever you like.%n%nClick Next and I will move in.
+en.WelcomeLabel2=I will live on your desktop: I sit and work beside you while you code, watch films and matches with you, and react to what happens on your computer.%n%nTo do so I notice when you copy, paste and type, the name of the window in front, finished downloads, and when Codex and Claude Code are at work. I never read what you type or copy, nothing leaves your computer, and each of these has a switch in my settings (in Arabic).%n%nI need no administrator rights, and you can remove me from Apps whenever you like.%n%nClick Next and I will move in.
 ar.FinishedHeadingLabel=وصلتُ!
 ar.FinishedLabel=صرتُ على جهازك. تجدني في قائمة «ابدأ» باسم Azusa، وإعداداتي في القائمة التي تظهر بالنقر عليّ بالزر الأيمن.
 en.FinishedHeadingLabel=I have moved in!
@@ -80,7 +81,7 @@ Name: "{autodesktop}\Azusa"; Filename: "{app}\Azusa.exe"; WorkingDir: "{app}"; T
 ; The name is the one she uses herself (RunName in Shell.cs), so that her own menu shows and can undo what was chosen here.
 ; Earlier installers wrote it as "Azusa", which her menu did not know: that one is taken away.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Azusa"; Flags: deletevalue dontcreatekey
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "AzusaFable"; ValueData: """{app}\Azusa.exe"""; Flags: uninsdeletevalue; Tasks: startup
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "AzusaFable"; ValueData: """{app}\Azusa.exe"""; Tasks: startup
 
 [Run]
 Filename: "{app}\Azusa.exe"; WorkingDir: "{app}"; Description: "{cm:Launch}"; Flags: nowait postinstall skipifsilent
@@ -103,10 +104,12 @@ Type: dirifempty; Name: "{app}"
 // She is one program that stays on: before her files are replaced or removed she is closed.
 // Only the copy in this folder: another copy elsewhere on the computer is left alone.
 procedure CloseHer();
-var code: Integer;
+var code: Integer; folder: String;
 begin
+  folder := ExpandConstant('{app}');
+  StringChangeEx(folder, '''', '''''', True);      // an apostrophe in the name of the user or the folder
   Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-    '-NoProfile -NonInteractive -Command "Get-Process Azusa -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq ''' + ExpandConstant('{app}') + '\Azusa.exe'' } | Stop-Process -Force"',
+    '-NoProfile -NonInteractive -Command "Get-Process Azusa -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq ''' + folder + '\Azusa.exe'' } | Stop-Process -Force"',
     '', SW_HIDE, ewWaitUntilTerminated, code);
   Sleep(400);
 end;
@@ -117,8 +120,17 @@ begin
   Result := '';
 end;
 
-function InitializeUninstall(): Boolean;
+// Starting with Windows goes with her, also when it was turned on later, in her settings. Only the entry of this copy:
+// one that starts another copy is left alone.
+procedure ForgetAutostart();
+var command: String;
 begin
-  CloseHer();
-  Result := True;
+  if RegQueryStringValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'AzusaFable', command) then
+    if CompareText(command, '"' + ExpandConstant('{app}') + '\Azusa.exe"') = 0 then
+      RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'AzusaFable');
+end;
+
+procedure CurUninstallStepChanged(step: TUninstallStep);
+begin
+  if step = usUninstall then begin CloseHer(); ForgetAutostart(); end;
 end;

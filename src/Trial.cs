@@ -381,8 +381,10 @@ sealed partial class Azusa {
         // Flung along the ground at a speed she could still have walked at.
         Location = new Point(area.Left + 500, area.Bottom - Height); yield return 100;
         Grab(Zone.Body); Pull(-DragStart - 4, 0);
-        int brisk = -(int)Math.Ceiling(Sized * 23);
-        for (int i = 0; i < 10; i++) { Pull(brisk, 0); yield return 16; }
+        for (int i = 0; i < 12; i++) {          // by the clock: the steps of a trial are not all equally long
+            long step = clock.ElapsedMilliseconds; yield return 16;
+            Pull(-(int)Math.Round(Sized * 1.3 * (clock.ElapsedMilliseconds - step)), 0);
+        }
         Expect("pulled along briskly: she still walks", carry == Carry.Walk && clip == Act.WalkLeft);
         Release();
         Expect("let go in the middle of it: she flies on", gliding && clip == Act.Drag);
@@ -398,6 +400,14 @@ sealed partial class Azusa {
         Expect("let go just after the wall stopped her: she bounces off it", gliding && velocityX != 0);
         foreach (int w in Wait("the bounce comes to rest", () => !gliding, 5000)) yield return w;
         Expect("the wall was felt, and she is inside the screen and away from it", said == "bumped" && Inside() && Left > area.Left);
+        yield return 600; Play(Act.Idle, null);
+        // Set down briskly on the floor: the hand goes a little too far and stops by itself. That is no throw.
+        Location = new Point(area.Left + 600, area.Bottom - Height - 260); yield return 100; said = null;
+        Grab(Zone.Body); Pull(0, -DragStart - 4);
+        foreach (int far in new[] { 20, 45, 60, 60, 50, 35, 22, 12, 6, 3, 1 }) { Pull(0, far); yield return 16; }
+        yield return 60;
+        Release();
+        Expect("set down briskly on the floor: she stands there, unhurt", !gliding && said != "bumped" && Top == area.Bottom - Height);
         yield return 600; Play(Act.Idle, null);
         // Led to the edge and left there: nothing to bounce from.
         Location = new Point(area.Left + 120, area.Bottom - Height); yield return 100;
@@ -774,7 +784,7 @@ sealed partial class Azusa {
         Expect("and no more of them for a good while", chatNext.ContainsKey("scene") && chatNext["scene"] - clock.ElapsedMilliseconds >= 11 * 60000);
         trialIdle = 35000; taskEnd = clock.ElapsedMilliseconds - 3600000;
         foreach (int w in Wait("the user leaves: the step on screen plays out, then the story stops", () => scene == null && !sceneDone, 24000)) yield return w;
-        foreach (int w in Wait("and being left alone takes over", () => In(Act.Bored, Act.Coffee, Act.Sit, Act.Butterfly), 6000)) yield return w;
+        foreach (int w in Wait("and being left alone takes over", () => In(Act.Bored, Act.Coffee, Act.Sit, Act.Butterfly, Act.Hair, Act.Tilt), 6000)) yield return w;
         trialIdle = 0; yield return 300;
         SetPace(2, clock.ElapsedMilliseconds); Play(Act.Idle, null);
         foreach (int w in Stay("calm: she stays quiet for a good while", () => clip == Act.Idle && scene == null, 16000)) yield return w;

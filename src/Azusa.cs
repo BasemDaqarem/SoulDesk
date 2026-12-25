@@ -24,7 +24,7 @@ sealed partial class Azusa : Form {
     readonly Random poses = Environment.GetEnvironmentVariable("AZUSA_TRIAL") != null ? new Random(7) : new Random();      // where her standing begins; apart, so that nothing else depends on how often she stood
     readonly Settings settings = new Settings(Path.Combine(dir, "settings.txt"));
     readonly Mind mind;
-    readonly Agents agents = new Agents();
+    Agents agents = new Agents(false);      // follows nothing until the settings are read (FollowHelpers)
     readonly Ambient ambient = new Ambient();
     readonly Bubble bubble = new Bubble();
     readonly Scratch scratch = new Scratch();       // for the one frame decoded on this thread after a resize
@@ -261,7 +261,7 @@ sealed partial class Azusa : Form {
 
     /// <summary>Starts a clip, cross-fading from whatever is on screen. "line" is a key of Lines or null.</summary>
     unsafe void Play(int next, string line) {
-        long now = clock.ElapsedMilliseconds;
+        long now = frozenAt >= 0 ? frozenAt : clock.ElapsedMilliseconds;      // while she is paused her time stands still: the pause is added to it when it ends
         bool own = sceneOwn;                    // the next step of the story she is telling; anything else ends the story
         sceneOwn = false;
         if (scene != null && !own) EndScene(now);
@@ -394,7 +394,7 @@ sealed partial class Azusa : Form {
         player.Resize(Width, Height);
         try {   // one frame is decoded here so that resizing never shows an empty window
             bool ended;
-            int frame = Playhead(clock.ElapsedMilliseconds, out ended);
+            int frame = Playhead(frozenAt >= 0 ? frozenAt : clock.ElapsedMilliseconds, out ended);
             Frame f = clips[clip].Read(frame, Width, Height, scratch);
             for (int y = 0; y < f.H; y++) Buffer.BlockCopy(f.Pixels, y * f.W * 4, current, ((f.Y + y) * Width + f.X) * 4, f.W * 4);
             top = f.Top; headX = f.HeadX; dirty = true;
@@ -583,11 +583,17 @@ sealed partial class Azusa : Form {
     static void Main(string[] args) {
         if (args.Length > 1 && args[0] == "signal") { Happenings.Signal(Path.Combine(dir, "signals.txt"), args[1]); return; }      // run by the Claude Code hook
         // Run by the uninstaller: the line in Claude Code's settings goes only if it points at this very copy.
-        if (args.Length > 0 && args[0] == "unhook") { if (ClaudeHook.PointsAt(Path.Combine(dir, "Azusa.exe"))) ClaudeHook.Set(false, Path.Combine(dir, "Azusa.exe")); return; }
+        if (args.Length > 0 && args[0] == "unhook") { if (ClaudeHook.PointsAt(Path.Combine(dir, "Azusa.exe"))) ClaudeHook.Leave(Path.Combine(dir, "Azusa.exe")); return; }
         if (args.Length > 0 && Tests.Run(args)) return;
         bool first;
         using (var only = new Mutex(true, "AzusaFableDesktop", out first)) {
-            if (!first) return;
+            if (!first) {
+                // Two of her at once would answer everything twice. Said aloud: after installing the other edition nothing would seem to happen.
+                if (Environment.GetEnvironmentVariable("AZUSA_TRIAL") == null)
+                    MessageBox.Show("أزوسا تعمل الآن. إن أردت تشغيل نسخة أخرى منها فأغلق الأولى من قائمتها (زر الفأرة اليمين).", "Azusa",
+                        MessageBoxButtons.OK, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1, MessageBoxOptions.RightAlign | MessageBoxOptions.RtlReading);
+                return;
+            }
             Native.SetProcessDPIAware();
             Application.EnableVisualStyles();
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);

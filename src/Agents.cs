@@ -198,10 +198,15 @@ sealed class Agents : IDisposable {
     /// <summary>Guess that Claude Code waits for permission from a tool request left unanswered. Off when its hook tells her directly.</summary>
     public bool Infer = true;
 
-    public Agents() {
+    /// <summary>Is anything followed at all? When the user has turned her helpers off, no session file is watched, listed or opened.</summary>
+    public readonly bool On;
+
+    public Agents(bool on = true) {
+        On = on;
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         codexRoot = Path.Combine(Environment.GetEnvironmentVariable("CODEX_HOME") ?? Path.Combine(home, ".codex"), "sessions");
         claudeRoot = Path.Combine(Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") ?? Path.Combine(home, ".claude"), "projects");
+        if (!on) return;
         Watch(codexRoot, "rollout-*.jsonl");
         Watch(claudeRoot, "*.jsonl");
         Probe(0);       // everything written before she started is history: note the current end of each file
@@ -277,6 +282,7 @@ sealed class Agents : IDisposable {
 
     /// <summary>Reads what was appended since the last call. Returns Started, Finished, Failed, Waiting, Stopped, Handed, Progress or 0.</summary>
     public int Poll(long now) {
+        if (!On) return 0;
         Probe(now);
         string[] files;
         lock (pending) { files = new string[pending.Count]; pending.CopyTo(files); pending.Clear(); }

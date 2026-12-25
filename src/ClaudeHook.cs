@@ -52,6 +52,12 @@ static class ClaudeHook {
         } catch (Exception) { return false; }
     }
 
+    /// <summary>She is being removed: her line goes, and with it the copy of the settings that was made before each change.</summary>
+    public static void Leave(string exe) {
+        if (Set(false, exe) != null) return;
+        try { File.Delete(SettingsPath + ".azusa-backup"); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
+
     public static string Set(bool on, string exe) {
         string path = SettingsPath;
         try {

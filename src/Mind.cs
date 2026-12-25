@@ -144,7 +144,7 @@ sealed class Mind {
         new Moment("noise", Band.Cross, "ضجيج لا يدعها تركّز", 1, 0, "1111332", "1222") };
     // How much of her time each personality would spend in each feeling if it were up to her (calm, happy, excited, bored,
     // lonely, sad, tired, cross). What she has had less of than this lately comes to her more easily (Choose).
-    static readonly double[,] want = {
+    internal static readonly double[,] want = {
         { .12, .10, .34, .27, .03, .03, .06, .05 }, { .45, .09, .02, .02, .27, .10, .03, .02 }, { .08, .49, .20, .13, .03, .03, .02, .02 }, { .14, .46, .04, .02, .21, .08, .03, .02 },
         { .31, .08, .12, .05, .02, .12, .03, .27 }, { .54, .05, .01, .03, .04, .05, .05, .23 }, { .46, .09, .02, .11, .05, .03, .22, .02 } };
     // Minutes of her time from one moment to the next, by personality: at least, at most.
@@ -537,7 +537,8 @@ sealed class Mind {
         double far = m.Force * Chance(.7, 1.3), at = mood + .3 * joy, e = Level(Energy) - sway[Energy];
         double low = Math.Min(50, 50 + .3 * (T(TBase) - 55));     // where a low mood that is not sadness puts the bar
         Array.Clear(rest, 0, Swayed);
-        rest[Energy] = m.Lift;
+        // Worn out late at night she still has her moments: for as long as one lasts, the tiredness steps back like the other feelings do.
+        rest[Energy] = Math.Max(m.Lift, Math.Min(20, 32 - e));
         switch (m.Band) {
             case Band.Happy: rest[Joy] = HappyAt + 7 * far - at; break;
             case Band.Excited: rest[Joy] = ExcitedAt + 6 * far - at; break;
@@ -710,13 +711,16 @@ sealed class Mind {
     /// <summary>The irritation from which she is cross: one threshold for the word, for her answers and for what she does.</summary>
     public double CrossAt { get { return T(TCrossAt); } }
 
+    /// <summary>Somebody she hardly knows is not missed. A lonely moment of her own is another matter: it needs nobody in particular.</summary>
+    bool Close { get { return bond >= 15 || (Held && Moments[moment].Band == Band.Lonely); } }
+
     bool Enters(int b) {
         double w = b == wearBand ? (b == Band.Tired ? 22 : 12) * wear : 0;
         switch (b) {
             case Band.Cross: return Level(Irk) >= CrossAt + w;
             case Band.Tired: return Level(Energy) <= 30 - w;
             case Band.Sad: return Level(Joy) <= SadAt - w;
-            case Band.Lonely: return Level(Company) >= 65 + w && bond >= 15 && lastDoing != Doing.Playing;       // beside the player she is not alone
+            case Band.Lonely: return Level(Company) >= 65 + w && Close && lastDoing != Doing.Playing;       // beside the player she is not alone
             case Band.Bored: return Level(Boredom) >= 60 + w;
             case Band.Excited: return Level(Joy) >= ExcitedAt + w && Level(Energy) >= 45;
             case Band.Happy: return Level(Joy) >= HappyAt + w;
@@ -729,7 +733,7 @@ sealed class Mind {
             case Band.Cross: return Level(Irk) >= CrossAt - 10 + w;
             case Band.Tired: return Level(Energy) <= 38 - w;
             case Band.Sad: return Level(Joy) <= SadAt + 7 - w;
-            case Band.Lonely: return Level(Company) >= 55 + w && bond >= 15 && lastDoing != Doing.Playing;
+            case Band.Lonely: return Level(Company) >= 55 + w && Close && lastDoing != Doing.Playing;
             case Band.Bored: return Level(Boredom) >= 50 + w;
             case Band.Excited: return Level(Joy) >= ExcitedAt - 8 + w && Level(Energy) >= 37;
             case Band.Happy: return Level(Joy) >= HappyAt - 7 + w;
@@ -1119,7 +1123,8 @@ sealed class Mind {
     /// <summary>Taps in a row before she protests: one more for a close friend, one less when cross or worn out.</summary>
     public int Patience { get { return (int)Clamp(T(TPatience) + (bond >= 70 ? 1 : 0) - (Level(Irk) >= 30 ? 1 : 0) - (Level(Energy) < 30 ? 1 : 0), 2, 8); } }
     public bool TooMuch(int taps) { return taps > Patience; }
-    bool Gentle { get { return personality == Timid || personality == Caring; } }
+    /// <summary>The timid and the caring one: they never scold.</summary>
+    public bool Gentle { get { return personality == Timid || personality == Caring; } }
 
     /// <summary>The answer to quick taps on one part of the figure.</summary>
     public int Tap(int taps, Zone zone, long now) {
@@ -1136,7 +1141,7 @@ sealed class Mind {
         if (side == Side.Cross) return From(On.One, now, Pool(On.One, side, Gentle));      // still cross: a tap does not make it better
         if (zone == Zone.Head) return side == Side.Worn ? From(On.One, now, P(Act.Pat, Act.PatBrief)) : From(On.One, now, P(Act.Pat, Act.PatBrief, personality == Caring || (longing && bond >= 40) ? Act.Heart : Act.Shy));      // a pat on the head
         if (side >= Side.Low) return From(On.One, now, Pool(On.One, side, Gentle));        // low or worn out: no jokes and no dancing
-        if (zone == Zone.Legs) return From(On.One, now, personality == Timid ? P(Act.Shy, Act.Curious) : P(Act.Joke, Act.Butterfly, Act.Dance, Act.Victory));
+        if (zone == Zone.Legs && personality != Timid) return From(On.One, now, P(Act.Joke, Act.Butterfly, Act.Dance, Act.Victory));
         if (side == Side.Good && personality != Timid) return From(On.One, now, Pool(On.One, side, false));
         switch (personality) {
             case Timid: return From(On.One, now, side == Side.Good ? P(Act.Shy, Act.Bashful, Act.Chuckle) : P(Act.Shy, Act.Bashful, Act.Curious));

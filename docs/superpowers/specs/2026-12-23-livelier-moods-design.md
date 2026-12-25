@@ -32,7 +32,7 @@ Not goals: more talking; asking the user for attention; new clips that do not ex
 - The shy clip answers a long press anywhere; no reaction is tied to a particular body zone beyond the present head/body/legs answers. No frames in which the skirt lifts.
 - The keyboard is watched for copy, cut and paste only. Nothing new is read, stored or sent.
 - She does not nag: no extra bubbles for moods beyond the present rationing (`Chats`). News keeps its priority. While she works beside the user, a mood shows in her words, in short looks between, and in her answers; she stays at her laptop.
-- The gentle ones (timid, caring) never scold.
+- The gentle ones (timid, caring) never scold the user. (Asking for the charger when the battery is almost empty is a plea, not a reproach.)
 
 ## Part 1: a life of her own (Mind.cs)
 
@@ -50,7 +50,7 @@ counts for little; never the same moment twice within 90 minutes. No moment with
 or while a feeling is younger than two minutes; no low moment within five to nine minutes of good news, and nothing merry of her own within eight minutes of bad news.
 The low feelings have a share together as well as each: what tired her leaves less room for a sad song. Real events stay stronger than moments: a finished task or a stroke turns a moment's low mood.
 
-**Energy.** A wave of its own (period about 100-140 minutes, amplitude about 20, phase by day and personality) on top of work, rest and night, and
+**Energy.** A wave of its own (period 46-64 minutes, by personality, amplitude about 20, phase by day and personality) on top of work, rest and night, and
 ordinary presence costs more than now. A long day no longer ends at the floor: the lower it is, the slower it falls. The hidden gain from her own
 sitting and coffee at every short pause of the user goes. A film watched without a touch is watching, not rest.
 
@@ -97,7 +97,7 @@ somebody who does not come; lonely only) and 35 (eyes fall shut, head sinks; tir
 stance through the film's own beginning, played backwards. After a low story she often stands in 33 instead of staying on the stool.
 
 Clip numbers from 36 on (Act.Files + n) are pieces of the files: each has a source file and a first and last frame, and for some a part that swings or is held.
-No new asset files; frame numbers of the 32 files do not change (the modest edition replaces the files and must keep working).
+No new asset files; frame numbers of the first 32 files do not change (33-35 came later) (the modest edition replaces the files and must keep working).
 
 - Looks between: glance (1: 54-113), hair tuck (1: 110-190), head tilt (1: 318-370), pleased blink (6: 0-36), warm smile (7: 0-28), startled blush (20: 0-24),
   bashful smile (20: 196-219), wink (21: 0-20), looks aside (25: 0-44), chuckle (29: 0-41), short forms of 16, 18, 22 and 30.
@@ -111,7 +111,7 @@ Exact frames are decided by looking at them, both ends included.
 
 ## Part 3: stories (Scenes.cs, Mind.Plan)
 
-- Two new kinds: the blues (sad) and high spirits (excited). At least six stories for every kind, built from the 32 clips and the short movements, with the present story rules kept
+- Two new kinds: the blues (sad) and high spirits (excited). At least six stories for every kind, built from the clips and the short movements, with the present story rules kept
   (seated clips last or followed by a pause, a laugh after her joke, nothing merry when low, no story in which she droops on the stool while she is happy or excited, no standing smile between two angry faces, and the gentle ones do not glare).
 - Choice: kinds within half of the best fit, drawn at random by fit squared, less for the kind just told; merry kinds never while cross, sad or worn out.
   Inside a kind: not told today first, then the longest ago. A story rests 20 minutes, or less when nothing else is left. Reading, looking around and coffee get a rest time.

@@ -14,7 +14,8 @@ static class Act {
         Quiet = 33, Longing = 34, Drowsy = 35,        // standing with a calm face and no smile; looking out for somebody who does not come; her eyes fall shut and her head sinks
         Faces = 36;                                   // four looks of low feelings, standing; only its pieces are used (Breath, Huff, Dull, Downcast)
     public const int Folded = 37, Sorrow = 38;        // on her feet for as long as she likes: arms folded and her face turned away, pouting; her hands together and her eyes on the ground
-    public const int Files = 38;
+    public const int Sweets = 39, Thrilled = 40;       // three glad looks, standing (only its pieces are used: Contented, Giggle, Demure); she claps, bounces and holds her fists to her cheeks
+    public const int Files = 40;
 
     // The short movements. Looks between two things she does, and answers too small for a whole clip:
     public const int Glance = Files + 1, Hair = Files + 2, Tilt = Files + 3, Pleased = Files + 4, Warm = Files + 5, Startled = Files + 6, Bashful = Files + 7, Wink = Files + 8,
@@ -29,7 +30,9 @@ static class Act {
     // The low feelings on her feet: each begins and ends in the calm face of Quiet. She lets out a breath, frowns with her head on one side,
     // rolls her eyes for want of something to do, is near to tears.
     public const int Breath = Files + 30, Huff = Files + 31, Dull = Files + 32, Downcast = Files + 33;
-    public const int Count = Files + 33;
+    // Glad and small, from the smile she stands with: her eyes close for a moment, she giggles with closed lips, she looks down shyly.
+    public const int Contented = Files + 34, Giggle = Files + 35, Demure = Files + 36;
+    public const int Count = Files + 36;
 
     /// <summary>
     /// A stretch of a file. From, To: two frames between which it can swing while it is held (0, 0: it cannot be held).
@@ -82,13 +85,16 @@ static class Act {
         new Piece(Faces, 104, 229, 160, 174, 4500, "تكشيرة واقفة"),
         new Piece(Faces, 229, 293, 270, 278, 0, "زهق"),
         new Piece(Faces, 293, 333, 310, 318, 5000, "على وشك البكاء واقفة"),
+        new Piece(Sweets, 12, 102, 0, 0, 0, "لحظة رضا"),
+        new Piece(Sweets, 102, 171, 0, 0, 0, "ضحكة مكتومة"),             // in the next frame of the film her face is another all at once
+        new Piece(Sweets, 172, 237, 195, 208, 2200, "نظرة خجولة للأسفل"),
     };
     static Piece Of(int clip) { return clip > Files && clip <= Files + pieces.Length ? pieces[clip - Files - 1] : null; }
 
     /// <summary>The asset file a clip is played from (its own number, for the clips that are files).</summary>
     public static int Source(int clip) { Piece p = Of(clip); return p == null ? clip : p.Source; }
 
-    public static readonly string[] Names = Named("|وقوف|عمل|تفكير|احتفال|خطأ|عتاب|قلب|سحب|ملل|نوم|استيقاظ|مشي يمين|قهوة|فراشة|جلوس|فضول|ترحيب|رقصة|مشي يسار|خجل|مزح|تربيت|مشاهدة|تشجيع|نسخ|لصق|قراءة|مرآة|ضحك|فرحة|تدريب بالسيف|رقصة النصر|وقوف هادئ|انتظار|نعاس|تعابير واقفة|تكتّف وتشيح|حزن هادئ");
+    public static readonly string[] Names = Named("|وقوف|عمل|تفكير|احتفال|خطأ|عتاب|قلب|سحب|ملل|نوم|استيقاظ|مشي يمين|قهوة|فراشة|جلوس|فضول|ترحيب|رقصة|مشي يسار|خجل|مزح|تربيت|مشاهدة|تشجيع|نسخ|لصق|قراءة|مرآة|ضحك|فرحة|تدريب بالسيف|رقصة النصر|وقوف هادئ|انتظار|نعاس|تعابير واقفة|تكتّف وتشيح|حزن هادئ|تعابير حلوة|متحمسة وتصفّق");
     static string[] Named(string files) {
         var names = new List<string>(files.Split('|'));
         foreach (Piece p in pieces) names.Add(p.Name);
@@ -135,6 +141,7 @@ static class Act {
             case Scold: from = 135; to = 146; break;      // the pout itself, for as long as she protests (Linger)
             case Sit: from = 21; to = count - 1; break;   // on the shelf, legs swinging, for as long as she waits for an answer
             case Folded: from = 108; to = 125; break;     // looking away, arms folded; afterwards she glances at the user and lets her arms down
+            case Thrilled: from = 167; to = 189; break;   // fists at her cheeks, her head on one side
             case Sorrow: from = 104; to = 150; break;     // eyes on the ground, one slow blink
             default: return false;
         }

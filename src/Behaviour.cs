@@ -26,7 +26,7 @@ sealed partial class Azusa {
     long cheerUntil, nextShot, nextMirror;
     const long ShotGapMs = 60000, MirrorGapMs = 10 * 60000;
     /// <summary>She is in the middle of saying something that matters: small things do not cut it short.</summary>
-    bool Telling { get { return scene == null && (clip == Act.Celebrate || clip == Act.Error || clip == Act.Scold || clip == Act.Greet || clip == Act.Glad || clip == Act.Victory || clip == Act.Cheer || clip == Act.Laugh || clip == Act.Wake || answering); } }
+    bool Telling { get { return scene == null && (clip == Act.Celebrate || clip == Act.Thrilled || clip == Act.Error || clip == Act.Scold || clip == Act.Greet || clip == Act.Glad || clip == Act.Victory || clip == Act.Cheer || clip == Act.Laugh || clip == Act.Wake || answering); } }
     bool answering;                         // the clip on screen is a short answer to news (a task, the match, the battery) or to a touch, or the second half of one
     /// <summary>The hello for someone who was away: a wave, or open arms when she missed them.</summary>
     bool Hello { get { return helloShown && (clip == Act.Greet || clip == Act.Glad || clip == Act.GreetBrief); } }
@@ -135,8 +135,8 @@ sealed partial class Azusa {
             case Act.Pat: case Act.PatBrief: return "tap_pat";
             case Act.Shy: case Act.Bashful: return "tap_shy";
             case Act.DanceBrief: return "tap_dance";
-            case Act.Warm: case Act.Pleased: return "tap_warm";
-            case Act.Chuckle: return "tap_chuckle";
+            case Act.Warm: case Act.Pleased: case Act.Contented: return "tap_warm";
+            case Act.Chuckle: case Act.Giggle: return "tap_chuckle";
             case Act.Wink: return "tap_wink";
             case Act.Aside: return "tap_aside";
             case Act.Pout: case Act.Huff: return "tap_pout";

@@ -1041,20 +1041,20 @@ sealed class Mind {
     // again. An empty cell: a word is the whole answer. Low and worn out she is glad in small; cross she never throws a party.
     // The shy clip and its smile are never here: that clip answers the long press alone (and has its place in her own stories).
     static readonly int[][][] answers = {
-        new[] { P(Act.Cheer, Act.Victory, Act.Dance, Act.Celebrate), P(Act.Celebrate, Act.Glad), P(Act.Warm, Act.Tilt, Act.GladBrief), P(Act.GladBrief, Act.Pleased), P(Act.Pleased, Act.Away), P(Act.Pleased, Act.Glance) },
+        new[] { P(Act.Cheer, Act.Victory, Act.Dance, Act.Celebrate, Act.Thrilled), P(Act.Celebrate, Act.Glad, Act.Thrilled), P(Act.Warm, Act.Tilt, Act.GladBrief), P(Act.GladBrief, Act.Pleased), P(Act.Pleased, Act.Away), P(Act.Pleased, Act.Glance) },
         new[] { P(Act.Error), P(Act.Error), P(Act.Sulk), P(Act.Sigh), P(Act.Scold), P(Act.Sulk) },
         new[] { P(Act.Heart), P(Act.Heart), P(Act.Warm, Act.PatBrief), P(Act.Warm), P(Act.Pout), P(Act.Glance) },
         new[] { P(Act.Laugh, Act.Butterfly, Act.Dance), P(Act.Joke, Act.Butterfly, Act.Laugh), P(Act.Chuckle), P(Act.Wink), P(Act.Scold), P(Act.Error) },
-        new[] { P(Act.Joke, Act.Wink, Act.Butterfly, Act.Chuckle), P(Act.Greet, Act.Curious, Act.Wink, Act.Joke), P(Act.Glance, Act.Warm), P(Act.Glance, Act.Aside), P(Act.Scold, Act.Pout, Act.Huff), P(Act.Glance, Act.Aside) },
-        new[] { P(Act.Pat, Act.Heart), P(Act.Pat), P(Act.Pat), P(Act.Pat), P(Act.Pout), P(Act.PatBrief) },
+        new[] { P(Act.Joke, Act.Wink, Act.Butterfly, Act.Giggle), P(Act.Greet, Act.Curious, Act.Wink, Act.Joke), P(Act.Glance, Act.Warm), P(Act.Glance, Act.Aside), P(Act.Scold, Act.Pout, Act.Huff), P(Act.Glance, Act.Aside) },
+        new[] { P(Act.Pat, Act.Heart, Act.Contented), P(Act.Pat, Act.Contented), P(Act.Pat), P(Act.Pat), P(Act.Pout), P(Act.PatBrief) },
         new[] { P(Act.Dance), P(Act.Dance, Act.DanceBrief), P(Act.Tilt, Act.DanceBrief), P(Act.Tilt), P(), P() },
-        new[] { P(Act.Glad, Act.Heart), P(Act.Glad, Act.Heart), P(Act.Warm), P(Act.Pleased), P(Act.Away), P(Act.Glance) },
+        new[] { P(Act.Glad, Act.Heart, Act.Thrilled), P(Act.Glad, Act.Heart), P(Act.Warm), P(Act.Pleased), P(Act.Away), P(Act.Glance) },
         new[] { P(Act.Error), P(Act.Error), P(Act.Sulk), P(Act.Sigh), P(Act.Pout), P(Act.Sulk) },
         new[] { P(Act.Curious), P(Act.Curious), P(Act.CuriousBrief), P(Act.Aside), P(Act.Away), P(Act.Glance) },
         new[] { P(Act.Dance, Act.Cheer, Act.Victory), P(Act.Dance, Act.Cheer), P(Act.Glad, Act.Cheer), P(Act.Glad, Act.GladBrief), P(Act.Cheer), P(Act.Cheer) },
         new[] { P(Act.Cheer, Act.Victory), P(Act.Cheer, Act.Victory), P(Act.Glad, Act.Cheer), P(Act.Glad), P(Act.Cheer), P(Act.Cheer) },
         new[] { P(Act.Glad, Act.GladBrief), P(Act.Glad, Act.GladBrief), P(Act.GladBrief, Act.Warm), P(Act.GladBrief, Act.Pleased), P(Act.GladBrief), P(Act.GladBrief) },
-        new[] { P(Act.Victory, Act.Dance), P(Act.Victory), P(Act.Glad, Act.Cheer), P(Act.Glad), P(Act.Cheer), P(Act.Cheer) },
+        new[] { P(Act.Victory, Act.Dance, Act.Thrilled), P(Act.Victory, Act.Thrilled), P(Act.Glad, Act.Cheer), P(Act.Glad), P(Act.Cheer), P(Act.Cheer) },
         new[] { P(Act.Error), P(Act.Error), P(Act.Sulk), P(Act.Sigh), P(Act.Scold), P(Act.Sulk) },
         new[] { P(Act.Laugh), P(Act.Laugh), P(Act.Chuckle), P(Act.Chuckle), P(Act.Chuckle), P(Act.Chuckle) },
         new[] { P(Act.Glad), P(Act.Greet), P(Act.Glad), P(Act.GreetBrief), P(Act.Away), P(Act.Glance) } };
@@ -1184,13 +1184,13 @@ sealed class Mind {
     // Between two stories she does not only stand there: a short look now and then, of a kind that suits her feeling. None that
     // smiles when she is low or cross.
     static readonly int[][] looks = {
-        P(Act.Tilt, Act.Pleased, Act.Glance, Act.DanceBrief, Act.Chuckle), P(Act.Glance, Act.Tilt, Act.Aside, Act.Hair, Act.Quiet), P(Act.Stare, Act.Sigh, Act.Glance, Act.Quiet, Act.Breath),
+        P(Act.Tilt, Act.Pleased, Act.Glance, Act.DanceBrief, Act.Giggle, Act.Contented), P(Act.Glance, Act.Tilt, Act.Aside, Act.Hair, Act.Quiet, Act.Contented), P(Act.Stare, Act.Sigh, Act.Glance, Act.Quiet, Act.Breath),
         P(Act.Drowsy, Act.Stare, Act.Aside, Act.Sigh, Act.Hair, Act.Quiet, Act.Breath), P(Act.Stare, Act.Pout, Act.Away, Act.Quiet, Act.Huff, Act.Folded) };
     // At her laptop the look is on her face only: she stays at her place.
     static readonly int[][] deskLooks = {
         P(Act.LaptopSmile, Act.LaptopThink), P(Act.LaptopThink, Act.LaptopSmile), P(Act.LaptopThink, Act.LaptopTired), P(Act.LaptopTired, Act.LaptopThink), P(Act.LaptopThink) };
     // Sad is not lonely and bored is not tired, though they answer alike: left to herself, standing, each has looks of its own.
-    static readonly int[][] ownLooks = { null, null, P(Act.DanceBrief, Act.Chuckle, Act.Wink, Act.Tilt), P(Act.Aside, Act.Puzzled, Act.Hair, Act.Sigh, Act.Quiet, Act.Dull), P(Act.Longing, Act.Glance, Act.Stare, Act.Quiet, Act.Breath, Act.Sorrow), P(Act.Tearful, Act.Stare, Act.Sigh, Act.Quiet, Act.Downcast, Act.Breath, Act.Sorrow), null, null };
+    static readonly int[][] ownLooks = { null, null, P(Act.DanceBrief, Act.Giggle, Act.Wink, Act.Tilt, Act.Thrilled), P(Act.Aside, Act.Puzzled, Act.Hair, Act.Sigh, Act.Quiet, Act.Dull), P(Act.Longing, Act.Glance, Act.Stare, Act.Quiet, Act.Breath, Act.Sorrow), P(Act.Tearful, Act.Stare, Act.Sigh, Act.Quiet, Act.Downcast, Act.Breath, Act.Sorrow), null, null };
     /// <summary>The short looks of one feeling (Band), standing.</summary>
     public static int[] LooksOf(int feeling, int side) { return ownLooks[feeling] ?? looks[side]; }
     static readonly int[] gentleCross = P(Act.Stare, Act.Away, Act.Quiet, Act.Breath, Act.Sorrow);       // the gentle ones do not glare

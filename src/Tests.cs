@@ -375,7 +375,7 @@ static class Tests {
 
     /// <summary>The short movements are what the table says: inside their files, without the frames that are left out, held for as long as asked.</summary>
     static void Pieces() {
-        Check(Act.Names.Length == Act.Count + 1 && Act.Downcast == Act.Count, "every clip and every short movement has a name, and Act.Count counts them all");
+        Check(Act.Names.Length == Act.Count + 1 && Act.Demure == Act.Count, "every clip and every short movement has a name, and Act.Count counts them all");
         var names = new System.Collections.Generic.HashSet<string>();
         for (int k = 1; k <= Act.Count; k++) Check(names.Add(Act.Names[k]) && Act.Names[k].Length > 0, "a name of its own: " + k);
         int[][] lifted = { new[] { Act.Idle, 236, 284 }, new[] { Act.Fight, 36, 60 }, new[] { Act.Fight, 88, 126 }, new[] { Act.Fight, 184, 206 },       // the skirt lifts here
@@ -411,7 +411,7 @@ static class Tests {
             Check(Player.Key(k, first) == Player.Key(source, first) && Player.Key(k, first) != Player.Key(source, first + 1), n + "shares its frames with its file: none is decoded or kept twice");
         }
         // The clips that are files can be held as well, for as long as a story wants.
-        foreach (int k in new[] { Act.Sit, Act.Read, Act.Work, Act.Watch, Act.Dance, Act.Quiet, Act.Folded, Act.Sorrow }) {
+        foreach (int k in new[] { Act.Sit, Act.Read, Act.Work, Act.Watch, Act.Dance, Act.Quiet, Act.Folded, Act.Sorrow, Act.Thrilled }) {
             int count; using (Clip c = Open(k)) count = c.Count;
             int ms = Act.Shown(k, count, 60000) * 1000 / Clip.Fps;
             Check(Act.CanHold(k) && ms >= 59900 && ms <= 72000, Act.Names[k] + " held for a minute lasts a minute and its own end (" + ms + " ms)");
@@ -522,7 +522,7 @@ static class Tests {
         Lines.Forget();
         // Every answer to a tap has its words.
         foreach (int answer in new[] { Act.Heart, Act.Dance, Act.Pat, Act.Shy, Act.Joke, Act.Laugh, Act.Butterfly, Act.Curious, Act.Greet, Act.Scold,
-            Act.Warm, Act.Pleased, Act.Bashful, Act.Pout, Act.Huff, Act.Chuckle, Act.Wink, Act.Glance, Act.Aside, Act.PatBrief, Act.DanceBrief, Act.GreetBrief })
+            Act.Warm, Act.Pleased, Act.Bashful, Act.Pout, Act.Huff, Act.Chuckle, Act.Giggle, Act.Contented, Act.Wink, Act.Glance, Act.Aside, Act.PatBrief, Act.DanceBrief, Act.GreetBrief })
             for (int n = 1; n <= 3; n++) Check(Lines.Pick(Azusa.TapLine(n, answer, false), dice) != null, "a tap answered with " + Act.Names[answer] + " has words");
         Check(Azusa.TapLine(9, Act.Error, true) == "annoyed" && Azusa.TapLine(2, Act.Dance, false) == "heart_dance" && Azusa.TapLine(1, Act.Idle, false) == null, "protest, the dance after a heart, and nothing for nothing");
         Lines.Forget();
@@ -704,7 +704,7 @@ static class Tests {
     /// <summary>The table of answers: every cell, by feeling and temperament, and that clip and words go by the feeling she had before the event.</summary>
     static void Answers() {
         var time = new[] { new DateTime(2026, 1, 5, 14, 0, 0) };
-        int[] party = { Act.Celebrate, Act.Dance, Act.Victory, Act.Laugh, Act.Joke, Act.Butterfly, Act.Heart };
+        int[] party = { Act.Thrilled, Act.Celebrate, Act.Dance, Act.Victory, Act.Laugh, Act.Joke, Act.Butterfly, Act.Heart };
         int cells = 0;
         string[] state = { "happy", "calm", "sad", "tired", "cross", "lonely", "bored", "excited" };
         int[] side = { Mind.Side.Good, Mind.Side.Calm, Mind.Side.Low, Mind.Side.Worn, Mind.Side.Cross, Mind.Side.Low, Mind.Side.Worn, Mind.Side.Good };
@@ -723,7 +723,7 @@ static class Tests {
                     foreach (int k in pool) {
                         Check(k >= 1 && k <= Act.Count && k != Act.Stare && k != Act.Perch && k != Act.Idle, n + "a clip that answers");
                         if (col >= Mind.Side.Low) Check(Array.IndexOf(party, k) < 0, n + "no party when she is low, worn out or cross (" + Act.Names[k] + ")");
-                        Check(k != Act.Shy && k != Act.Bashful, n + "the shy clip answers the long press alone");
+                        Check(k != Act.Shy && k != Act.Bashful && k != Act.Demure, n + "the shy clip answers the long press alone");
                         if (gentle && col == Mind.Side.Cross) Check(k != Act.Scold && k != Act.Pout && k != Act.Huff && k != Act.Folded && k != Act.Away, n + "the gentle ones never scold");
                         if (on == Mind.On.Two || on == Mind.On.Three || on == Mind.On.One) Check(k == Act.Error || Azusa.TapLine(on == Mind.On.Two ? 2 : on == Mind.On.Three ? 3 : 1, k, false) != null, n + "has its words (" + Act.Names[k] + ")");
                     }
@@ -770,12 +770,12 @@ static class Tests {
         for (int col = 0; col < Mind.Side.Count; col++) {
             foreach (int k in Mind.Looks(col, true)) Check(k >= Act.LaptopThink && k <= Act.LaptopSmile, "at her laptop she stays at her laptop");
             foreach (int k in Mind.Looks(col, false)) {
-                Check((k > Act.Files && k < Act.CoffeeQuiet) || LowUpright(k) || k == Act.Quiet || (k == Act.Drowsy && col == Mind.Side.Worn), "between two stories only short movements, or standing without a smile");
-                if (col == Mind.Side.Low || col == Mind.Side.Cross) Check(Array.IndexOf(new[] { Act.Perch, Act.Tilt, Act.Aside, Act.Warm, Act.Pleased, Act.Bashful, Act.PatBrief, Act.Wink, Act.Chuckle, Act.GladBrief, Act.DanceBrief, Act.GreetBrief }, k) < 0, "and none that smiles when she is low or cross: " + Act.Names[k]);
+                Check((k > Act.Files && k < Act.CoffeeQuiet) || LowUpright(k) || k == Act.Contented || k == Act.Giggle || k == Act.Quiet || (k == Act.Drowsy && col == Mind.Side.Worn), "between two stories only short movements, or standing without a smile");
+                if (col == Mind.Side.Low || col == Mind.Side.Cross) Check(Array.IndexOf(new[] { Act.Contented, Act.Giggle, Act.Perch, Act.Tilt, Act.Aside, Act.Warm, Act.Pleased, Act.Bashful, Act.PatBrief, Act.Wink, Act.Chuckle, Act.GladBrief, Act.DanceBrief, Act.GreetBrief }, k) < 0, "and none that smiles when she is low or cross: " + Act.Names[k]);
             }
         }
         for (int f = 0; f < Mind.Band.Names.Length; f++) for (int col = 0; col < Mind.Side.Count; col++) foreach (int k in Mind.LooksOf(f, col)) {
-            Check((k > Act.Files && k < Act.CoffeeQuiet) || LowUpright(k) || k == Act.Quiet || (k == Act.Longing && f == Mind.Band.Lonely) || (k == Act.Drowsy && col == Mind.Side.Worn), "each feeling's own looks are short movements, or one of the quiet ones");
+            Check((k > Act.Files && k < Act.CoffeeQuiet) || LowUpright(k) || k == Act.Contented || k == Act.Giggle || (k == Act.Thrilled && f == Mind.Band.Excited) || k == Act.Quiet || (k == Act.Longing && f == Mind.Band.Lonely) || (k == Act.Drowsy && col == Mind.Side.Worn), "each feeling's own looks are short movements, or one of the quiet ones");
             if (f == Mind.Band.Bored || f == Mind.Band.Lonely || f == Mind.Band.Sad) Check(Array.IndexOf(new[] { Act.Aside, Act.Puzzled, Act.Hair, Act.Sigh, Act.Glance, Act.Stare, Act.Tearful, Act.Quiet, Act.Longing, Act.Breath, Act.Dull, Act.Downcast, Act.Sorrow }, k) >= 0, "and none that smiles when she is bored, lonely or sad: " + k);
         }
         foreach (int k in new[] { Mind.Timid, Mind.Caring }) {
@@ -790,10 +790,10 @@ static class Tests {
         int[] allowed = { Act.Bored, Act.Coffee, Act.Butterfly, Act.Sit, Act.Curious, Act.Dance, Act.Shy, Act.Joke, Act.Read, Act.Mirror, Act.Glad, Act.Heart, Act.Laugh, Act.Work, Act.Victory, Act.Cheer, Scenes.Walk,
             Act.Glance, Act.Hair, Act.Tilt, Act.Pleased, Act.Warm, Act.Startled, Act.Bashful, Act.Wink, Act.Aside, Act.Chuckle, Act.CuriousBrief, Act.DanceBrief, Act.PatBrief, Act.GladBrief, Act.GreetBrief,
             Act.Sulk, Act.Pout, Act.Away, Act.Puzzled, Act.Tearful, Act.Sigh, Act.Stare, Act.Perch, Act.CoffeeQuiet, Act.ReadQuiet, Act.ReadAmused, Act.Quiet, Act.Longing, Act.Drowsy,
-            Act.Breath, Act.Huff, Act.Dull, Act.Downcast, Act.Folded, Act.Sorrow };
+            Act.Breath, Act.Huff, Act.Dull, Act.Downcast, Act.Folded, Act.Sorrow, Act.Contented, Act.Giggle, Act.Demure, Act.Thrilled };
         int[] stool = { Act.Bored, Act.Tearful, Act.Sigh, Act.Stare };
         // Merry by themselves, or smiling: none of them in a story for a low feeling. (Written out here again: the list in Scenes is what is being checked.)
-        int[] merry = { Act.Joke, Act.Dance, Act.Glad, Act.Heart, Act.Laugh, Act.Victory, Act.Cheer, Act.Butterfly, Act.Wink, Act.Chuckle, Act.GladBrief, Act.DanceBrief, Act.GreetBrief, Act.Pleased, Act.Mirror, Act.Coffee, Act.Read, Act.ReadAmused, Act.Curious, Act.Sit, Act.Perch, Act.Tilt };
+        int[] merry = { Act.Contented, Act.Giggle, Act.Demure, Act.Thrilled, Act.Joke, Act.Dance, Act.Glad, Act.Heart, Act.Laugh, Act.Victory, Act.Cheer, Act.Butterfly, Act.Wink, Act.Chuckle, Act.GladBrief, Act.DanceBrief, Act.GreetBrief, Act.Pleased, Act.Mirror, Act.Coffee, Act.Read, Act.ReadAmused, Act.Curious, Act.Sit, Act.Perch, Act.Tilt };
         var perFamily = new int[Mind.Family.Count]; var open = new int[Mind.Family.Count];
         var names = new System.Collections.Generic.HashSet<string>();
         var titles = new System.Collections.Generic.HashSet<string>(); var spoken = new System.Collections.Generic.HashSet<string>();
@@ -1012,7 +1012,7 @@ static class Tests {
         Check(FirstScold(Mind.Caring, time) == 0 && FirstScold(Mind.Timid, time) == 0, "the caring and the timid one are sorry, never cross about a failure");
         Mind m2 = NewMind(0, time);
         Check(m2.TaskEvent(Agents.Failed, 0, 0) == Act.Error, "one failure: she is sorry");
-        Check(m2.TaskEvent(Agents.Finished, 1, 0) == Act.Glad && Array.IndexOf(new[] { Act.Celebrate, Act.Cheer, Act.Victory, Act.Dance }, m2.TaskEvent(Agents.Finished, 2, 0)) >= 0, "the success after a failure is relief; the next one a celebration again");
+        Check(m2.TaskEvent(Agents.Finished, 1, 0) == Act.Glad && Array.IndexOf(new[] { Act.Celebrate, Act.Cheer, Act.Victory, Act.Dance, Act.Thrilled }, m2.TaskEvent(Agents.Finished, 2, 0)) >= 0, "the success after a failure is relief; the next one a celebration again");
         for (int i = 0; i < 3; i++) { m2.Feel(Mind.Ev.Shaken); m2.Feel(Mind.Ev.TooMany); }
         Check(m2.TaskEvent(Agents.Started, 0, 0) == Act.Puzzled && Array.IndexOf(new[] { Act.Pleased, Act.Away }, m2.TaskEvent(Agents.Finished, 4, 0)) >= 0, "however cross, a start is thinking and a success is taken in quietly");
         m2 = NewMind(0, time);

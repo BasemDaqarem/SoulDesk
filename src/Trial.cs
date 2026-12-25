@@ -238,7 +238,7 @@ sealed partial class Azusa {
         // ------------------------------------------------------------ taps
         Section("taps");
         TapOn(Zone.Head, 1);
-        foreach (int w in Wait("one tap on the head: she enjoys the pat (or smiles)", () => In(Act.Pat, Act.PatBrief, Act.Warm), 1500)) yield return w;
+        foreach (int w in Wait("one tap on the head: she enjoys the pat (or smiles)", () => In(Act.Pat, Act.PatBrief, Act.Warm, Act.Contented), 1500)) yield return w;
         yield return 500; Play(Act.Idle, null);
         TapOn(Zone.Legs, 1);
         foreach (int w in Wait("one tap on the legs: playful", () => In(Act.Joke, Act.Butterfly, Act.Dance, Act.Victory), 1500)) yield return w;
@@ -801,7 +801,7 @@ sealed partial class Azusa {
         mind.Select(Mind.Dynamic); mind.Settle(); mind.Put(Mind.Bond, 20);
         Play(Act.Idle, null); Centre(); yield return 300; Hush(); said = null;
         TapOn(Zone.Head, 1);
-        foreach (int w in Wait("a tap on the head is answered with a word too", () => In(Act.Pat, Act.PatBrief, Act.Warm) && (said == "tap_pat" || said == "tap_warm"), 1500)) yield return w;
+        foreach (int w in Wait("a tap on the head is answered with a word too", () => In(Act.Pat, Act.PatBrief, Act.Warm, Act.Contented) && (said == "tap_pat" || said == "tap_warm"), 1500)) yield return w;
         yield return 400; Play(Act.Idle, null); said = null;
         TapOn(Zone.Body, 3);
         foreach (int w in Wait("three taps: she plays, and says so", () => Fits(Mind.On.Three) && said != null && said.StartsWith("tap_"), 1500)) yield return w;

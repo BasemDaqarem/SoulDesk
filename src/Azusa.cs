@@ -470,7 +470,10 @@ sealed partial class Azusa : Form {
     internal static double Room(int clip) {
         if (clip == Act.Warm) return SideRoom;      // only the beginning of its film, before the arms open
         switch (Act.Source(clip)) {
-            case Act.Heart: case 17: return .08;
+            case Act.Heart: return .08;
+            case Act.Greet: return .05;
+            case Act.Celebrate: return .14;
+            case Act.Dance: return .16;
             case 14: return .06;
             case 31: return .05;
             case 32: return .09;

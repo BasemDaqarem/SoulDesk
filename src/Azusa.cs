@@ -459,7 +459,7 @@ sealed partial class Azusa : Form {
 
     // Her window is wider than she is: this much of its width is empty on either side of her while she walks, floats or stands, and
     // this much of its height above her. That part may lie beyond the edge of the screen, or she would stop well short of it.
-    const double SideRoom = .18, TopRoom = .04;
+    internal const double SideRoom = .18, TopRoom = .04;
     /// <summary>The space her window may move in on a screen, so that she herself reaches its edges.</summary>
     static Rectangle Reach(Rectangle area, int width, int height) {
         int side = (int)(width * SideRoom), above = (int)(height * TopRoom);
@@ -467,7 +467,8 @@ sealed partial class Azusa : Form {
     }
 
     /// <summary>The empty share of the window beside her in this clip: in some she stretches her arms wider.</summary>
-    static double Room(int clip) {
+    internal static double Room(int clip) {
+        if (clip == Act.Warm) return SideRoom;      // only the beginning of its film, before the arms open
         switch (Act.Source(clip)) {
             case Act.Heart: case 17: return .08;
             case 14: return .06;
@@ -480,9 +481,10 @@ sealed partial class Azusa : Form {
     }
 
     int fitX = int.MinValue, fitClip;
-    /// <summary>At the edge of the screen and about to stretch out: she moves in a little, so that nothing of her is cut off. True while she moves.</summary>
+    /// <summary>At the edge of the screen and about to stretch out: she moves in a little, so that nothing of her is cut off. True while she moves.
+    /// Not while a program has the whole screen or the screens have just changed: she would lose her place for good (see Refit).</summary>
     bool Fit() {
-        if (down || gliding || (Left == fitX && clip == fitClip)) return false;
+        if (down || gliding || screenChanged || wasBusy || (Left == fitX && clip == fitClip)) return false;
         Rectangle area = Screen.FromRectangle(Bounds).WorkingArea;
         int side = (int)(Width * Room(clip)), to = Math.Max(area.Left - side, Math.Min(area.Right - Width + side, Left)), off = to - Left;
         if (off != 0) Left += Math.Sign(off) * Math.Max(1, Math.Abs(off) / 6);
@@ -665,7 +667,7 @@ sealed partial class Azusa : Form {
         if (args.Length > 0 && args[0] == "unhook") { ClaudeHook.Leave(Path.Combine(dir, "Azusa.exe")); return; }
         if (args.Length > 0 && Tests.Run(args)) return;
         bool first;
-        using (var only = new Mutex(true, "AzusaFableDesktop", out first)) {
+        using (var only = new Mutex(true, "AzusaFableDesktop" + (Environment.GetEnvironmentVariable("AZUSA_TRIAL") ?? "").Replace('\\', '/'), out first)) {       // trials in folders of their own run side by side
             if (!first) {
                 // Two of her at once would answer everything twice. Said aloud: with a second copy installed nothing would seem to happen.
                 if (Environment.GetEnvironmentVariable("AZUSA_TRIAL") == null) {

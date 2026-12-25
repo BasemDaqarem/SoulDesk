@@ -156,7 +156,7 @@ sealed partial class Azusa {
             if (Math.Abs(dy) > Math.Max(36, Height / 9)) { Lift(p, now, false); return; }
             int leftBefore = Left;
             Location = Keep(new Rectangle(anchor.X + dx, anchor.Y, Width, Height)).Location;
-            if (Left != anchor.X + dx && SameScreen(p)) { if (SwungInto(p, now, anchor.X + dx - Left, 0)) return; anchor.X = Left - dx; }        // at the edge of the screen: the pull counts from here, so turning back moves her at once
+            if (SameScreen(p)) { if (SwungInto(p, now, anchor.X + dx - Left, 0)) return; anchor.X = Left - dx; }        // at the edge of the screen: the pull counts from here, so turning back moves her at once
             Step(p.X, Left - leftBefore, now);
             return;
         }
@@ -187,14 +187,15 @@ sealed partial class Azusa {
 
     /// <summary>Starts carrying her through the air.</summary>
     void Lift(Point p, long now, bool fresh) {
-        carry = Carry.Float;
+        carry = Carry.Float; airAt = now;
         pressAt = p; anchor = Location;
-        trailCount = 0;
+        if (fresh) trailCount = 0;          // out of a walk the way the hand came still counts: it may be the beginning of a throw upwards
         bool word = !carrySaid && Answers(.5, now);       // once a press at most, whether she was picked up at once or out of a walk
         carrySaid = carrySaid || fresh || word;
         Play(Act.Drag, word ? "carry" : null);
     }
     bool carrySaid, wiggled;
+    long airAt;                             // when she was last lifted off the ground
 
     /// <summary>
     /// Advances her stride by the distance the pointer moved, turns her round when it clearly goes
@@ -241,11 +242,11 @@ sealed partial class Azusa {
         int last = (trailCount - 1) % trail.Length, oldest = last;
         for (int i = 1; i < Math.Min(trailCount, trail.Length); i++) {
             int k = (trailCount - 1 - i) % trail.Length;
-            if (now - trailTime[k] > 260) break;
+            if (now - trailTime[k] > 260 || trailTime[k] < airAt) break;        // how she walked before she was lifted says nothing
             oldest = k;
         }
         int dx = trail[last].X - trail[oldest].X, dy = trail[last].Y - trail[oldest].Y;
-        return now - trailTime[oldest] > 140 && Math.Abs(dx) > Math.Max(60, Height / 8) && Math.Abs(dy) <= Math.Abs(dx) * .36;
+        return now - trailTime[oldest] > 140 && Math.Abs(dx) > Math.Max(60, Height / 8) && Level(dx, dy);       // the same tolerance as at the start of a pull
     }
 
     /// <summary>
@@ -367,13 +368,19 @@ sealed partial class Azusa {
     /// the hand and flies back at once (true). Slower, or against the floor, only this: if the pointer itself runs into the edge at
     /// speed, that is kept for a moment: it can go no further, so such a throw is let go of when nothing moves any more.
     /// (A hand that stops by itself short of the edge has set her down: brisk or not, that is no throw.)
+    /// Held by her outer side, the pointer is stopped by the screen before she touches the edge: that counts as pushing too.
     /// </summary>
     bool SwungInto(Point p, long now, int overX, int overY) {
         double x, y;
+        Rectangle whole = Screen.FromPoint(p).Bounds;
+        bool stopped = p.X >= whole.Right - 1 || p.X <= whole.Left || p.Y <= whole.Top;
+        if (overX == 0) overX = p.X >= whole.Right - 1 ? 1 : p.X <= whole.Left ? -1 : 0;
+        if (overX != 0 && Beyond(overX > 0 ? whole.Right : whole.Left - 1, Top + Height / 2)) overX = 0;
+        if (overY != 0 && Beyond(Left + Width / 2, overY > 0 ? whole.Bottom : whole.Top - 1)) overY = 0;
         if ((overX == 0 && overY == 0) || !Swing(trailTime, trail, trailCount, now, out x, out y)) return false;
         double hard = Math.Max(overX != 0 ? x * Math.Sign(overX) : 0, overY < 0 ? -y : 0);
-        if (hard >= SlamSpeed * Math.Max(1, Sized)) { Slam(x, y, now); return true; }
-        Rectangle whole = Screen.FromPoint(p).Bounds;
+        // The last move of a pointer that the screen stopped was cut short: there the one before it counts too.
+        if (hard >= SlamSpeed * Math.Max(1, Sized) && (StillFast(trailCount, overX, overY) || (stopped && StillFast(trailCount - 1, overX, overY)))) { Slam(x, y, now); return true; }
         if (p.X > whole.Left && p.X < whole.Right - 1) overX = 0;
         if (p.Y > whole.Top && p.Y < whole.Bottom - 1) overY = 0;
         if (overX == 0 && overY == 0) return false;
@@ -381,6 +388,27 @@ sealed partial class Azusa {
         if (into < FlingSpeed * Math.Max(1, Sized)) return false;
         wallAt = now; wallPlace = Location; wallX = x; wallY = y;
         return false;
+    }
+
+    /// <summary>Another screen lies there: no wall, she can be taken across.</summary>
+    static bool Beyond(int x, int y) {
+        foreach (Screen screen in Screen.AllScreens) if (screen.Bounds.Contains(x, y)) return true;
+        return false;
+    }
+
+    /// <summary>The hand goes at the edge that hard at this very moment, too: one that was quick and is braking is about to set her down there.</summary>
+    bool StillFast(int count, int overX, int overY) {
+        if (count < 2) return false;
+        int last = (count - 1) % trail.Length, oldest = last;
+        for (int i = 1; i < Math.Min(count, trail.Length - 1); i++) {
+            int k = (count - 1 - i) % trail.Length;
+            if (trailTime[last] > trailTime[oldest] && trailTime[last] - trailTime[k] > 24) break;
+            oldest = k;
+        }
+        double dt = trailTime[last] - trailTime[oldest];
+        if (dt <= 0) return false;
+        double x = (trail[last].X - trail[oldest].X) / dt, y = (trail[last].Y - trail[oldest].Y) / dt;
+        return Math.Max(overX != 0 ? x * Math.Sign(overX) : 0, overY < 0 ? -y : 0) >= SlamSpeed * Math.Max(1, Sized);
     }
 
     /// <summary>She hits the edge of the screen in the hand, slips out of it, and flies back. The button is still down; its release then means nothing.</summary>

@@ -180,16 +180,28 @@ sealed partial class Azusa {
         for (;;) {
             double t = Math.Min(1, (clock.ElapsedMilliseconds - from) / (double)ms), s = t * t * t * (10 - 15 * t + 6 * t * t);
             if (s > stop) { t = 1; s = stop; }
-            hand = new Point(at.X + (int)Math.Round(far * s), at.Y + (int)Math.Round(slant * s - arc * Math.Sin(Math.PI * s)));
-            Drag(hand);
+            Rectangle all = Screen.FromRectangle(Bounds).Bounds;        // a pointer cannot leave the screen
+            var next = new Point(Math.Max(all.Left, Math.Min(all.Right - 1, at.X + (int)Math.Round(far * s))), Math.Max(all.Top, Math.Min(all.Bottom - 1, at.Y + (int)Math.Round(slant * s - arc * Math.Sin(Math.PI * s)))));
+            if (next != hand) { hand = next; Drag(hand); }
             if (t >= 1 || !down) yield break;
             yield return 8;
         }
     }
 
-    /// <summary>Quick sweeps to and fro that are not perfectly level, throws from the middle of the screen, and blows against its edges.</summary>
-    IEnumerable<int> LikeAHand(Rectangle area) {
-        Rectangle reach = Reach(area, Width, Height);
+    /// <summary>The empty part of the picture on screen beside her figure, on the side she goes to (pixels). Measured, not taken from Room.</summary>
+    int Margin(int way) {
+        for (int i = 0; i < Width; i++) {
+            int x = way > 0 ? Width - 1 - i : i;
+            for (int y = 0; y < Height; y += 2) if (current[(y * Width + x) * 4 + 3] > 60) return i;
+        }
+        return Width;
+    }
+
+    void Afresh() { Play(Act.Idle, null); mind.Settle(); mind.Put(Mind.Bond, 20); Centre(); said = null; }
+
+    /// <summary>Quick sweeps to and fro that are not perfectly level.</summary>
+    IEnumerable<int> Sweeps(Rectangle area) {
+        Section("swept to and fro like by a real hand");
         foreach (int ms in new[] { 220, 350, 600 }) foreach (int slant in new[] { 0, 60, -60, 130, -130 }) foreach (int way in new[] { 1, -1 }) {
             Play(Act.Idle, null); mind.Settle(); mind.Put(Mind.Bond, 20); Centre(); yield return 60;
             int air = 0, moves = 0; double far = area.Width * .22;
@@ -199,18 +211,36 @@ sealed partial class Azusa {
             Expect("swept to and fro in " + ms + " ms with a slant of " + slant + " px, first to the " + (way > 0 ? "right" : "left") + ": she walks all the way (" + air + " of " + moves + " moves in the air)", air == 0 && down);
             yield return 120; Release(); yield return 40; gliding = false;
         }
+        // The first pixels go steeply up, as they do when a hand sets off: she is lifted, and comes down to walk as soon as the hand goes sideways.
+        foreach (double slope in new[] { .2, .4, .6 }) foreach (int way in new[] { 1, -1 }) {
+            Afresh(); yield return 60;
+            int air = 0, moves = 0; double far = area.Width * .2;
+            Grab(Zone.Body); for (int i = 0; i < 4; i++) { Pull(way, -9); yield return 16; }
+            bool lifted = carry == Carry.Float;
+            for (int turn = 0; turn < 3; turn++)
+                foreach (int w in Sweep((turn % 2 == 0 ? way : -way) * far, 20, (turn % 2 == 0 ? -slope : slope) * far, 400, 1)) { moves++; if (carry == Carry.Float) air++; yield return w; }
+            Expect("a steep start and then sideways at a slope of " + slope + ": she comes down and walks (" + air + " of " + moves + " moves in the air)", lifted && carry == Carry.Walk && air < moves * .4);
+            yield return 120; Release(); yield return 40; gliding = false;
+        }
+        Afresh(); yield return 200;
+    }
+
+    /// <summary>Throws from the middle of the screen, and blows against its edges.</summary>
+    IEnumerable<int> Throws(Rectangle area) {
+        Section("thrown and swung into the edge");
+        Rectangle reach = Reach(area, Width, Height);
         // Thrown from the middle: let go while the hand is fast. She must reach the edge herself, be hurt, and come back a good way.
         foreach (double speed in new[] { 1.8, 2.6, 4 }) foreach (int way in new[] { 1, -1 }) foreach (bool lifted in new[] { false, true }) {
             Play(Act.Idle, null); mind.Settle(); mind.Put(Mind.Bond, 20); Centre(); yield return 60; said = null;
             Grab(Zone.Body); if (lifted) { Pull(0, -DragStart - 60); yield return 16; }
             double far = area.Width * .3; int ms = (int)(far * 1.875 / (speed * Math.Max(1, Sized)));       // the fastest moment of such a sweep is 1.875 times its average
             foreach (int w in Sweep(way * far, 25, -40, ms, .6)) yield return w;
-            Release(); bool flew = gliding; int least = int.MaxValue, back = 0;
+            Release(); bool flew = gliding; int least = int.MaxValue, back = 0, empty = int.MaxValue;
             for (long until = clock.ElapsedMilliseconds + 6000; gliding && clock.ElapsedMilliseconds < until;) {
-                int gap = way > 0 ? reach.Right - Right : Left - reach.Left; least = Math.Min(least, gap); if (least <= 1) back = Math.Max(back, gap); yield return 10;
+                int gap = way > 0 ? reach.Right - Right : Left - reach.Left; if (gap < least) { least = gap; empty = Margin(way) - (reach.Right - area.Right); } if (Math.Sign(velocityX) == -way) back = Math.Max(back, gap); yield return 10;      // she may be at the edge between two looks: that she turned round there is what counts
             }
-            Expect("thrown to the " + (way > 0 ? "right" : "left") + " at " + speed + (lifted ? " out of the air" : " out of the walk") + ": she flies, hits the edge herself and is flung back (nearest " + least + ", back " + back + " px, " + said + ")",
-                flew && least <= 1 && back >= (speed < 2 ? 40 : 150) && (speed < 2 || said == "bumped") && Inside());      // a touch of the edge at the very end of a slide does not hurt
+            Expect("thrown to the " + (way > 0 ? "right" : "left") + " at " + speed + (lifted ? " out of the air" : " out of the walk") + ": she flies, hits the edge herself and is flung back (nearest " + least + ", back " + back + " px, " + empty + " px between her figure and the edge, " + said + ")",
+                flew && least <= 30 && Math.Abs(empty) <= Width * .1 && back >= (speed < 2 ? 40 : 150) && (speed < 2 || said == "bumped") && Inside());      // a touch of the edge at the very end of a slide does not hurt
         }
         // Shaken first and then flung: she flies all the same, and is dizzy afterwards.
         Play(Act.Idle, null); mind.Settle(); mind.Put(Mind.Bond, 20); Centre(); yield return 60; said = null; Grab(Zone.Body);
@@ -219,6 +249,26 @@ sealed partial class Azusa {
         bool shaken = roughLevel > 0; foreach (int w in Sweep(-area.Width * .3, 25, -30, 330, .6)) yield return w;
         Release(); Expect("swung about and then flung: she flies all the same", shaken && gliding);
         foreach (int w in Wait("... and is dizzy or cross when she comes to rest", () => !gliding && In(Act.Scold, Act.Error), 6000)) yield return w;
+        // A throw that begins level and ends upwards: let go of just as she is lifted.
+        Afresh(); yield return 60; Grab(Zone.Body);
+        for (int i = 0; i < 10; i++) { Pull(34, -3); yield return 16; }
+        Pull(8, -Height / 6); bool up = carry == Carry.Float; Release();
+        Expect("flung upwards out of a level pull: she flies", up && gliding && velocityY < 0); yield return 100; gliding = false;
+        // Swung into the edge, held by the side that goes first: the pointer is stopped by the screen before she is.
+        foreach (int way in new[] { 1, -1 }) foreach (double held in new[] { 0, .27 }) {
+            Afresh(); yield return 60;
+            int y = (top + Height) / 2, x = (int)(Width * (.5 + way * held)); hand = new Point(Left + x, Top + y); Press(new Point(x, y), hand);
+            foreach (int w in Sweep(way * area.Width * .62, 20, -20, 420, 1)) yield return w;
+            foreach (int w in Wait("swung into the " + (way > 0 ? "right" : "left") + " edge, held " + (held > 0 ? "by her outer side" : "in the middle") + ": she hits it and flies back", () => !down && gliding && said == "bumped" && Math.Sign(velocityX) == -way, 400)) yield return w;
+            Release(); yield return 60; gliding = false;
+        }
+        // Brought there quickly, but braked: she is set down, not hurt.
+        foreach (int way in new[] { 1, -1 }) {
+            Afresh(); yield return 60; Location = new Point(way > 0 ? reach.Right - Width - 900 : reach.Left + 900, Top); Grab(Zone.Body);
+            foreach (int w in Sweep(way * (900 + DragStart + 20), 15, 10, 520, 1)) yield return w;
+            yield return 150; bool still = down && !gliding; Release();
+            Expect("brought quickly to the edge by a hand that brakes: she stays in it (" + (way > 0 ? "right" : "left") + ")", still && !gliding && said != "bumped");
+        }
         // Brought to the edge as one puts something down there: she stays.
         foreach (int way in new[] { 1, -1 }) {
             Play(Act.Idle, null); mind.Settle(); mind.Put(Mind.Bond, 20); Centre(); yield return 60; said = null; Grab(Zone.Body);
@@ -289,13 +339,12 @@ sealed partial class Azusa {
         Release(); yield return 600; Play(Act.Idle, null);
 
         foreach (int w in BothWays(area)) yield return w;
-        foreach (int w in LikeAHand(area)) yield return w;
 
         Centre(); yield return 100;
         Grab(Zone.Body);
         Pull(-DragStart - 2, -DragStart - 2);
         Expect("a diagonal pull: she floats", carry == Carry.Float && clip == Act.Drag);
-        for (int i = 0; i < 8; i++) { Pull(-9, -4); yield return 16; }
+        for (int i = 0; i < 8; i++) { Pull(-7, -7); yield return 16; }       // flatter than this it is a walk, and at this speed she is only set down
         int crossBefore = mind.Get(Mind.Irk);
         Release();
         Expect("released while moving: she slides on", gliding);
@@ -413,7 +462,8 @@ sealed partial class Azusa {
         foreach (int w in Wait("the greeting ends in standing", () => clip == Act.Idle, 14000)) yield return w;
         Expect("no helper is seen as busy in an empty test folder", !agents.Busy);
         SetHeight(DefaultHeight); Centre();
-        if (Environment.GetEnvironmentVariable("AZUSA_TRIAL_PART") == "carry") { foreach (int w in Carrying(area)) yield return w; yield break; }       // only this part, for work on it
+        string part = Environment.GetEnvironmentVariable("AZUSA_TRIAL_PART");       // only one part, for work on it
+        if (part != null) { foreach (int w in part == "carry" ? Carrying(area) : part == "sweep" ? Sweeps(area) : Throws(area)) yield return w; yield break; }
 
         // ------------------------------------------------------------ every clip
         Section("every clip is shown");
@@ -513,6 +563,8 @@ sealed partial class Azusa {
         yield return 500; Play(Act.Idle, null);
 
         foreach (int w in Carrying(area)) yield return w;
+        foreach (int w in Sweeps(area)) yield return w;
+        foreach (int w in Throws(area)) yield return w;
 
         // ------------------------------------------------------------ helpers
         Section("Codex and Claude Code (through real session files)");

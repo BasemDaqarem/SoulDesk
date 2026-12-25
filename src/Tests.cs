@@ -1775,8 +1775,8 @@ static class Tests {
 
     /// <summary>A pull along the ground makes her walk; anything steeper lifts her.</summary>
     static void Pulls() {
-        Check(Azusa.Level(40, 0) && Azusa.Level(-40, 0) && Azusa.Level(40, 12) && Azusa.Level(-60, -20), "a level pull, either way, is walking");
-        Check(!Azusa.Level(0, 40) && !Azusa.Level(0, -40) && !Azusa.Level(30, 30) && !Azusa.Level(-30, 25) && !Azusa.Level(40, -22), "up, down and diagonal pulls lift her");
+        Check(Azusa.Level(40, 0) && Azusa.Level(-40, 0) && Azusa.Level(40, 12) && Azusa.Level(-60, -20) && Azusa.Level(40, 26) && Azusa.Level(-40, -28), "a level pull, either way, is walking, also when the hand slants a little");
+        Check(!Azusa.Level(0, 40) && !Azusa.Level(0, -40) && !Azusa.Level(30, 30) && !Azusa.Level(-30, 25) && !Azusa.Level(40, -34), "up, down and diagonal pulls lift her");
         // The speed of the hand when she is let go, on a quiet computer, on a busy one, and after a rest.
         var times = new long[16]; var points = new Point[16]; double vx, vy; int count = 0;
         for (int i = 0; i < 40; i++, count++) { times[count % 16] = 1000 + i * 8; points[count % 16] = new Point(-i * 12, i * 4); }

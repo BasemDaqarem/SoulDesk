@@ -95,7 +95,7 @@ sealed partial class Azusa {
         return n == sceneTrace.Count;
     }
     bool Drawn(int k) { return painted >= 0 && painted >> 16 == k; }
-    bool Inside() { Rectangle a = Screen.FromRectangle(Bounds).WorkingArea; return Left >= a.Left && Top >= a.Top && Right <= a.Right && Bottom <= a.Bottom; }
+    bool Inside() { Rectangle a = Reach(Screen.FromRectangle(Bounds).WorkingArea, Width, Height); return Left >= a.Left && Top >= a.Top && Right <= a.Right && Bottom <= a.Bottom; }
     void Section(string name) { trialReport.AppendLine().AppendLine("== " + name); }
 
     void Grab(Zone zone) {
@@ -168,6 +168,227 @@ sealed partial class Azusa {
         Play(Act.Idle, null); yield return 300;
     }
 
+    // ------------------------------------------------------------ a hand as it really moves
+
+    /// <summary>
+    /// One sweep of a hand: it starts gently, is fastest in the middle and draws an arc (a wrist turns, it does not slide).
+    /// "far": pixels to the side; "arc": how far it strays up in the middle; "slant": where it ends, up or down; "stop": the
+    /// share of the way after which it ends. By the clock, so a slow step of the trial does not change the speed.
+    /// </summary>
+    IEnumerable<int> Sweep(double far, double arc, double slant, int ms, double stop) {
+        long from = clock.ElapsedMilliseconds; Point at = hand;
+        for (;;) {
+            double t = Math.Min(1, (clock.ElapsedMilliseconds - from) / (double)ms), s = t * t * t * (10 - 15 * t + 6 * t * t);
+            if (s > stop) { t = 1; s = stop; }
+            hand = new Point(at.X + (int)Math.Round(far * s), at.Y + (int)Math.Round(slant * s - arc * Math.Sin(Math.PI * s)));
+            Drag(hand);
+            if (t >= 1 || !down) yield break;
+            yield return 8;
+        }
+    }
+
+    /// <summary>Quick sweeps to and fro that are not perfectly level, throws from the middle of the screen, and blows against its edges.</summary>
+    IEnumerable<int> LikeAHand(Rectangle area) {
+        Rectangle reach = Reach(area, Width, Height);
+        foreach (int ms in new[] { 220, 350, 600 }) foreach (int slant in new[] { 0, 60, -60, 130, -130 }) foreach (int way in new[] { 1, -1 }) {
+            Play(Act.Idle, null); mind.Settle(); mind.Put(Mind.Bond, 20); Centre(); yield return 60;
+            int air = 0, moves = 0; double far = area.Width * .22;
+            Grab(Zone.Body);
+            for (int turn = 0; turn < 3; turn++)
+                foreach (int w in Sweep((turn % 2 == 0 ? way : -way) * far, 40, turn % 2 == 0 ? slant : -slant, ms, 1)) { moves++; if (dragging && carry == Carry.Float) air++; yield return w; }
+            Expect("swept to and fro in " + ms + " ms with a slant of " + slant + " px, first to the " + (way > 0 ? "right" : "left") + ": she walks all the way (" + air + " of " + moves + " moves in the air)", air == 0 && down);
+            yield return 120; Release(); yield return 40; gliding = false;
+        }
+        // Thrown from the middle: let go while the hand is fast. She must reach the edge herself, be hurt, and come back a good way.
+        foreach (double speed in new[] { 1.8, 2.6, 4 }) foreach (int way in new[] { 1, -1 }) foreach (bool lifted in new[] { false, true }) {
+            Play(Act.Idle, null); mind.Settle(); mind.Put(Mind.Bond, 20); Centre(); yield return 60; said = null;
+            Grab(Zone.Body); if (lifted) { Pull(0, -DragStart - 60); yield return 16; }
+            double far = area.Width * .3; int ms = (int)(far * 1.875 / (speed * Math.Max(1, Sized)));       // the fastest moment of such a sweep is 1.875 times its average
+            foreach (int w in Sweep(way * far, 25, -40, ms, .6)) yield return w;
+            Release(); bool flew = gliding; int least = int.MaxValue, back = 0;
+            for (long until = clock.ElapsedMilliseconds + 6000; gliding && clock.ElapsedMilliseconds < until;) {
+                int gap = way > 0 ? reach.Right - Right : Left - reach.Left; least = Math.Min(least, gap); if (least <= 1) back = Math.Max(back, gap); yield return 10;
+            }
+            Expect("thrown to the " + (way > 0 ? "right" : "left") + " at " + speed + (lifted ? " out of the air" : " out of the walk") + ": she flies, hits the edge herself and is flung back (nearest " + least + ", back " + back + " px, " + said + ")",
+                flew && least <= 1 && back >= (speed < 2 ? 40 : 150) && (speed < 2 || said == "bumped") && Inside());      // a touch of the edge at the very end of a slide does not hurt
+        }
+        // Shaken first and then flung: she flies all the same, and is dizzy afterwards.
+        Play(Act.Idle, null); mind.Settle(); mind.Put(Mind.Bond, 20); Centre(); yield return 60; said = null; Grab(Zone.Body);
+        Pull(DragStart + 4, 0);
+        for (int i = 0; i < 24; i++) { Pull(i / 2 % 2 == 0 ? 30 : -30, 0); yield return 16; }
+        bool shaken = roughLevel > 0; foreach (int w in Sweep(-area.Width * .3, 25, -30, 330, .6)) yield return w;
+        Release(); Expect("swung about and then flung: she flies all the same", shaken && gliding);
+        foreach (int w in Wait("... and is dizzy or cross when she comes to rest", () => !gliding && In(Act.Scold, Act.Error), 6000)) yield return w;
+        // Brought to the edge as one puts something down there: she stays.
+        foreach (int way in new[] { 1, -1 }) {
+            Play(Act.Idle, null); mind.Settle(); mind.Put(Mind.Bond, 20); Centre(); yield return 60; said = null; Grab(Zone.Body);
+            foreach (int w in Sweep(way * (area.Width / 2.0 - Width * .32 + 10), 30, 20, 900, 1)) yield return w;
+            yield return 150; bool stayed = down; Release(); yield return 100;
+            Expect("carried to the edge and set down there: she stays (" + (way > 0 ? "right" : "left") + ")", stayed && !gliding && said != "bumped");
+            // Then she stretches out her arms: she moves in just as far as she needs.
+            Play(Act.Heart, null); yield return 900; int side = (int)(Width * Room(Act.Heart));
+            Expect("at the edge she makes room for her arms", Left >= area.Left - side && Right <= area.Right + side);
+        }
+        Play(Act.Idle, null); mind.Settle(); mind.Put(Mind.Bond, 20); said = null; Centre(); yield return 200;
+    }
+
+    IEnumerable<int> Carrying(Rectangle area) {
+        // ------------------------------------------------------------ being led and carried
+        Section("leading and carrying");
+        Centre();
+        int x0 = Left, y0 = Top;
+        Grab(Zone.Body);
+        for (int i = 1; i <= 40; i++) { Pull(5, (i % 3) - 1); yield return 16; }
+        Expect("a level pull to the right: she walks right", carry == Carry.Walk && clip == Act.WalkRight);
+        Expect("she follows the hand and stays on her line", Left - x0 >= 150 && Left - x0 <= 200 && Top == y0);
+        Expect("her stride matches the distance (no sliding)", Math.Abs(walkPhase * Height / 68.0 - (Left - x0)) < 14);
+        foreach (int w in Wait("the walking clip is what is drawn", () => Drawn(Act.WalkRight), 1500)) yield return w;
+        for (int i = 0; i < 20; i++) { Pull(-5, 0); yield return 16; }
+        Expect("pulling back: she turns and walks left", carry == Carry.Walk && clip == Act.WalkLeft);
+        yield return 750;
+        Expect("the hand rests: she stands instead of freezing mid-step", clip == Act.Idle && down);
+        for (int i = 0; i < 10; i++) { Pull(6, 0); yield return 16; }
+        Expect("the hand moves on: she walks again", clip == Act.WalkRight);
+        int yLed = Top;
+        Pull(0, -120);
+        Expect("pulled up from the ground: she floats", carry == Carry.Float && clip == Act.Drag);
+        Pull(0, -30);
+        Expect("in the air she follows the hand up and down", Top == yLed - 30);
+        for (int i = 0; i < 34 && carry == Carry.Float; i++) { Pull(8, 0); yield return 16; }
+        Expect("carried along sideways: she is set down and walks", carry == Carry.Walk && clip == Act.WalkRight);
+        Release();
+        Expect("let go: she stands", clip == Act.Idle && !down && !dragging);
+
+        Location = new Point(area.Right - Width - 60, area.Top + (area.Height - Height) / 2);
+        yield return 100;
+        Grab(Zone.Body);
+        for (int i = 0; i < 40; i++) { Pull(6, 0); yield return 16; }
+        Expect("led against the screen edge: she herself stops at it, not the empty part of her window", Right == Reach(area, Width, Height).Right);
+        Expect("and does not walk on the spot there", walkPhase * Height / 68.0 <= 70 + Width * SideRoom);
+        yield return 700;
+        Expect("she stands at the edge while the hand pushes on", clip == Act.Idle);
+        for (int i = 0; i < 10; i++) { Pull(-6, 0); yield return 16; }
+        Expect("turning back from the edge moves her at once", clip == Act.WalkLeft && Right <= Reach(area, Width, Height).Right - 40);
+        Release();
+
+        // A long walk with a hand that drifts: she goes on walking, however far the drift adds up.
+        Location = new Point(area.Left + 40, area.Bottom - Height); yield return 100;
+        Grab(Zone.Body); Pull(DragStart + 4, 0);
+        for (int i = 0; i < 60; i++) { Pull(12, i % 4 == 0 ? 0 : 3); yield return 16; }
+        Expect("led a long way by a drifting hand: she still walks, she is not lifted", carry == Carry.Walk && Act.IsWalk(clip));
+        Pull(0, -Height / 4);
+        Expect("pulled straight up from the walk: now she is lifted", carry == Carry.Float && clip == Act.Drag);
+        Release(); yield return 600; Play(Act.Idle, null);
+        // The same to the left, the hand sinking steadily in small moves (two down for every three along).
+        Location = new Point(area.Right - Width - 40, area.Bottom - Height); yield return 100;
+        Grab(Zone.Body); Pull(-DragStart - 4, 0);
+        for (int i = 0; i < 150; i++) { Pull(i % 2 == 0 ? -3 : 0, i % 2 == 0 ? 0 : 2); yield return 8; }
+        Expect("led to the left by a hand that sinks all the way: she still walks", carry == Carry.Walk && clip == Act.WalkLeft);
+        Pull(-10, Height / 4);
+        Expect("pulled down steeply from the walk to the left: now she is lifted", carry == Carry.Float && clip == Act.Drag);
+        Release(); yield return 600; Play(Act.Idle, null);
+
+        foreach (int w in BothWays(area)) yield return w;
+        foreach (int w in LikeAHand(area)) yield return w;
+
+        Centre(); yield return 100;
+        Grab(Zone.Body);
+        Pull(-DragStart - 2, -DragStart - 2);
+        Expect("a diagonal pull: she floats", carry == Carry.Float && clip == Act.Drag);
+        for (int i = 0; i < 8; i++) { Pull(-9, -4); yield return 16; }
+        int crossBefore = mind.Get(Mind.Irk);
+        Release();
+        Expect("released while moving: she slides on", gliding);
+        Expect("a toss is fun, not an offence", mind.Get(Mind.Irk) == crossBefore && mind.CauseEv(0) == Mind.Ev.Tossed);
+        foreach (int w in Wait("the slide comes to rest and she stands", () => !gliding && clip == Act.Idle, 5000)) yield return w;
+        Expect("she is still on the screen", Inside());
+
+        Location = new Point(area.Left + 700, area.Top + (area.Height - Height) / 2);
+        Grab(Zone.Body); Pull(-DragStart - 2, -DragStart - 2);
+        for (int i = 0; i < 6; i++) { Pull(-64, -10); yield return 16; }
+        crossBefore = mind.Get(Mind.Irk); int energyBefore = mind.Get(Mind.Energy);
+        Release();
+        Expect("thrown hard: she cries out", said == "thrown_hard");
+        foreach (int w in Wait("thrown at the screen edge: she bounces and stays inside", () => !gliding, 5000)) yield return w;
+        Expect("inside the screen after the bounce", Inside());
+        Expect("the wall hurt: she says so, is upset, and it shows in her mood", said == "bumped" && In(Act.Scold, Act.Error)
+            && mind.Get(Mind.Irk) >= crossBefore + 8 && mind.Get(Mind.Energy) < energyBefore);
+        yield return 600; Play(Act.Idle, null);
+
+        // Led along the ground and then swept away fast: that is no walk any more, and letting go throws her.
+        Location = new Point(area.Left + 900, area.Bottom - Height); yield return 100;
+        Grab(Zone.Body); Pull(-DragStart - 4, 0);
+        for (int i = 0; i < 10; i++) { Pull(-5, 0); yield return 16; }
+        Expect("a slow level pull: she walks", carry == Carry.Walk && Act.IsWalk(clip));
+        for (int i = 0; i < 8; i++) { Pull(-60, 0); yield return 16; }
+        Expect("pulled along very fast: she still walks", carry == Carry.Walk && Act.IsWalk(clip) || gliding);
+        Release();
+        Expect("let go at that speed: she is thrown", gliding);
+        foreach (int w in Wait("she slides into the edge, bounces and comes to rest inside", () => !gliding, 5000)) yield return w;
+        Expect("inside the screen after it", Inside());
+        yield return 600; Play(Act.Idle, null);
+
+        // Flung along the ground at a speed she could still have walked at.
+        Location = new Point(area.Left + 500, area.Bottom - Height); yield return 100;
+        Grab(Zone.Body); Pull(-DragStart - 4, 0);
+        for (int i = 0; i < 12; i++) {          // by the clock: the steps of a trial are not all equally long
+            long step = clock.ElapsedMilliseconds; yield return 16;
+            Pull(-(int)Math.Round(Sized * 1.3 * (clock.ElapsedMilliseconds - step)), 0);
+        }
+        Expect("pulled along briskly: she still walks", carry == Carry.Walk && clip == Act.WalkLeft);
+        Release();
+        Expect("let go in the middle of it: she flies on", gliding && clip == Act.Drag);
+        foreach (int w in Wait("and comes to rest", () => !gliding, 5000)) yield return w;
+        yield return 600; Play(Act.Idle, null);
+
+        // Swung into the edge, where the pointer stops too, and let go a moment later.
+        Location = new Point(area.Left + 200, area.Bottom - Height); yield return 100;
+        Grab(Zone.Body); Pull(-DragStart - 4, 0);
+        for (int i = 0; i < 8; i++) { Pull(-60, 0); yield return 16; }
+        Expect("swung hard into the edge: she slips out of the hand and flies back, with the button still down", gliding && !down && clip == Act.Drag);
+        yield return 130;
+        Release();
+        Expect("the button coming up afterwards changes nothing", gliding && velocityX > 0);
+        foreach (int w in Wait("the bounce comes to rest", () => !gliding, 5000)) yield return w;
+        Expect("the wall was felt, and she is inside the screen and away from it", said == "bumped" && Inside() && Left > area.Left);
+        yield return 600; Play(Act.Idle, null);
+        // Set down briskly on the floor: the hand goes a little too far and stops by itself. That is no throw.
+        Location = new Point(area.Left + 600, area.Bottom - Height - 260); yield return 100; said = null;
+        Grab(Zone.Body); Pull(0, -DragStart - 4);
+        foreach (int far in new[] { 20, 45, 60, 60, 50, 35, 22, 12, 6, 3, 1 }) { Pull(0, far); yield return 16; }
+        yield return 60;
+        Release();
+        Expect("set down briskly on the floor: she stands there, unhurt", !gliding && said != "bumped" && Top == area.Bottom - Height);
+        yield return 600; Play(Act.Idle, null);
+        // Led to the edge and left there: nothing to bounce from.
+        Location = new Point(area.Left + 120, area.Bottom - Height); yield return 100;
+        Grab(Zone.Body); Pull(-DragStart - 4, 0);
+        for (int i = 0; i < 40; i++) { Pull(-5, 0); yield return 16; }
+        Release();
+        Expect("led to the edge at a walk: she stays there", !gliding && Left == Reach(area, Width, Height).Left);
+        yield return 600; Play(Act.Idle, null);
+
+        Centre(); yield return 100; said = null;
+        Grab(Zone.Body); Pull(0, -DragStart - 4);
+        crossBefore = mind.Get(Mind.Irk);
+        int irkLight = mind.Get(Mind.Irk);
+        for (int i = 0; i < 3; i++) { Pull(i % 2 == 0 ? 30 : -30, 0); yield return 16; Pull(i % 2 == 0 ? 30 : -30, 0); yield return 16; }
+        Expect("a little wiggle in the hand: she likes it and says so", said == "wiggle" && clip == Act.Drag && mind.Get(Mind.Irk) <= irkLight);
+        for (int i = 3; i < 10; i++) { Pull(i % 2 == 0 ? 30 : -30, 0); yield return 16; Pull(i % 2 == 0 ? 30 : -30, 0); yield return 16; }
+        Expect("shaken in the hand: she protests at once, before she is let go", said == "dizzy" && clip == Act.Drag && mind.Get(Mind.Irk) > crossBefore);
+        int crossOnce = mind.Get(Mind.Irk);
+        for (int i = 7; i < 15; i++) { Pull(i % 2 == 0 ? 30 : -30, 0); yield return 16; Pull(i % 2 == 0 ? 30 : -30, 0); yield return 16; }
+        Expect("the longer she is shaken, the crosser she gets", mind.Get(Mind.Irk) > crossOnce);
+        Release();
+        Expect("shaken about in the air: she is dizzy and cross", In(Act.Scold, Act.Error) && said == "shaken");
+        yield return 600; Play(Act.Idle, null); Centre(); yield return 100; said = null;
+        Grab(Zone.Body); Pull(DragStart + 4, 0);
+        for (int i = 0; i < 12; i++) { Pull(0, i % 2 == 0 ? 40 : -40); yield return 16; Pull(0, i % 2 == 0 ? 40 : -40); yield return 16; }
+        Release();
+        Expect("shaken up and down, even from a level pull: the same", In(Act.Scold, Act.Error) && said == "shaken");
+        yield return 600; Play(Act.Idle, null); Centre();
+    }
+
     IEnumerable<int> Trial() {
         string claude = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
         if (claude == null || Environment.GetEnvironmentVariable("CODEX_HOME") == null || !Directory.Exists(Path.Combine(claude, "projects", "trial"))) {
@@ -192,6 +413,7 @@ sealed partial class Azusa {
         foreach (int w in Wait("the greeting ends in standing", () => clip == Act.Idle, 14000)) yield return w;
         Expect("no helper is seen as busy in an empty test folder", !agents.Busy);
         SetHeight(DefaultHeight); Centre();
+        if (Environment.GetEnvironmentVariable("AZUSA_TRIAL_PART") == "carry") { foreach (int w in Carrying(area)) yield return w; yield break; }       // only this part, for work on it
 
         // ------------------------------------------------------------ every clip
         Section("every clip is shown");
@@ -290,158 +512,7 @@ sealed partial class Azusa {
         Expect("stroking her head back and forth: she enjoys the pat", Fits(Mind.On.Stroke) && said == "stroke");
         yield return 500; Play(Act.Idle, null);
 
-        // ------------------------------------------------------------ being led and carried
-        Section("leading and carrying");
-        Centre();
-        int x0 = Left, y0 = Top;
-        Grab(Zone.Body);
-        for (int i = 1; i <= 40; i++) { Pull(5, (i % 3) - 1); yield return 16; }
-        Expect("a level pull to the right: she walks right", carry == Carry.Walk && clip == Act.WalkRight);
-        Expect("she follows the hand and stays on her line", Left - x0 >= 150 && Left - x0 <= 200 && Top == y0);
-        Expect("her stride matches the distance (no sliding)", Math.Abs(walkPhase * Height / 68.0 - (Left - x0)) < 14);
-        foreach (int w in Wait("the walking clip is what is drawn", () => Drawn(Act.WalkRight), 1500)) yield return w;
-        for (int i = 0; i < 20; i++) { Pull(-5, 0); yield return 16; }
-        Expect("pulling back: she turns and walks left", carry == Carry.Walk && clip == Act.WalkLeft);
-        yield return 750;
-        Expect("the hand rests: she stands instead of freezing mid-step", clip == Act.Idle && down);
-        for (int i = 0; i < 10; i++) { Pull(6, 0); yield return 16; }
-        Expect("the hand moves on: she walks again", clip == Act.WalkRight);
-        int yLed = Top;
-        Pull(0, -120);
-        Expect("pulled up from the ground: she floats", carry == Carry.Float && clip == Act.Drag);
-        Pull(0, -30);
-        Expect("in the air she follows the hand up and down", Top == yLed - 30);
-        for (int i = 0; i < 34 && carry == Carry.Float; i++) { Pull(8, 0); yield return 16; }
-        Expect("carried along sideways: she is set down and walks", carry == Carry.Walk && clip == Act.WalkRight);
-        Release();
-        Expect("let go: she stands", clip == Act.Idle && !down && !dragging);
-
-        Location = new Point(area.Right - Width - 60, area.Top + (area.Height - Height) / 2);
-        yield return 100;
-        Grab(Zone.Body);
-        for (int i = 0; i < 40; i++) { Pull(6, 0); yield return 16; }
-        Expect("led against the screen edge: she stops at it", Right == area.Right);
-        Expect("and does not walk on the spot there", walkPhase * Height / 68.0 <= 70);
-        yield return 700;
-        Expect("she stands at the edge while the hand pushes on", clip == Act.Idle);
-        for (int i = 0; i < 10; i++) { Pull(-6, 0); yield return 16; }
-        Expect("turning back from the edge moves her at once", clip == Act.WalkLeft && Right <= area.Right - 40);
-        Release();
-
-        // A long walk with a hand that drifts: she goes on walking, however far the drift adds up.
-        Location = new Point(area.Left + 40, area.Bottom - Height); yield return 100;
-        Grab(Zone.Body); Pull(DragStart + 4, 0);
-        for (int i = 0; i < 60; i++) { Pull(12, i % 4 == 0 ? 0 : 3); yield return 16; }
-        Expect("led a long way by a drifting hand: she still walks, she is not lifted", carry == Carry.Walk && Act.IsWalk(clip));
-        Pull(0, -Height / 4);
-        Expect("pulled straight up from the walk: now she is lifted", carry == Carry.Float && clip == Act.Drag);
-        Release(); yield return 600; Play(Act.Idle, null);
-        // The same to the left, the hand sinking steadily in small moves (two down for every three along).
-        Location = new Point(area.Right - Width - 40, area.Bottom - Height); yield return 100;
-        Grab(Zone.Body); Pull(-DragStart - 4, 0);
-        for (int i = 0; i < 150; i++) { Pull(i % 2 == 0 ? -3 : 0, i % 2 == 0 ? 0 : 2); yield return 8; }
-        Expect("led to the left by a hand that sinks all the way: she still walks", carry == Carry.Walk && clip == Act.WalkLeft);
-        Pull(-10, Height / 4);
-        Expect("pulled down steeply from the walk to the left: now she is lifted", carry == Carry.Float && clip == Act.Drag);
-        Release(); yield return 600; Play(Act.Idle, null);
-
-        foreach (int w in BothWays(area)) yield return w;
-
-        Centre(); yield return 100;
-        Grab(Zone.Body);
-        Pull(-DragStart - 2, -DragStart - 2);
-        Expect("a diagonal pull: she floats", carry == Carry.Float && clip == Act.Drag);
-        for (int i = 0; i < 8; i++) { Pull(-9, -4); yield return 16; }
-        int crossBefore = mind.Get(Mind.Irk);
-        Release();
-        Expect("released while moving: she slides on", gliding);
-        Expect("a toss is fun, not an offence", mind.Get(Mind.Irk) == crossBefore && mind.CauseEv(0) == Mind.Ev.Tossed);
-        foreach (int w in Wait("the slide comes to rest and she stands", () => !gliding && clip == Act.Idle, 5000)) yield return w;
-        Expect("she is still on the screen", Inside());
-
-        Location = new Point(area.Left + 80, area.Top + (area.Height - Height) / 2);
-        Grab(Zone.Body); Pull(-DragStart - 2, -DragStart - 2);
-        for (int i = 0; i < 6; i++) { Pull(-64, -10); yield return 16; }
-        crossBefore = mind.Get(Mind.Irk); int energyBefore = mind.Get(Mind.Energy);
-        Release();
-        Expect("thrown hard: she cries out", said == "thrown_hard");
-        foreach (int w in Wait("thrown at the screen edge: she bounces and stays inside", () => !gliding, 5000)) yield return w;
-        Expect("inside the screen after the bounce", Inside());
-        Expect("the wall hurt: she says so, is upset, and it shows in her mood", said == "bumped" && In(Act.Scold, Act.Error)
-            && mind.Get(Mind.Irk) >= crossBefore + 8 && mind.Get(Mind.Energy) < energyBefore);
-        yield return 600; Play(Act.Idle, null);
-
-        // Led along the ground and then swept away fast: that is no walk any more, and letting go throws her.
-        Location = new Point(area.Left + 500, area.Bottom - Height); yield return 100;
-        Grab(Zone.Body); Pull(-DragStart - 4, 0);
-        for (int i = 0; i < 10; i++) { Pull(-5, 0); yield return 16; }
-        Expect("a slow level pull: she walks", carry == Carry.Walk && Act.IsWalk(clip));
-        for (int i = 0; i < 8; i++) { Pull(-60, 0); yield return 16; }
-        Expect("pulled along far too fast to walk: she is swept off her feet", carry == Carry.Float && clip == Act.Drag);
-        Release();
-        Expect("let go at that speed: she is thrown", gliding);
-        foreach (int w in Wait("she slides into the edge, bounces and comes to rest inside", () => !gliding, 5000)) yield return w;
-        Expect("inside the screen after it", Inside());
-        yield return 600; Play(Act.Idle, null);
-
-        // Flung along the ground at a speed she could still have walked at.
-        Location = new Point(area.Left + 500, area.Bottom - Height); yield return 100;
-        Grab(Zone.Body); Pull(-DragStart - 4, 0);
-        for (int i = 0; i < 12; i++) {          // by the clock: the steps of a trial are not all equally long
-            long step = clock.ElapsedMilliseconds; yield return 16;
-            Pull(-(int)Math.Round(Sized * 1.3 * (clock.ElapsedMilliseconds - step)), 0);
-        }
-        Expect("pulled along briskly: she still walks", carry == Carry.Walk && clip == Act.WalkLeft);
-        Release();
-        Expect("let go in the middle of it: she flies on", gliding && clip == Act.Drag);
-        foreach (int w in Wait("and comes to rest", () => !gliding, 5000)) yield return w;
-        yield return 600; Play(Act.Idle, null);
-
-        // Swung into the edge, where the pointer stops too, and let go a moment later.
-        Location = new Point(area.Left + 200, area.Bottom - Height); yield return 100;
-        Grab(Zone.Body); Pull(-DragStart - 4, 0);
-        for (int i = 0; i < 8; i++) { Pull(-60, 0); yield return 16; }
-        yield return 130;
-        Release();
-        Expect("let go just after the wall stopped her: she bounces off it", gliding && velocityX != 0);
-        foreach (int w in Wait("the bounce comes to rest", () => !gliding, 5000)) yield return w;
-        Expect("the wall was felt, and she is inside the screen and away from it", said == "bumped" && Inside() && Left > area.Left);
-        yield return 600; Play(Act.Idle, null);
-        // Set down briskly on the floor: the hand goes a little too far and stops by itself. That is no throw.
-        Location = new Point(area.Left + 600, area.Bottom - Height - 260); yield return 100; said = null;
-        Grab(Zone.Body); Pull(0, -DragStart - 4);
-        foreach (int far in new[] { 20, 45, 60, 60, 50, 35, 22, 12, 6, 3, 1 }) { Pull(0, far); yield return 16; }
-        yield return 60;
-        Release();
-        Expect("set down briskly on the floor: she stands there, unhurt", !gliding && said != "bumped" && Top == area.Bottom - Height);
-        yield return 600; Play(Act.Idle, null);
-        // Led to the edge and left there: nothing to bounce from.
-        Location = new Point(area.Left + 120, area.Bottom - Height); yield return 100;
-        Grab(Zone.Body); Pull(-DragStart - 4, 0);
-        for (int i = 0; i < 40; i++) { Pull(-5, 0); yield return 16; }
-        Release();
-        Expect("led to the edge at a walk: she stays there", !gliding && Left == area.Left);
-        yield return 600; Play(Act.Idle, null);
-
-        Centre(); yield return 100; said = null;
-        Grab(Zone.Body); Pull(0, -DragStart - 4);
-        crossBefore = mind.Get(Mind.Irk);
-        int irkLight = mind.Get(Mind.Irk);
-        for (int i = 0; i < 3; i++) { Pull(i % 2 == 0 ? 30 : -30, 0); yield return 16; Pull(i % 2 == 0 ? 30 : -30, 0); yield return 16; }
-        Expect("a little wiggle in the hand: she likes it and says so", said == "wiggle" && clip == Act.Drag && mind.Get(Mind.Irk) <= irkLight);
-        for (int i = 3; i < 10; i++) { Pull(i % 2 == 0 ? 30 : -30, 0); yield return 16; Pull(i % 2 == 0 ? 30 : -30, 0); yield return 16; }
-        Expect("shaken in the hand: she protests at once, before she is let go", said == "dizzy" && clip == Act.Drag && mind.Get(Mind.Irk) > crossBefore);
-        int crossOnce = mind.Get(Mind.Irk);
-        for (int i = 7; i < 15; i++) { Pull(i % 2 == 0 ? 30 : -30, 0); yield return 16; Pull(i % 2 == 0 ? 30 : -30, 0); yield return 16; }
-        Expect("the longer she is shaken, the crosser she gets", mind.Get(Mind.Irk) > crossOnce);
-        Release();
-        Expect("shaken about in the air: she is dizzy and cross", In(Act.Scold, Act.Error) && said == "shaken");
-        yield return 600; Play(Act.Idle, null); Centre(); yield return 100; said = null;
-        Grab(Zone.Body); Pull(DragStart + 4, 0);
-        for (int i = 0; i < 12; i++) { Pull(0, i % 2 == 0 ? 40 : -40); yield return 16; Pull(0, i % 2 == 0 ? 40 : -40); yield return 16; }
-        Release();
-        Expect("shaken up and down, even from a level pull: the same", In(Act.Scold, Act.Error) && said == "shaken");
-        yield return 600; Play(Act.Idle, null); Centre();
+        foreach (int w in Carrying(area)) yield return w;
 
         // ------------------------------------------------------------ helpers
         Section("Codex and Claude Code (through real session files)");
@@ -888,7 +959,7 @@ sealed partial class Azusa {
         trialScreen = false; trialFront = null; cheerUntil = 0; gameCheerAt = 0;
         foreach (int w in Wait("the game is over: she is back", () => !hiddenByQuiet, 2500)) yield return w;
         Play(Act.Idle, null); yield return 300; said = null;
-        Centre(); x0 = Left;
+        Centre(); int x0 = Left;
         Play(Act.WalkRight, null);
         foreach (int w in Wait("a walk by herself ends", () => !Act.IsWalk(clip), 10000)) yield return w;
         Expect("she walked, and stopped inside the screen", Left > x0 + 50 && Inside());

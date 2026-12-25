@@ -135,7 +135,7 @@ sealed partial class Azusa : Form {
             return now + 450;
         }
         unseenAt = -1;
-        bool moving = Glide(now);
+        bool moving = Glide(now) | Fit();
         RestWhileLed(now);
 
         bool ended;
@@ -457,9 +457,43 @@ sealed partial class Azusa : Form {
     /// <summary>What was just changed by hand (her place, her size) is written down within seconds, not only every five minutes.</summary>
     void SaveSoon() { nextSave = Math.Min(nextSave, clock.ElapsedMilliseconds + 3000); }
 
-    /// <summary>The rectangle moved back inside the work area of its screen.</summary>
+    // Her window is wider than she is: this much of its width is empty on either side of her while she walks, floats or stands, and
+    // this much of its height above her. That part may lie beyond the edge of the screen, or she would stop well short of it.
+    const double SideRoom = .18, TopRoom = .04;
+    /// <summary>The space her window may move in on a screen, so that she herself reaches its edges.</summary>
+    static Rectangle Reach(Rectangle area, int width, int height) {
+        int side = (int)(width * SideRoom), above = (int)(height * TopRoom);
+        return Rectangle.FromLTRB(area.Left - side, area.Top - above, area.Right + side, area.Bottom);
+    }
+
+    /// <summary>The empty share of the window beside her in this clip: in some she stretches her arms wider.</summary>
+    static double Room(int clip) {
+        switch (Act.Source(clip)) {
+            case Act.Heart: case 17: return .08;
+            case 14: return .06;
+            case 31: return .05;
+            case 32: return .09;
+            case 24: return .10;
+            case 15: case 19: return .13;
+        }
+        return SideRoom;
+    }
+
+    int fitX = int.MinValue, fitClip;
+    /// <summary>At the edge of the screen and about to stretch out: she moves in a little, so that nothing of her is cut off. True while she moves.</summary>
+    bool Fit() {
+        if (down || gliding || (Left == fitX && clip == fitClip)) return false;
+        Rectangle area = Screen.FromRectangle(Bounds).WorkingArea;
+        int side = (int)(Width * Room(clip)), to = Math.Max(area.Left - side, Math.Min(area.Right - Width + side, Left)), off = to - Left;
+        if (off != 0) Left += Math.Sign(off) * Math.Max(1, Math.Abs(off) / 6);
+        if (off != 0 && Act.IsWalk(clip)) walkOrigin += Left - (to - off);
+        fitClip = clip; fitX = off == 0 ? Left : int.MinValue;
+        return off != 0;
+    }
+
+    /// <summary>The rectangle moved back to where she is whole inside the work area of its screen.</summary>
     static Rectangle Keep(Rectangle r) {
-        Rectangle area = Screen.FromPoint(new Point(r.Left + r.Width / 2, r.Top + r.Height / 2)).WorkingArea;
+        Rectangle area = Reach(Screen.FromPoint(new Point(r.Left + r.Width / 2, r.Top + r.Height / 2)).WorkingArea, r.Width, r.Height);
         r.X = Math.Max(area.Left, Math.Min(area.Right - r.Width, r.X));
         r.Y = Math.Max(area.Top, Math.Min(area.Bottom - r.Height, r.Y));
         return r;

@@ -339,9 +339,15 @@ sealed partial class Azusa {
             bool tears = clip != Act.Tearful && mind.Feeling == Mind.Band.Sad && trialDir == null && random.Next(2) == 0;       // sad, she is as often near to tears as lost in thought
             Hold((int)Math.Min(nextSelf - now, tears ? 12000 : 25000 + random.Next(20000)));
             if (tears) return Act.Tearful;
-            return clip == Act.Stare && trialDir == null && random.Next(100) < 60 ? Act.Quiet : Act.Stare;       // having sat there already, she more often gets up and stands, without a smile
+            return clip == Act.Stare && trialDir == null && random.Next(100) < 60 ? Upright() : Act.Stare;       // having sat there already, she more often gets up and stands, without a smile
         }
         return Act.Idle;
+    }
+
+    /// <summary>Standing without a smile, in the way of her feeling: sad, often with her eyes on the ground; cross, often with folded arms (the gentle ones do not).</summary>
+    int Upright() {
+        int own = mind.Feeling == Mind.Band.Sad ? Act.Sorrow : mind.Feeling == Mind.Band.Cross && !mind.Gentle ? Act.Folded : Act.Quiet;
+        return random.Next(2) == 0 ? own : Act.Quiet;
     }
 
     static bool Low(int family) { return family == Mind.Family.Tired || family == Mind.Family.Sulky || family == Mind.Family.Blues; }
@@ -359,7 +365,7 @@ sealed partial class Azusa {
         if (now < nextGlimpse) return Act.Idle;
         nextGlimpse = now + 14000 + random.Next(14000);
         int look = mind.Glimpse(false, now);
-        if (look == Act.Stare || look == Act.Quiet) Hold(10000 + random.Next(12000));
+        if (look == Act.Stare || look == Act.Quiet || look == Act.Folded || look == Act.Sorrow) Hold(10000 + random.Next(12000));
         glimpse = true;
         return look;
     }

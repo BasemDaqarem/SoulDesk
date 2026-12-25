@@ -1185,15 +1185,15 @@ sealed class Mind {
     // smiles when she is low or cross.
     static readonly int[][] looks = {
         P(Act.Tilt, Act.Pleased, Act.Glance, Act.DanceBrief, Act.Chuckle), P(Act.Glance, Act.Tilt, Act.Aside, Act.Hair, Act.Quiet), P(Act.Stare, Act.Sigh, Act.Glance, Act.Quiet, Act.Breath),
-        P(Act.Drowsy, Act.Stare, Act.Aside, Act.Sigh, Act.Hair, Act.Quiet, Act.Breath), P(Act.Stare, Act.Pout, Act.Away, Act.Quiet, Act.Huff) };
+        P(Act.Drowsy, Act.Stare, Act.Aside, Act.Sigh, Act.Hair, Act.Quiet, Act.Breath), P(Act.Stare, Act.Pout, Act.Away, Act.Quiet, Act.Huff, Act.Folded) };
     // At her laptop the look is on her face only: she stays at her place.
     static readonly int[][] deskLooks = {
         P(Act.LaptopSmile, Act.LaptopThink), P(Act.LaptopThink, Act.LaptopSmile), P(Act.LaptopThink, Act.LaptopTired), P(Act.LaptopTired, Act.LaptopThink), P(Act.LaptopThink) };
     // Sad is not lonely and bored is not tired, though they answer alike: left to herself, standing, each has looks of its own.
-    static readonly int[][] ownLooks = { null, null, P(Act.DanceBrief, Act.Chuckle, Act.Wink, Act.Tilt), P(Act.Aside, Act.Puzzled, Act.Hair, Act.Sigh, Act.Quiet, Act.Dull), P(Act.Longing, Act.Glance, Act.Stare, Act.Quiet, Act.Breath), P(Act.Tearful, Act.Stare, Act.Sigh, Act.Quiet, Act.Downcast, Act.Breath), null, null };
+    static readonly int[][] ownLooks = { null, null, P(Act.DanceBrief, Act.Chuckle, Act.Wink, Act.Tilt), P(Act.Aside, Act.Puzzled, Act.Hair, Act.Sigh, Act.Quiet, Act.Dull), P(Act.Longing, Act.Glance, Act.Stare, Act.Quiet, Act.Breath, Act.Sorrow), P(Act.Tearful, Act.Stare, Act.Sigh, Act.Quiet, Act.Downcast, Act.Breath, Act.Sorrow), null, null };
     /// <summary>The short looks of one feeling (Band), standing.</summary>
     public static int[] LooksOf(int feeling, int side) { return ownLooks[feeling] ?? looks[side]; }
-    static readonly int[] gentleCross = P(Act.Stare, Act.Away, Act.Quiet, Act.Breath);       // the gentle ones do not glare
+    static readonly int[] gentleCross = P(Act.Stare, Act.Away, Act.Quiet, Act.Breath, Act.Sorrow);       // the gentle ones do not glare
     /// <summary>The short looks of a group of feelings, standing or at the laptop.</summary>
     public static int[] Looks(int side, bool desk) { return (desk ? deskLooks : looks)[side]; }
     public int Glimpse(bool desk, long now) { int[] pool = desk ? Looks(Taking, true) : Gentle && Taking == Side.Cross ? gentleCross : LooksOf(Feeling, Taking); int choice = Pick(now, pool); return choice == Act.Idle ? pool[0] : choice; }

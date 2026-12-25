@@ -13,7 +13,8 @@ static class Act {
         Copy = 25, Paste = 26, Read = 27, Mirror = 28, Laugh = 29, Glad = 30, Fight = 31, Victory = 32,
         Quiet = 33, Longing = 34, Drowsy = 35,        // standing with a calm face and no smile; looking out for somebody who does not come; her eyes fall shut and her head sinks
         Faces = 36;                                   // four looks of low feelings, standing; only its pieces are used (Breath, Huff, Dull, Downcast)
-    public const int Files = 36;
+    public const int Folded = 37, Sorrow = 38;        // on her feet for as long as she likes: arms folded and her face turned away, pouting; her hands together and her eyes on the ground
+    public const int Files = 38;
 
     // The short movements. Looks between two things she does, and answers too small for a whole clip:
     public const int Glance = Files + 1, Hair = Files + 2, Tilt = Files + 3, Pleased = Files + 4, Warm = Files + 5, Startled = Files + 6, Bashful = Files + 7, Wink = Files + 8,
@@ -87,7 +88,7 @@ static class Act {
     /// <summary>The asset file a clip is played from (its own number, for the clips that are files).</summary>
     public static int Source(int clip) { Piece p = Of(clip); return p == null ? clip : p.Source; }
 
-    public static readonly string[] Names = Named("|وقوف|عمل|تفكير|احتفال|خطأ|عتاب|قلب|سحب|ملل|نوم|استيقاظ|مشي يمين|قهوة|فراشة|جلوس|فضول|ترحيب|رقصة|مشي يسار|خجل|مزح|تربيت|مشاهدة|تشجيع|نسخ|لصق|قراءة|مرآة|ضحك|فرحة|تدريب بالسيف|رقصة النصر|وقوف هادئ|انتظار|نعاس|تعابير واقفة");
+    public static readonly string[] Names = Named("|وقوف|عمل|تفكير|احتفال|خطأ|عتاب|قلب|سحب|ملل|نوم|استيقاظ|مشي يمين|قهوة|فراشة|جلوس|فضول|ترحيب|رقصة|مشي يسار|خجل|مزح|تربيت|مشاهدة|تشجيع|نسخ|لصق|قراءة|مرآة|ضحك|فرحة|تدريب بالسيف|رقصة النصر|وقوف هادئ|انتظار|نعاس|تعابير واقفة|تكتّف وتشيح|حزن هادئ");
     static string[] Named(string files) {
         var names = new List<string>(files.Split('|'));
         foreach (Piece p in pieces) names.Add(p.Name);
@@ -133,6 +134,8 @@ static class Act {
             case Drag: from = 40; to = 152; break;
             case Scold: from = 135; to = 146; break;      // the pout itself, for as long as she protests (Linger)
             case Sit: from = 21; to = count - 1; break;   // on the shelf, legs swinging, for as long as she waits for an answer
+            case Folded: from = 108; to = 125; break;     // looking away, arms folded; afterwards she glances at the user and lets her arms down
+            case Sorrow: from = 104; to = 150; break;     // eyes on the ground, one slow blink
             default: return false;
         }
         to = Math.Min(to, count - 1);

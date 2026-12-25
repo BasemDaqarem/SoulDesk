@@ -55,7 +55,7 @@ static class Scenes {
         Act.Pleased, Act.Mirror, Act.Coffee, Act.Read, Act.ReadAmused, Act.Curious, Act.Sit, Act.Perch, Act.Tilt };
 
     /// <summary>On the stool, with her head down or near to tears; and the low looks she has on her feet.</summary>
-    public static readonly int[] Gloomy = { Act.Bored, Act.Tearful, Act.Sigh, Act.Stare, Act.Breath, Act.Huff, Act.Dull, Act.Downcast };
+    public static readonly int[] Gloomy = { Act.Bored, Act.Tearful, Act.Sigh, Act.Stare, Act.Breath, Act.Huff, Act.Dull, Act.Downcast, Act.Folded, Act.Sorrow };
 
     static Step C(int clip) { return new Step(clip, 0, 0, null); }
     static Step C(int clip, int pauseMs) { return new Step(clip, 0, pauseMs, null); }
@@ -114,6 +114,7 @@ static class Scenes {
         new Scene("aff_page", "تقرأ لتملأ الوقت", A, 0, 0, 0, 0, H(Act.ReadQuiet, 9000, 2000), C(Act.Glance, 1500, "self_page"), H(Act.Perch, 4500)).In(Lonely),
         new Scene("aff_cup", "كوب واحد فقط", A, 0, 0, 0, 0, C(Act.CoffeeQuiet, 2000, "self_cup"), C(Act.Glance, 1500), H(Act.Stare, 12000)).In(Lonely),
         new Scene("aff_miss", "نفَس وانتظار", A, 0, 0, 0, 0, C(Act.Longing, 0), C(Act.Breath, 0, "self_quiet"), H(Act.Quiet, 9000)).In(Lonely),
+        new Scene("aff_alone", "وحدها تنتظر", A, 0, 0, 0, 0, C(Act.Longing, 0, "self_quiet"), H(Act.Sorrow, 12000)).In(Lonely),
 
         new Scene("rest_spark", "تبحث عما تفعله", R, 0, 0, 0, 0, C(Act.Bored, 2000, "self_restless"), C(Act.CuriousBrief, 600), C(Act.Butterfly)).NotIn(Low),
         new Scene("rest_snack", "استراحة صغيرة", R, 0, 0, 0, 0, C(Act.Curious, 2000), C(Act.Coffee, 0, "self_snack")),
@@ -155,6 +156,9 @@ static class Scenes {
         new Scene("sulk_page", "الصفحة نفسها مرتين", S, 0, Gentle, 0, 0, H(Act.ReadQuiet, 7000), H(Act.Pout, 3500, 0, "self_page2")),
         new Scene("sulk_huff", "تكشيرة وصمت", S, 0, Gentle, 0, 0, H(Act.Huff, 5000, 0, "sulk"), H(Act.Quiet, 10000)),
         new Scene("sulk_count", "تعدّ للعشرة", S, 0, 0, 0, 0, C(Act.Breath), H(Act.Quiet, 9000), C(Act.CoffeeQuiet, 0, "self_calm")),
+        new Scene("sulk_fold", "تكتّف يديها وتسكت", S, 0, Gentle, 0, 0, H(Act.Folded, 14000, 0, "sulk"), H(Act.Quiet, 9000)),
+        new Scene("sulk_melt", "زعلها يذوب بكوب", S, 0, Gentle, 0, 0, H(Act.Folded, 12000), C(Act.CoffeeQuiet, 0, "self_calm")),
+        new Scene("sulk_far", "تبتعد وتكتّف", S, 0, Gentle, 0, 0, C(Walk, 0, "self_space"), H(Act.Folded, 14000)),
 
         new Scene("focus_study", "جلسة مذاكرة", W, 0, 0, 0, 0, C(Act.Read, 2000, "self_study"), C(Act.CuriousBrief)),
         new Scene("focus_break", "قهوة ثم كتاب", W, 0, 0, 0, 0, C(Act.Coffee, 2000), H(Act.ReadQuiet, 10000)),
@@ -178,6 +182,9 @@ static class Scenes {
         new Scene("blue_stop", "تتوقف عند سطر", B, 0, 0, 0, 0, H(Act.ReadQuiet, 7000, 2000), C(Act.Sigh, 0, "self_line"), H(Act.Stare, 12000)),
         new Scene("blue_tears", "دمعة على الطرف", B, 0, 0, 0, 0, C(Act.Breath), H(Act.Downcast, 6000, 0, "self_mind"), H(Act.Quiet, 10000)),
         new Scene("blue_stand", "تقف وحدها قليلاً", B, 0, 0, 0, 0, H(Act.Quiet, 8000), H(Act.Downcast, 6000, 0, "self_blue"), H(Act.Stare, 12000)),
+        new Scene("blue_hands", "يداها معاً", B, 0, 0, 0, 0, H(Act.Sorrow, 14000, 0, "self_blue"), C(Act.Breath), H(Act.Quiet, 8000)),
+        new Scene("blue_ground", "عيناها على الأرض", B, 0, 0, 0, 0, C(Walk, 0, "self_walk"), H(Act.Sorrow, 14000)),
+        new Scene("blue_comfort", "تبحث عن دفء", B, 0, 0, 0, 0, H(Act.Sorrow, 12000), C(Act.CoffeeQuiet, 0, "self_warmcup")),
 
         new Scene("high_party", "حفلة صغيرة", X, 0, Timid | Sleepy, 0, 45, C(Act.Dance, 0, "self_party"), C(Act.GladBrief, 600), C(Act.Victory)).NotIn(Lonely),
         new Scene("high_still", "لا تستطيع الوقوف ساكنة", X, 0, 0, 0, 0, C(Act.DanceBrief, 500, "self_still"), C(Walk, 500), C(Act.DanceBrief)).NotIn(Lonely),

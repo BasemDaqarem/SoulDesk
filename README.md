@@ -4,7 +4,7 @@ A desktop pet for Windows: an animated character that lives on the screen, react
 to Codex and Claude Code tasks, and to what happens on the computer.
 
 - **Run it:** run the installer (`Azusa-Setup.exe`, for the current user, no administrator rights).
-- **Build it:** the 36 clips (`assets\01.az` to `36.az`) are not in the repository. Copy the `assets` folder of an
+- **Build it:** the 38 clips (`assets\01.az` to `38.az`) are not in the repository. Copy the `assets` folder of an
   installed copy of the same version (`%LOCALAPPDATA%\Programs\Azusa`) next to `build.ps1`, then run `build.ps1`
   (needs only the C# compiler that ships with Windows). `installer.iss` makes the installer (Inno Setup 6).
 - **Privacy:** nothing leaves the computer; the only connection is to League of Legends on the same machine, during a

@@ -43,6 +43,7 @@ sealed partial class Azusa : Form {
     int anchorTop, anchorX;     // where the speech bubble points
 
     public Azusa() {
+        // The title is shown nowhere and stays the same whatever she is called: the installer finds her window by it.
         Text = Tongue.Latin; FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.Manual;
         ShowInTaskbar = false; TopMost = true;
         for (int i = 1; i <= Act.Count; i++) clips[i] = i > Act.Files ? clips[Act.Source(i)]       // a short movement is played from the file it is a piece of
@@ -557,7 +558,6 @@ sealed partial class Azusa : Form {
         // A trial and the runs that only draw or demonstrate leave the user's settings, days and mood as they were.
         if (trialDir != null || demoStep >= 0 || Environment.GetEnvironmentVariable("AZUSA_PREFS") != null) settings.Frozen = true;
         Tongue.Load(settings, dir);
-        Text = Tongue.Name;
         Rectangle area = Screen.PrimaryScreen.WorkingArea;
         int height = Math.Min(settings.Int("height", DefaultHeight, MinHeight, MaxHeight), area.Height), width = height * 2 / 3;
         Bounds = Keep(new Rectangle(settings.Int("left", area.Right - width - 24, -100000, 100000), settings.Int("top", area.Bottom - height, -100000, 100000), width, height));

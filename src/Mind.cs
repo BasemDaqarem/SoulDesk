@@ -1039,13 +1039,14 @@ sealed class Mind {
     // One row for each kind of event (On), one column for each group of feelings (Side); the sixth column is what the gentle
     // ones do when they are cross: they never scold. A cell is a small pool, and of two clips the one just given is not given
     // again. An empty cell: a word is the whole answer. Low and worn out she is glad in small; cross she never throws a party.
+    // The shy clip and its smile are never here for a touch (One, Two, Three, Stroke): that clip answers the long press alone.
     static readonly int[][][] answers = {
         new[] { P(Act.Cheer, Act.Victory, Act.Dance, Act.Celebrate), P(Act.Celebrate, Act.Glad), P(Act.Warm, Act.Bashful, Act.GladBrief), P(Act.GladBrief, Act.Pleased), P(Act.Pleased, Act.Away), P(Act.Pleased, Act.Bashful) },
         new[] { P(Act.Error), P(Act.Error), P(Act.Sulk), P(Act.Sigh), P(Act.Scold), P(Act.Sulk) },
-        new[] { P(Act.Heart), P(Act.Heart), P(Act.Warm, Act.PatBrief), P(Act.Warm), P(Act.Pout), P(Act.Shy) },
+        new[] { P(Act.Heart), P(Act.Heart), P(Act.Warm, Act.PatBrief), P(Act.Warm), P(Act.Pout), P(Act.Glance) },
         new[] { P(Act.Laugh, Act.Butterfly, Act.Dance), P(Act.Joke, Act.Butterfly, Act.Laugh), P(Act.Chuckle), P(Act.Wink), P(Act.Scold), P(Act.Error) },
-        new[] { P(Act.Joke, Act.Wink, Act.Butterfly, Act.Chuckle), P(Act.Greet, Act.Curious, Act.Shy, Act.Joke), P(Act.Glance, Act.Shy, Act.Warm), P(Act.Glance, Act.Aside), P(Act.Scold, Act.Pout), P(Act.Shy, Act.Bashful) },
-        new[] { P(Act.Pat, Act.Heart), P(Act.Pat), P(Act.Pat), P(Act.Pat), P(Act.Pout), P(Act.Bashful) },
+        new[] { P(Act.Joke, Act.Wink, Act.Butterfly, Act.Chuckle), P(Act.Greet, Act.Curious, Act.Wink, Act.Joke), P(Act.Glance, Act.Warm), P(Act.Glance, Act.Aside), P(Act.Scold, Act.Pout), P(Act.Glance, Act.Aside) },
+        new[] { P(Act.Pat, Act.Heart), P(Act.Pat), P(Act.Pat), P(Act.Pat), P(Act.Pout), P(Act.PatBrief) },
         new[] { P(Act.Dance), P(Act.Dance, Act.DanceBrief), P(Act.Tilt, Act.DanceBrief), P(Act.Tilt), P(), P() },
         new[] { P(Act.Glad, Act.Heart), P(Act.Glad, Act.Heart), P(Act.Warm), P(Act.Pleased), P(Act.Away), P(Act.Glance) },
         new[] { P(Act.Error), P(Act.Error), P(Act.Sulk), P(Act.Sigh), P(Act.Pout), P(Act.Sulk) },
@@ -1081,6 +1082,8 @@ sealed class Mind {
     /// <summary>What she does after the answer just given, when it has a second half (0: none).</summary>
     public int Then { get; private set; }
     /// <summary>Taken once for each event, before it is felt: clip and words both go by it.</summary>
+    /// <summary>A look at the user is shy in words with the timid one, and with the gentle ones when they are cross.</summary>
+    public bool Shyly { get { return personality == Timid || Gentle && Taken == Side.Cross; } }
     int Take() { AnswerTone = Tone; Then = 0; return Taken = Taking; }
     /// <summary>The group of feelings the last answer was chosen by.</summary>
     public int Taken { get; private set; }
@@ -1139,12 +1142,12 @@ sealed class Mind {
         bool longing = side == Side.Low || Mild == Shade.Missing;
         Feel(Ev.Tap);
         if (side == Side.Cross) return From(On.One, now, Pool(On.One, side, Gentle));      // still cross: a tap does not make it better
-        if (zone == Zone.Head) return side == Side.Worn ? From(On.One, now, P(Act.Pat, Act.PatBrief)) : From(On.One, now, P(Act.Pat, Act.PatBrief, personality == Caring || (longing && bond >= 40) ? Act.Heart : Act.Shy));      // a pat on the head
+        if (zone == Zone.Head) return side == Side.Worn ? From(On.One, now, P(Act.Pat, Act.PatBrief)) : From(On.One, now, P(Act.Pat, Act.PatBrief, personality == Caring || (longing && bond >= 40) ? Act.Heart : Act.Warm));      // a pat on the head
         if (side >= Side.Low) return From(On.One, now, Pool(On.One, side, Gentle));        // low or worn out: no jokes and no dancing
         if (zone == Zone.Legs && personality != Timid) return From(On.One, now, P(Act.Joke, Act.Butterfly, Act.Dance, Act.Victory));
         if (side == Side.Good && personality != Timid) return From(On.One, now, Pool(On.One, side, false));
         switch (personality) {
-            case Timid: return From(On.One, now, side == Side.Good ? P(Act.Shy, Act.Bashful, Act.Chuckle) : P(Act.Shy, Act.Bashful, Act.Curious));
+            case Timid: return From(On.One, now, side == Side.Good ? P(Act.Glance, Act.Curious, Act.Chuckle) : P(Act.Glance, Act.Curious, Act.Warm));
             case Cheerful: return From(On.One, now, P(Act.Joke, Act.Butterfly, Act.Greet));
             case Caring: return From(On.One, now, P(Act.Heart, Act.Warm, Act.Greet));
             default: return From(On.One, now, Pool(On.One, side, false));

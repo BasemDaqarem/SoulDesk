@@ -11,8 +11,9 @@ static class Act {
         Bored = 9, Sleep = 10, Wake = 11, WalkRight = 12, Coffee = 13, Butterfly = 14, Sit = 15, Curious = 16,
         Greet = 17, Dance = 18, WalkLeft = 19, Shy = 20, Joke = 21, Pat = 22, Watch = 23, Cheer = 24,
         Copy = 25, Paste = 26, Read = 27, Mirror = 28, Laugh = 29, Glad = 30, Fight = 31, Victory = 32,
-        Quiet = 33, Longing = 34, Drowsy = 35;        // standing with a calm face and no smile; looking out for somebody who does not come; her eyes fall shut and her head sinks
-    public const int Files = 35;
+        Quiet = 33, Longing = 34, Drowsy = 35,        // standing with a calm face and no smile; looking out for somebody who does not come; her eyes fall shut and her head sinks
+        Faces = 36;                                   // four looks of low feelings, standing; only its pieces are used (Breath, Huff, Dull, Downcast)
+    public const int Files = 36;
 
     // The short movements. Looks between two things she does, and answers too small for a whole clip:
     public const int Glance = Files + 1, Hair = Files + 2, Tilt = Files + 3, Pleased = Files + 4, Warm = Files + 5, Startled = Files + 6, Bashful = Files + 7, Wink = Files + 8,
@@ -24,7 +25,10 @@ static class Act {
         CoffeeQuiet = Files + 24, ReadQuiet = Files + 25;
     // A whole reading with something funny in it, and what shows on her face while she stays at her laptop:
     public const int ReadAmused = Files + 26, LaptopThink = Files + 27, LaptopTired = Files + 28, LaptopSmile = Files + 29;
-    public const int Count = Files + 29;
+    // The low feelings on her feet: each begins and ends in the calm face of Quiet. She lets out a breath, frowns with her head on one side,
+    // rolls her eyes for want of something to do, is near to tears.
+    public const int Breath = Files + 30, Huff = Files + 31, Dull = Files + 32, Downcast = Files + 33;
+    public const int Count = Files + 33;
 
     /// <summary>
     /// A stretch of a file. From, To: two frames between which it can swing while it is held (0, 0: it cannot be held).
@@ -73,13 +77,17 @@ static class Act {
         new Piece(Work, 846, 962, 880, 960, 0, "تفكير عند الحاسوب"),
         new Piece(Work, 92, 141, 112, 140, 4000, "تعب عند الحاسوب"),
         new Piece(Work, 384, 540, 440, 536, 0, "ابتسامة عند الحاسوب"),
+        new Piece(Faces, 10, 104, 0, 0, 0, "تنهيدة واقفة"),
+        new Piece(Faces, 104, 229, 160, 174, 4500, "تكشيرة واقفة"),
+        new Piece(Faces, 229, 293, 270, 278, 0, "زهق"),
+        new Piece(Faces, 293, 333, 310, 318, 5000, "على وشك البكاء واقفة"),
     };
     static Piece Of(int clip) { return clip > Files && clip <= Files + pieces.Length ? pieces[clip - Files - 1] : null; }
 
     /// <summary>The asset file a clip is played from (its own number, for the clips that are files).</summary>
     public static int Source(int clip) { Piece p = Of(clip); return p == null ? clip : p.Source; }
 
-    public static readonly string[] Names = Named("|وقوف|عمل|تفكير|احتفال|خطأ|عتاب|قلب|سحب|ملل|نوم|استيقاظ|مشي يمين|قهوة|فراشة|جلوس|فضول|ترحيب|رقصة|مشي يسار|خجل|مزح|تربيت|مشاهدة|تشجيع|نسخ|لصق|قراءة|مرآة|ضحك|فرحة|تدريب بالسيف|رقصة النصر|وقوف هادئ|انتظار|نعاس");
+    public static readonly string[] Names = Named("|وقوف|عمل|تفكير|احتفال|خطأ|عتاب|قلب|سحب|ملل|نوم|استيقاظ|مشي يمين|قهوة|فراشة|جلوس|فضول|ترحيب|رقصة|مشي يسار|خجل|مزح|تربيت|مشاهدة|تشجيع|نسخ|لصق|قراءة|مرآة|ضحك|فرحة|تدريب بالسيف|رقصة النصر|وقوف هادئ|انتظار|نعاس|تعابير واقفة");
     static string[] Named(string files) {
         var names = new List<string>(files.Split('|'));
         foreach (Piece p in pieces) names.Add(p.Name);

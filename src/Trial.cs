@@ -983,7 +983,7 @@ sealed partial class Azusa {
         Expect("at rest on an ordinary afternoon she is calm", mind.Feeling == Mind.Band.Calm && mind.Best(false) == Mind.Family.Calm);
         mind.Put(Mind.Irk, 60);
         TapOn(Zone.Body, 1);
-        foreach (int w in Wait("still cross, she answers a tap crossly", () => In(Act.Scold, Act.Pout), 1500)) yield return w;
+        foreach (int w in Wait("still cross, she answers a tap crossly", () => In(Act.Scold, Act.Pout, Act.Huff), 1500)) yield return w;
         yield return 500; Play(Act.Idle, null);
         mind.Put(Mind.Irk, 80); said = null;
         Answer(mind.Stroke(clock.ElapsedMilliseconds), "stroke"); yield return 300;

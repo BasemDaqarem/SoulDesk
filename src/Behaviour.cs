@@ -139,7 +139,7 @@ sealed partial class Azusa {
             case Act.Chuckle: return "tap_chuckle";
             case Act.Wink: return "tap_wink";
             case Act.Aside: return "tap_aside";
-            case Act.Pout: return "tap_pout";
+            case Act.Pout: case Act.Huff: return "tap_pout";
             case Act.Joke: return "tap_joke";
             case Act.Laugh: return "tap_laugh";
             case Act.Butterfly: return "tap_butterfly";

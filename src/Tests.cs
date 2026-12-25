@@ -694,6 +694,7 @@ static class Tests {
                     foreach (int k in pool) {
                         Check(k >= 1 && k <= Act.Count && k != Act.Stare && k != Act.Perch && k != Act.Idle, n + "a clip that answers");
                         if (col >= Mind.Side.Low) Check(Array.IndexOf(party, k) < 0, n + "no party when she is low, worn out or cross (" + Act.Names[k] + ")");
+                        Check(k != Act.Shy && k != Act.Bashful, n + "the shy clip answers the long press alone");
                         if (gentle && col == Mind.Side.Cross) Check(k != Act.Scold && k != Act.Pout && k != Act.Away, n + "the gentle ones never scold");
                         if (on == Mind.On.Two || on == Mind.On.Three || on == Mind.On.One) Check(k == Act.Error || Azusa.TapLine(on == Mind.On.Two ? 2 : on == Mind.On.Three ? 3 : 1, k, false) != null, n + "has its words (" + Act.Names[k] + ")");
                     }
@@ -858,7 +859,7 @@ static class Tests {
                     Check((a < 0) == (leaning < 0), "she leans to nothing exactly when there is no story to tell");
                     if (a < 0) continue;
                     Scene s = Scenes.All[a];
-                    Check(a != previous && now - at[a] >= Scenes.SoonestMs, "never the same story twice in a row, nor within ten minutes");
+                    Check(a != previous && now - at[a] >= Scenes.SoonestMs, "never the same story twice in a row, nor within a quarter of an hour");
                     Check(shownLast != s.Steps[0].Clip, "a story does not open with the clip that was just on (" + s.Name + ")");
                     if (state >= 3) foreach (Step step in s.Steps) Check(Array.IndexOf(merry, step.Clip) < 0, "worn out, cross or sad, nothing merry is told, whatever the kind (" + s.Name + ")");
                     Check(s.Suits(m.Feeling), "a story suits how she feels (" + s.Name + ")");

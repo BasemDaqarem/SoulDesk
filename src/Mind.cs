@@ -154,7 +154,7 @@ sealed class Mind {
     const double HeldOnce = 35, KeptOnce = 180;                     // what an entry written by the version before this one may hold in their place
     const double AfterEvent = 3, AfterHello = 3;                    // minutes without a moment after something strong, and after a hello
     // After good news no low moment for so long (at least, at most: not by the clock): "finished!" and then lonely would look
-    // like an answer to it. News that has become small by repetition (one short task after another) bars nothing any more.
+    // like an answer to it. One short task after another bars them only for a moment each.
     const double AfterGood = 5, AfterGoodMost = 9;
     const double AfterBad = 8;                                      // and after a loss, a failure or rough handling nothing merry comes to her by itself for so long
     const double Swing = 2;                                         // minutes in which a moment, or an answer, has gone half of its way, and half of its way back
@@ -668,7 +668,7 @@ sealed class Mind {
         boredom = Clamp(boredom + b, 0, 100);
         Grow(g);
         if (Math.Abs(j) >= 5 || i >= 5) strongAt = alive;
-        if (j > 0 && effect[ev, 0] >= 3 && (damp >= .4 || !touch && ev != Ev.TaskDone)) goodUntil = Math.Max(goodUntil, alive + 60 * Chance(AfterGood, AfterGoodMost));
+        if (j > 0 && effect[ev, 0] >= 3 && (!touch || damp >= .4)) goodUntil = Math.Max(goodUntil, alive + 60 * (damp >= .4 || ev != Ev.TaskDone ? Chance(AfterGood, AfterGoodMost) : Chance(1.5, 2.5)));
         Turn(ev, j, i);
         Stir(ev, was, damp, i);
         // Why she feels as she does: the strongest of the effects, remembered for the panel.
@@ -1041,7 +1041,7 @@ sealed class Mind {
     // again. An empty cell: a word is the whole answer. Low and worn out she is glad in small; cross she never throws a party.
     // The shy clip and its smile are never here: that clip answers the long press alone (and has its place in her own stories).
     static readonly int[][][] answers = {
-        new[] { P(Act.Cheer, Act.Victory, Act.Dance, Act.Celebrate), P(Act.Celebrate, Act.Glad), P(Act.Warm, Act.Tilt, Act.GladBrief), P(Act.GladBrief, Act.Pleased), P(Act.Pleased, Act.Away), P(Act.Pleased, Act.Tilt) },
+        new[] { P(Act.Cheer, Act.Victory, Act.Dance, Act.Celebrate), P(Act.Celebrate, Act.Glad), P(Act.Warm, Act.Tilt, Act.GladBrief), P(Act.GladBrief, Act.Pleased), P(Act.Pleased, Act.Away), P(Act.Pleased, Act.Glance) },
         new[] { P(Act.Error), P(Act.Error), P(Act.Sulk), P(Act.Sigh), P(Act.Scold), P(Act.Sulk) },
         new[] { P(Act.Heart), P(Act.Heart), P(Act.Warm, Act.PatBrief), P(Act.Warm), P(Act.Pout), P(Act.Glance) },
         new[] { P(Act.Laugh, Act.Butterfly, Act.Dance), P(Act.Joke, Act.Butterfly, Act.Laugh), P(Act.Chuckle), P(Act.Wink), P(Act.Scold), P(Act.Error) },
@@ -1257,13 +1257,13 @@ sealed class Mind {
     /// </summary>
     bool CanTell(int i, long now, bool room, bool sooner) {
         Scene s = Scenes.All[i];
-        if (i == lastScene || now - toldAt[i] < (!sooner ? Scenes.AgainMs : Merry(s.Family) ? Scenes.SoonestMerryMs : Scenes.SoonestMs)) return false;
+        if (i == lastScene || now - toldAt[i] < (sooner ? Scenes.SoonestMs : Scenes.AgainMs)) return false;
         if (s.Steps[0].Clip == recent[0]) return false;         // the clip she showed last does not open the next story
         if ((s.Only != 0 && (s.Only & 1 << personality) == 0) || (s.Never & 1 << personality) != 0) return false;
         if (bond < s.MinBond || Level(Energy) < s.MinEnergy || !s.Suits(Feeling)) return false;
         foreach (Step step in s.Steps) {
             if (step.Clip == Scenes.Walk && !room) return false;
-            if (now < clipFree[step.Clip + 1] && !(sooner && Scenes.Common(step.Clip))) return false;
+            if (now < clipFree[step.Clip + 1] && !(sooner && Scenes.Common(step.Clip) && step.Clip != Act.Joke)) return false;        // a gag is only funny when it is not told again at once
         }
         return true;
     }

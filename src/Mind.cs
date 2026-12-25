@@ -145,7 +145,7 @@ sealed class Mind {
     // How much of her time each personality would spend in each feeling if it were up to her (calm, happy, excited, bored,
     // lonely, sad, tired, cross). What she has had less of than this lately comes to her more easily (Choose).
     internal static readonly double[,] want = {
-        { .12, .10, .34, .27, .03, .03, .06, .05 }, { .45, .09, .02, .02, .27, .10, .03, .02 }, { .08, .49, .20, .13, .03, .03, .02, .02 }, { .14, .46, .04, .02, .21, .08, .03, .02 },
+        { .12, .10, .34, .27, .03, .03, .06, .05 }, { .45, .09, .02, .02, .27, .10, .03, .02 }, { .12, .45, .10, .09, .10, .08, .03, .03 }, { .14, .46, .04, .02, .21, .08, .03, .02 },
         { .31, .08, .12, .05, .02, .12, .03, .27 }, { .54, .05, .01, .03, .04, .05, .05, .23 }, { .46, .09, .02, .11, .05, .03, .22, .02 } };
     // Minutes of her time from one moment to the next, by personality: at least, at most.
     static readonly double[,] between = { { 7, 12 }, { 8, 14 }, { 7, 13 }, { 8, 14 }, { 7, 11 }, { 9, 14 }, { 9, 14 } };
@@ -153,8 +153,8 @@ sealed class Mind {
     const double AgainAfter = 90;                                   // the same moment not twice within so many minutes
     const double HeldOnce = 35, KeptOnce = 180;                     // what an entry written by the version before this one may hold in their place
     const double AfterEvent = 3, AfterHello = 3;                    // minutes without a moment after something strong, and after a hello
-    // After good news no low moment for so long (at least, at most: not by the clock), however small the news has become by
-    // repetition: "finished!" and then lonely would look like an answer to it.
+    // After good news no low moment for so long (at least, at most: not by the clock): "finished!" and then lonely would look
+    // like an answer to it. News that has become small by repetition (one short task after another) bars nothing any more.
     const double AfterGood = 5, AfterGoodMost = 9;
     const double AfterBad = 8;                                      // and after a loss, a failure or rough handling nothing merry comes to her by itself for so long
     const double Swing = 2;                                         // minutes in which a moment, or an answer, has gone half of its way, and half of its way back
@@ -199,7 +199,7 @@ sealed class Mind {
     static readonly double[,] trait = {
         { 55, 1.00, 1.00, 1.00, 5.0, 1.00, 0, 1.9, 4, 1.00, 1.00, 50, 0 },
         { 50, 0.87, 1.40, 0.52, 2.6, 1.05, -.3, 3.3, 3, 1.20, 0.30, 68, 0 },
-        { 68, 1.40, 0.52, 0.52, 1.7, 0.87, .7, 1.0, 6, 0.74, 0.75, 66, 0 },
+        { 57, 1.30, 0.60, 0.52, 1.7, 0.87, .7, 1.0, 6, 0.74, 0.75, 66, 0 },
         { 60, 1.13, 1.05, 0.42, 2.6, 1.00, 0, 3.3, 5, 1.00, 0.20, 66, 0 },
         { 43, 0.75, 1.45, 1.70, 16, 1.05, .3, 2.2, 2, 1.07, 1.70, 38, 0 },
         { 52, 1.00, 0.95, 1.00, 6.5, 0.80, -1.3, 4.8, 4, 1.47, 1.25, 50, 0 },

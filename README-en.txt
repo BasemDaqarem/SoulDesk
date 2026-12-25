@@ -50,8 +50,8 @@ Her feelings and her nature
   Eight feelings: calm, happy, excited, bored, longing, sad, tired, annoyed. What you do turns them at once, and every few
   minutes a small moment of her own comes along: a funny memory, a new idea, a puzzle she cannot solve.
   "Why" and "What helps" in the mood panel tell you where a feeling comes from. You never have to do anything: each one passes.
-    Sad: stroke her head, or three clicks to play.         Longing: pat or stroke her head.
-    Bored: three clicks, carry her, or play some music.    Tired: a real break, or let her sleep.
+    Sad: stroke her head, or three clicks to play (two for an impatient one).        Longing: pat or stroke her head.
+    Bored: three clicks (or two), carry her, or play some music.    Tired: a real break, or let her sleep.
     Annoyed: stroke her head gently, or leave her alone.
   Her energy follows your day: about a third goes in an hour with you, and a real break brings it back.
   Seven natures (dynamic, shy, cheerful, caring, moody, diligent, sleepy) differ in what they like, how fast they tire and
@@ -64,7 +64,8 @@ Privacy
   (A security program may point out this kind of watching in a program without a signature.)
   Turning off "Copying, pasting and reading" stops the watching altogether.
   Window titles are read only to know the kind of what is in front of you: a document, a film, a game, a call. Not recorded.
-  From Codex and Claude Code only the kind of each new line in their local files is read, never what you or they write.
+  From Codex and Claude Code only the kind of each new line in their local files is read, and the name of the tool in use
+  (such as Edit or Bash), never what you or they write.
   "Instant notice from Claude Code" adds one line to Claude Code's own settings; turning it off or removing her takes it away.
 
 Files beside the program

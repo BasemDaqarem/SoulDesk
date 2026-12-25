@@ -11,7 +11,7 @@ to Codex and Claude Code tasks, and to what happens on the computer.
   match. She notices that you copy, cut or paste through a Windows keyboard hook that looks at five keys and drops every
   other one at once; what you type or copy is never read or kept. She reads the name and title of the window in front to
   tell a film, a game, a call or a document, looks for finished downloads by file name, and reads the kind of each new
-  line in local Codex and Claude Code session files. Each of these has a switch in her settings.
+  line, and the name of the tool in use (such as Edit or Bash), in local Codex and Claude Code session files. Each of these has a switch in her settings.
 - **Languages:** menu, settings and mood panel in Arabic or English; she speaks English. The user can name her.
 - **How to use it:** [README-en.txt](README-en.txt), in Arabic [README.txt](README.txt)
 - **What comes next (Arabic):** [ROADMAP.md](ROADMAP.md)

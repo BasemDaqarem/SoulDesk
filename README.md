@@ -3,9 +3,10 @@
 A desktop pet for Windows: an animated character that lives on the screen, reacts to the mouse,
 to Codex and Claude Code tasks, and to what happens on the computer.
 
-- **Run it:** run the installer (`Azusa-Setup.exe`, for the current user, no administrator rights).
+- **Run it:** run the installer (`Desktop-Buddy-Classic-Setup.exe`, for the current user, no administrator rights). It asks what she is to be called,
+  and her icon on the desktop gets that name.
 - **Build it:** the 40 clips (`assets\01.az` to `40.az`) are not in the repository. Copy the `assets` folder of an
-  installed copy of the same version (`%LOCALAPPDATA%\Programs\Azusa`) next to `build.ps1`, then run `build.ps1`
+  installed copy of the same version (`%LOCALAPPDATA%\Programs\Desktop Buddy Classic`) next to `build.ps1`, then run `build.ps1`
   (needs only the C# compiler that ships with Windows). `installer.iss` makes the installer (Inno Setup 6).
 - **Privacy:** nothing leaves the computer; the only connection is to League of Legends on the same machine, during a
   match. She notices that you copy, cut or paste through a Windows keyboard hook that looks at five keys and drops every

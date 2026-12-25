@@ -2036,6 +2036,11 @@ static class Tests {
             piece[0] = Player.Key(Act.Idle, 60); piece[1] = Player.Key(Act.Idle, 61);
             player.Want(piece, 2); Thread.Sleep(60);
             Check(player.Paint(Player.Key(Act.Glance, 60), canvas, out top, out headX) && player.CachedFrames == kept && arrived == before, "a clip and a piece of it share their frames in memory");
+            player.Forget(); Thread.Sleep(150);
+            Check(player.CachedFrames == 0 && player.CachedBytes == 0, "unseen, she gives her frames back and prepares none");
+            player.Want(piece, 2);
+            for (int i = 0; i < 400 && player.CachedFrames < 2; i++) Thread.Sleep(10);
+            Check(player.Paint(piece[0], canvas, out top, out headX), "seen again, her frames are prepared again");
             player.Resize(200, 300);
             Check(player.CachedFrames == 0, "resize empties the cache");
             Say("decoder ok: " + shown + "/96 frames shown in real time (" + player.DecodeMs.ToString("0") + " ms per frame, step " + player.Step(watch.ElapsedMilliseconds) + ")");

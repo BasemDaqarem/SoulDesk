@@ -41,11 +41,22 @@ sealed class Player : IDisposable {
     public void Resize(int w, int h) {
         lock (gate) {
             if (w == width && h == height) return;
-            width = w; height = h; generation++;
-            cache.Clear(); failed.Clear(); bytes = 0;
-            pool.Clear();                   // buffers of the old size fit nothing any more
+            width = w; height = h;
+            Drop();                         // buffers of the old size fit nothing any more
             Monitor.PulseAll(gate);
         }
+    }
+
+    void Drop() { generation++; cache.Clear(); failed.Clear(); bytes = 0; pool.Clear(); }
+
+    /// <summary>
+    /// Nobody can see her for a while (a match, a full-screen program, a locked screen): the frames are given back, a hundred
+    /// megabytes and more. Nothing is prepared until frames are asked for again.
+    /// </summary>
+    public void Forget() {
+        lock (gate) { wanted = new int[0]; Drop(); }
+        System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+        GC.Collect();       // the one moment at which a full collection disturbs nobody, and without it the memory would stay taken
     }
 
     /// <summary>The frames to have ready, most urgent first. Replaces the previous request.</summary>

@@ -114,6 +114,9 @@ sealed partial class Azusa : Form {
         finally { if (pacer != null) pacer.Next(next); }
     }
 
+    const long UnseenMs = 60000;
+    long unseenAt = -1;                     // since when nobody can see her (-1: she is seen; the largest number: her frames are given back)
+
     /// <summary>One step of everything. Returns the clock time at which the next step is needed.</summary>
     long Tick() {
         long now = clock.ElapsedMilliseconds;
@@ -125,7 +128,12 @@ sealed partial class Azusa : Form {
         WatchPress(now);
         Think(now);
         if (displayOff && Idle() < 3000) displayOff = false;      // the user is back at the mouse or keys: the display is on, whether or not Windows said so
-        if (hiddenByQuiet || locked || displayOff) return now + 450;        // nobody can see her: nothing is drawn
+        if (hiddenByQuiet || locked || displayOff) {        // nobody can see her: nothing is drawn, and after a minute her frames are given back
+            if (unseenAt < 0) unseenAt = now;
+            else if (unseenAt != long.MaxValue && now - unseenAt > UnseenMs) { unseenAt = long.MaxValue; player.Forget(); }
+            return now + 450;
+        }
+        unseenAt = -1;
         bool moving = Glide(now);
         RestWhileLed(now);
 

@@ -370,6 +370,7 @@ sealed partial class Azusa {
         return look;
     }
     bool trialGlimpse;
+    int shownBrought;                       // how much had happened when a story was last brought forward
     int shownFeeling;                       // the feeling the last short look was asked for
 
     /// <summary>At her laptop her feeling shows on her face for a few seconds every few minutes. She goes back to work by herself (see Next).</summary>
@@ -455,6 +456,8 @@ sealed partial class Azusa {
                 : locked || idle > 300000 ? Mind.Doing.Away : clip == Act.Sleep ? Mind.Doing.Napping : Working ? Mind.Doing.Working
                 : music && ambient.Music ? Mind.Doing.Watching : readOpen || idle > PresentMs ? Mind.Doing.Reading : Mind.Doing.Present;
             mind.Advance(seconds, doing);
+            // What has happened goes on in a story of its kind soon after her answer, not only when the pace would have the next one.
+            if (mind.BroughtCount != shownBrought) { shownBrought = mind.BroughtCount; nextSelf = Math.Min(nextSelf, now + 12000 + random.Next(18000)); }
             // A new feeling shows soon: the next short look, standing or at her laptop, does not wait its turn.
             if (mind.Feeling != shownFeeling) { shownFeeling = mind.Feeling; nextGlimpse = Math.Min(nextGlimpse, now); nextDeskGlimpse = Math.Min(nextDeskGlimpse, now + 3000); }
             // Still cross: she lets it show now and then, without a clip.

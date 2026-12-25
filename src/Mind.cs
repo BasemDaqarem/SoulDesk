@@ -163,19 +163,25 @@ sealed class Mind {
 
     // What each event does: joy of the moment, the slow mood, irritation, need for company, boredom, bond.
     // Boredom is met by what is done together (touch, play, music, a film); small things that merely happen hardly touch it.
+    // The need for the user is not in points but in shares (eased): a pat takes a part of the longing, never all of it.
     static readonly double[,] effect = {
-        { 0, 0, 0, 0, -3, 0 }, { 10, 1, -8, 0, -4, .2 }, { -8, -2.5, 12, 0, 0, 0 }, { 0, 0, 0, 0, -2, 0 }, { 3, .5, 0, -8, -6, .1 },
-        { 5, 1, 0, -12, -8, .25 }, { 8, 1, 0, -10, -20, .1 }, { -6, -2, 18, 0, -5, -.5 }, { 10, 1.5, -3, -20, -8, .5 }, { -4, -.5, 9, 0, -5, -.1 },
-        { -5, -2, 14, 0, 0, -.3 }, { 0, 0, 5, 0, 0, 0 }, { 4, 1, 0, -25, -10, 0 }, { 4, 0, 0, 0, -12, 0 }, { 3, 1, 0, 0, -15, 0 },
-        { .5, 0, 0, 0, -2, 0 }, { 3, 0, 0, 0, 0, 0 }, { -4, 0, 0, 0, 0, 0 }, { 0, 0, 3, 0, 0, 0 }, { 3, 0, 0, 0, -15, 0 }, { 4, .2, 0, 0, 0, 0 },
-        { 1.5, 0, 0, 0, 0, 0 }, { 6, 0, 0, 0, 0, 0 }, { -3, -.5, 6, 0, 0, 0 }, { 1, 0, 0, 0, 0, 0 }, { -4, -1, 10, 0, 0, 0 }, { 12, 5, 0, 0, 0, 0 },
-        { -16, -4, 9, 0, 0, 0 }, { 2, 0, 0, 0, 0, 0 }, { 12, 2, 0, 0, 0, 1 }, { 0, 0, 0, 0, 0, 1 },
-        { 3, 0, 0, -5, -12, 0 }, { -6, -1.5, 12, 0, -8, -.3 }, { -4, -.5, 8, 0, 0, 0 }, { -2, 0, 6, 0, -8, 0 } };
+        { 0, 0, 0, 0, -5, 0 }, { 10, 1, -8, 0, -10, .2 }, { -8, -2.5, 12, 0, 0, 0 }, { 0, 0, 0, 0, -2, 0 }, { 3, .5, 0, 0, -6, .1 },
+        { 5, 1, 0, 0, -10, .25 }, { 8, 1, 0, 0, -28, .1 }, { -6, -2, 18, 0, -5, -.5 }, { 10, 1.5, -3, 0, -8, .5 }, { -4, -.5, 9, 0, -5, -.1 },
+        { -5, -2, 14, 0, 0, -.3 }, { 0, 0, 5, 0, 0, 0 }, { 4, 1, 0, 0, -15, 0 }, { 5, 0, 0, 0, -18, 0 }, { 5, 1, 0, 0, -22, 0 },
+        { 1, 0, 0, 0, -5, 0 }, { 4, 0, 0, 0, -5, 0 }, { -5, -.5, 0, 0, 0, 0 }, { 0, 0, 3, 0, 0, 0 }, { 5, 0, 0, 0, -25, 0 }, { 4, .2, 0, 0, -3, 0 },
+        { 1.5, 0, 0, 0, 0, 0 }, { 8, .5, 0, 0, -6, 0 }, { -3, -.5, 6, 0, 0, 0 }, { 1, 0, 0, 0, 0, 0 }, { -4, -1, 10, 0, 0, 0 }, { 12, 5, 0, 0, -20, 0 },
+        { -16, -4, 9, 0, 0, 0 }, { 2, 0, 0, 0, 0, 0 }, { 12, 2, 0, 0, -10, 1 }, { 4, 0, 0, 0, 0, 1 },
+        { 3, 0, 0, 0, -14, 0 }, { -6, -1.5, 12, 0, -8, -.3 }, { -4, -.5, 8, 0, 0, 0 }, { -2, 0, 6, 0, -8, 0 } };
+    // The share of her need for the user that each thing done together takes away. A return is reckoned by how long she was alone (Eased).
+    static readonly double[] eased = new double[Ev.Count];
     // What an event costs her in energy (a failure and a lost match wear her out, a win lifts her), and what it leaves for tomorrow.
     static readonly double[] tiring = new double[Ev.Count], lasting = new double[Ev.Count];
     static Mind() {
-        tiring[Ev.TaskFail] = 2; tiring[Ev.Died] = 1; tiring[Ev.Aced] = 1; tiring[Ev.Lost] = 4.5; tiring[Ev.Shaken] = 3; tiring[Ev.Won] = -5; tiring[Ev.Hurled] = 2; tiring[Ev.Bumped] = 2; tiring[Ev.Rushed] = 1;
-        for (int ev = 0; ev < Ev.Count; ev++) turns[ev] = -1;
+        tiring[Ev.TaskFail] = 3; tiring[Ev.TaskDone] = -1.5; tiring[Ev.Music] = -4; tiring[Ev.Special] = -4; tiring[Ev.GameStart] = -3; tiring[Ev.TapPlay] = 2; tiring[Ev.Tossed] = 1; tiring[Ev.Died] = 1; tiring[Ev.Aced] = 1; tiring[Ev.Lost] = 4.5; tiring[Ev.Shaken] = 3; tiring[Ev.Won] = -5; tiring[Ev.Hurled] = 2; tiring[Ev.Bumped] = 2; tiring[Ev.Rushed] = 1;
+        for (int ev = 0; ev < Ev.Count; ev++) turns[ev] = brings[ev] = -1;
+        eased[Ev.Stroke] = .15; eased[Ev.TapPlay] = .12; eased[Ev.DoubleTap] = .07; eased[Ev.Tap] = eased[Ev.Tossed] = .05; eased[Ev.Video] = .06; eased[Ev.Won] = eased[Ev.Special] = .1;
+        Brings(Family.Affectionate, Ev.Stroke, Ev.DoubleTap, Ev.Back, Ev.Special, Ev.NewDay); Brings(Family.Playful, Ev.TapPlay, Ev.Tossed, Ev.Music, Ev.Good, Ev.GameStart);
+        Brings(Family.Spirits, Ev.TaskDone, Ev.Won, Ev.Big); Brings(Family.Blues, Ev.TaskFail, Ev.Lost, Ev.Bad); Brings(Family.Calm, Ev.Video, Ev.Small); Brings(Family.Sulky, Ev.TooMany);
         Turns(Band.Happy, 3, 6, Ev.TaskDone, Ev.TapPlay, Ev.Stroke, Ev.Music, Ev.Back, Ev.Big); Turns(Band.Happy, 2.5, 4.5, Ev.Tap, Ev.DoubleTap, Ev.Tossed, Ev.Kill); Turns(Band.Happy, 6, 10, Ev.Won, Ev.Special);
         Turns(Band.Sad, 3, 6, Ev.TaskFail, Ev.Aced); Turns(Band.Sad, 2, 3, Ev.Died); Turns(Band.Sad, 5, 9, Ev.Lost);
         lasting[Ev.TaskDone] = 1; lasting[Ev.TaskFail] = -1.5; lasting[Ev.Won] = 4; lasting[Ev.Lost] = -3; lasting[Ev.TooMany] = -2; lasting[Ev.Shaken] = -2; lasting[Ev.Hurled] = -1.5; lasting[Ev.Special] = 3;
@@ -184,6 +190,13 @@ sealed class Mind {
     // Which way each event turns her, whatever she felt before (Stir), and for how many minutes: at least, at most. -1: it only
     // moves her levels. A failure makes her sad, or cross once she has had enough of it (Fed).
     static readonly int[] turns = new int[Ev.Count];
+    // The kind of story each event brings after its answer (-1: none), as long as it suits what she feels.
+    static readonly int[] brings = new int[Ev.Count];
+    static void Brings(int family, params int[] events) { foreach (int ev in events) brings[ev] = family; }
+    const double BroughtFor = 480;                                  // seconds in which such a story still belongs to what happened
+    int brought = -1; double broughtAt;
+    /// <summary>Counts what has happened that brings a story, so that whoever tells her stories can let the next one come soon.</summary>
+    public int BroughtCount { get; private set; }
     static readonly double[,] stays = new double[Ev.Count, 2];
     static void Turns(int band, double least, double most, params int[] events) { foreach (int ev in events) { turns[ev] = band; stays[ev, 0] = least; stays[ev, 1] = most; } }
     // By personality: how long what happens keeps her in the feeling it turned her to, good and bad, and how far above
@@ -214,10 +227,10 @@ sealed class Mind {
     // these divides a day, so it stands elsewhere at the same hour of the next day.
     const double WaveSize = 20;
     static readonly double[] wavePeriod = { 52, 59, 46, 61, 49, 64, 57 };
-    // The need for the user settles towards this, over so many minutes. With the user there but never touching her it rests
-    // just short of longing: her company is met by touch and by a film together, not by somebody being in the room. A match
+    // The need for the user settles towards this, over so many minutes. With the user there but never touching her it grows
+    // slowly, and after an hour and a quarter she longs: her company is met by touch, and by a film together. A match
     // is something the two do together, if less so than a film: she fights beside the player, and is not lonely over it.
-    static readonly double[] companyTo = { 58, 100, 85, 54, 34, 50, 85, 58 }, companyOver = { 100, 120, 240, 130, 60, 80, 240, 100 };
+    static readonly double[] companyTo = { 90, 100, 90, 70, 40, 50, 90, 90 }, companyOver = { 80, 75, 240, 95, 90, 90, 240, 80 };
     // How much each personality leans to each family (calm, playful, affectionate, restless, tired, sulky, focused, blues, high spirits).
     static readonly double[,] lean = {
         { 1, 1.1, 1, 1.1, 1, 1, 1, .9, 1.35 }, { 1.3, .7, 1.1, .7, 1, 1, 1, 1.3, .85 }, { .7, 1.5, 1.1, 1.2, .8, .6, .9, .7, 1.7 }, { 1, .9, 1.6, .8, 1, .7, 1, 1.1, 1.05 },
@@ -245,6 +258,8 @@ sealed class Mind {
     double heat, wins;              // recent failures and successes, fading
     double echo, ledger, ledgerDone, ledgerTouch;      // what yesterday left in her mood, and what today will leave
     readonly double[] novelty = new double[Ev.Count];  // how often each thing happened in the last twenty minutes or so
+    double longed;                   // how much she longed for the user when the last touch or return came, 0 to 1
+    double aloneMin, hereMin;        // minutes of the last absence, and since it ended
     double alive, bandSince, restRun, loadMin, quietMin, touchMin, trendAt;     // in seconds and minutes of time that passed for her (never the clock: tests freeze it)
     double liftedBy;               // whether that was good (above 0) or bad (below 0)
     double liftedAt;                // when something last happened to her that may change the word at once, on the scale of "alive"
@@ -386,7 +401,7 @@ sealed class Mind {
     }
 
     /// <summary>Needs that go unmet for long lower her mood.</summary>
-    void Unmet() { unmet = Math.Min(15, .2 * Math.Max(0, company - 60) + .15 * Math.Max(0, boredom - 55) + .25 * Math.Max(0, 35 - Level(Energy))); }
+    void Unmet() { unmet = Math.Min(15, .2 * Math.Max(0, company - 72) + .15 * Math.Max(0, boredom - 55) + .25 * Math.Max(0, 35 - Level(Energy))); }
 
     void Step(double dt, int doing) {
         double hours = dt / 3600, minutes = dt / 60;
@@ -399,6 +414,7 @@ sealed class Mind {
         for (int i = 0; i < novelty.Length; i++) novelty[i] *= older;
         fatigue = Tire(fatigue, hours, doing);
         // Alone, she comes to miss the user over a few hours; with the user there, the need settles by itself, lowest when they do something together.
+        if (doing == Doing.Away || resting) { if (hereMin >= 2) aloneMin = 0; aloneMin += minutes; hereMin = 0; } else hereMin += minutes;
         company = companyTo[doing] + (company - companyTo[doing]) * Math.Exp(-minutes / companyOver[doing]);
         if (asleep) boredom = 20 + (boredom - 20) * Math.Exp(-minutes / 30);
         else if (doing == Doing.Playing) boredom *= Math.Exp(-dt / 300);
@@ -592,7 +608,7 @@ sealed class Mind {
             case Band.Happy: rest[Joy] = HappyAt + 7 * far - at; break;
             case Band.Excited: rest[Joy] = ExcitedAt + 6 * far - at; break;
             case Band.Bored: rest[Boredom] = 60 + 14 * far - boredom; rest[Joy] = low - 5 * far - at; break;
-            case Band.Lonely: rest[Company] = 65 + 12 * far - company; rest[Joy] = low - 7 * far - at; break;
+            case Band.Lonely: rest[Company] = Math.Max(0, 65 + 12 * far - company); rest[Joy] = low - 7 * far - at; break;
             case Band.Sad: rest[Joy] = SadAt - 8 * far - at; break;
             case Band.Tired: rest[Energy] = Clamp(27 - 5 * far - e, -34, -8); rest[Joy] = low - 4 * far - at; break;
             case Band.Cross: rest[Irk] = CrossAt + 16 * far - irk; rest[Joy] = low - 10 * far - at; break;
@@ -600,7 +616,6 @@ sealed class Mind {
         }
         rest[Joy] = Clamp(rest[Joy], -34, 34);
         if (m.Band != Band.Bored) rest[Boredom] = Math.Min(0, 45 - boredom);
-        if (m.Band != Band.Lonely) rest[Company] = Math.Min(0, 48 - company);
         stirred = -1;
         moment = next; momentSince = alive; cameAt[next] = alive; holds = alive + 60 * minutes; untilNext = minutes; spell = false;
         for (int i = 0; i < Swayed; i++) sway[i] += .75 * (rest[i] - sway[i]);
@@ -648,19 +663,22 @@ sealed class Mind {
         holds = 0; spell = false; Array.Clear(rest, 0, Swayed); Array.Clear(sway, 0, Swayed);
         double at = mood + joy, low = Math.Min(50, 50 + .3 * (T(TBase) - 55));
         switch (to) {
-            case Band.Happy: rest[Joy] = Math.Max(0, HappyAt + 3 + 3 * full + lifts[personality] - at); break;
+            case Band.Happy: rest[Joy] = Math.Max(0, HappyAt + 3 + 3 * full + lifts[personality] + 6 * longed - at); break;
             case Band.Calm: rest[Joy] = T(TBase) + 3 - at; rest[Irk] = Math.Min(0, CrossAt - 16 - irk); break;
             case Band.Sad: rest[Joy] = Math.Min(0, SadAt - 5 * full - at); break;
             case Band.Cross: rest[Joy] = low - 6 - at; rest[Irk] = Math.Max(0, CrossAt + 8 - irk); break;
         }
         rest[Joy] = Clamp(rest[Joy], -45, 45);
         Array.Copy(rest, sway, Swayed);
-        stirred = to; stirredBy = ev; stirredUntil = alive + 60 * full * Math.Max(2, (good ? glows : hurts)[personality] * Chance(stays[ev, 0], stays[ev, 1])); strongAt = alive;
+        stirred = to; stirredBy = ev; stirredUntil = alive + 60 * full * (1 + .5 * longed) * Math.Max(2, (good ? glows : hurts)[personality] * Chance(stays[ev, 0], stays[ev, 1])); strongAt = alive;
     }
 
     double Home(int doing) { return T(TBase) + echo + (doing == Doing.Watching ? 3 : doing == Doing.Playing ? 1 : 0); }
 
     // ------------------------------------------------------------------ what happens to her
+
+    /// <summary>The share of her longing that a return takes away: next to nothing after some minutes, half of it after hours.</summary>
+    static double Eased(double minutes) { return .08 + .42 * (1 - Math.Exp(-Math.Max(0, minutes - 5) / 90)); }
 
     void Grow(double amount) {
         if (amount <= 0) { bond = Clamp(bond + amount, 0, 100); return; }
@@ -683,15 +701,20 @@ sealed class Mind {
         if (touch) damp = 1 / (1 + .35 * Math.Max(0, novelty[Ev.Tap] + novelty[Ev.DoubleTap] + novelty[Ev.TapPlay] + novelty[Ev.Stroke] - 1));     // one touch after another, of whatever kind
         if (ev == Ev.Stroke || ev == Ev.Died) damp *= damp;               // stroking on and on within minutes counts for less and less; and to deaths in a match she gets used
         novelty[ev]++;
+        longed = touch || ev == Ev.Back ? Clamp((company - 45) / 35, 0, 1) : 0;
+        if (eased[ev] > 0) c = -company * eased[ev] * damp;
+        // Longing, she is far gladder of a touch than when she had one a while ago.
+        if (ev == Ev.Stroke || ev == Ev.DoubleTap || ev == Ev.Tap) j *= Clamp(.8 + (company - 40) / 50, .7, 1.6);
+        if (OwnLife && brings[ev] >= 0 && damp >= .5) { brought = brings[ev]; broughtAt = alive; BroughtCount++; }
         look = true; if (ev != Ev.Small && ev != Ev.TaskStart) { quietMin = 0; liftedAt = alive; liftedBy = effect[ev, 0] + effect[ev, 1]; }
         switch (ev) {
             case Ev.TaskStart: stage = 0; break;
             case Ev.TaskDone: stage = 0; j /= 1 + .3 * wins; wins++; failedLately = false; break;         // the tenth success of the hour is less of a thrill than the first
             case Ev.TaskFail: stage = 0; i = i * T(TBlame) * Math.Pow(1.3, Math.Min(6, heat)) / Math.Max(.01, T(TIrkGain)); heat++; failedLately = true; failedAt = Clock(); break;
-            case Ev.Tap: if (Level(Irk) >= 30) { j = 0; g = 0; c = -4; } break;     // a poke while she is cross is no comfort
-            case Ev.Stroke: irk *= 1 - .4 * damp; c *= damp; b *= damp; break;       // soothing
+            case Ev.Tap: if (Level(Irk) >= 30) { j = 0; g = 0; c = 0; } break;     // a poke while she is cross is no comfort
+            case Ev.Stroke: irk *= 1 - .4 * damp; b *= damp; break;       // soothing
             case Ev.Woken: if (Level(Energy) >= 30) i = 0; break;
-            case Ev.Back: j = 4 * Level(Company) / 50; c = -Math.Max(25, .6 * company); helloAt = alive; break;      // the more she missed the user, the happier the return, and the more of the longing it takes away
+            case Ev.Back: j = 4 * Level(Company) / 50; c = -company * Eased(aloneMin); aloneMin = 0; helloAt = alive; break;      // the more she missed the user, the happier the return; the longer she was alone, the more of the longing it takes away
             case Ev.Won: irk *= .7; break;
         }
         if (ev == Ev.Tap || ev == Ev.DoubleTap || ev == Ev.TapPlay || ev == Ev.Stroke || ev == Ev.Back) touchMin = 0;
@@ -701,7 +724,7 @@ sealed class Mind {
         if (m > 0) m *= damp * Clamp((100 - mood) / (100 - basis), 0, 1.5);
         else if (m < 0) m *= T(THurt) * Clamp(mood / basis, 0, 1.5);
         if (i > 0) i *= T(TIrkGain) * (ev == Ev.TaskFail || ev == Ev.Lost || ev == Ev.Died || ev == Ev.Aced || ev == Ev.Battery ? damp : 1);      // what is nobody's doing irritates less when it keeps happening; what the user does to her does not
-        if (f > 0) f *= T(TTire);
+        if (f > 0) f *= T(TTire); else f *= damp;
         // What today leaves for tomorrow: a little, and neither many finished tasks nor many pats count without end.
         double left = lasting[ev];
         if (ev == Ev.TaskDone) { left = Math.Min(left, 6 - ledgerDone); ledgerDone += Math.Max(0, left); }
@@ -797,7 +820,7 @@ sealed class Mind {
             case Band.Cross: v = (Level(Irk) - CrossAt + 10) / 35; break;
             case Band.Tired: v = (38 - Level(Energy)) / 36; break;
             case Band.Sad: v = (SadAt + 7 - Level(Joy)) / 25; break;
-            case Band.Lonely: v = (Level(Company) - 55) / 35; break;
+            case Band.Lonely: v = (Level(Company) - 62) / 32; break;      // with nothing going on she is bored first, and longs after that
             case Band.Bored: v = (Level(Boredom) - 50) / 35; break;
             case Band.Excited: case Band.Happy: v = (Level(Joy) - HappyAt + 7) / 26; break;     // one feeling in two sizes: which of the two is a matter of the way in
         }
@@ -856,7 +879,7 @@ sealed class Mind {
         double v = Level(Joy), basis = T(TBase);
         switch (k) {
             case Shade.Drowsy: return Level(Energy) <= 45 + slack;
-            case Shade.Missing: return Level(Company) >= 52 - slack;      // on the way to where it settles with the user there but never touching her
+            case Shade.Missing: return Level(Company) >= 59 - slack;      // on the way to longing: an hour with the user there but never touching her
             case Shade.Restless: return Level(Boredom) >= 44 - slack;
             case Shade.Low: return v <= basis - 6 + slack;
             case Shade.Content: return v >= basis + 4 - slack;
@@ -867,7 +890,7 @@ sealed class Mind {
         double v = Level(Joy) - T(TBase);
         switch (k) {
             case Shade.Drowsy: return (48 - Level(Energy)) / 18;
-            case Shade.Missing: return (Level(Company) - 49) / 16;
+            case Shade.Missing: return (Level(Company) - 56) / 16;
             case Shade.Restless: return (Level(Boredom) - 41) / 19;
             case Shade.Low: return (-3 - v) / 12;
             default: return (v - 1) / 8;
@@ -1028,7 +1051,7 @@ sealed class Mind {
             case Family.Blues: v = (SadAt + 10 - j) / 20 * Clamp((CrossAt + 10 - k) / 20, 0, 1); break;
             case Family.Spirits: v = Clamp((j - ExcitedAt + 10) / 10, 0, 1) * Clamp((e - 35) / 20, 0, 1) * Clamp((45 - k) / 25, 0, 1); break;
             case Family.Restless: v = e < 25 ? 0 : (Level(Boredom) - 35) / 40; break;
-            case Family.Affectionate: v = Math.Max(0, (Level(Company) - 40) / 40) * .8 + bond / 250; break;
+            case Family.Affectionate: v = Math.Max(0, (Level(Company) - 45) / 45) * .8 + bond / 250; break;
             case Family.Playful: v = Clamp((j - 50) / 25, 0, 1) * Clamp((e - 35) / 30, 0, 1) * Clamp((45 - k) / 25, 0, 1); break;      // nobody plays while cross
             case Family.Focused: v = working && k < 40 ? 1.2 : .25; break;
             default: v = .35; break;
@@ -1047,7 +1070,7 @@ sealed class Mind {
     public void Satisfied(int family, bool answered) {
         look = true;
         if (family == Family.Playful || family == Family.Restless) { if (!Held || Moments[moment].Band != Band.Bored) boredom = Clamp(boredom - 15, 0, 100); }      // a dull moment of her own is not over with one stroll
-        else if (family == Family.Affectionate && answered) company = Clamp(company - 10, 0, 100);
+        else if (family == Family.Affectionate && answered) company *= .94;
         else if (family == Family.Tired) fatigue = Clamp(fatigue - 3, 0, 100);
     }
 
@@ -1232,7 +1255,7 @@ sealed class Mind {
     public int Welcome(long now) {
         int side = Take();
         if (side == Side.Cross) Then = Act.GreetBrief;
-        else if (side == Side.Calm && Level(Company) >= 50) return Act.Glad;
+        else if (side == Side.Calm && Level(Company) >= 58) return Act.Glad;
         return From(On.Back, now, Pool(On.Back, side, Gentle));
     }
 
@@ -1351,12 +1374,16 @@ sealed class Mind {
         int feeling = Feeling; double top = 0;
         bool low = (Scenes.Low & 1 << feeling) != 0, glad = feeling == Band.Happy || feeling == Band.Excited;
         for (int f = 0; f < Family.Count; f++) { chance[f] = low && Merry(f) ? 0 : Math.Max(glad && f == Family.Playful ? .5 * lean[personality, f] * Clamp((45 - Level(Irk)) / 25, 0, 1) : 0, Rank(f, false)); top = Math.Max(top, chance[f]); }
+        // What has just happened sets the kind of the next story, if it suits her feeling: after a pat something near, after a song a dance.
+        int after = brought >= 0 && alive - broughtAt < BroughtFor ? brought : -1;
+        if (after >= 0 && !(low && Merry(after)) && (!Glum(after) || feeling == Band.Cross || (after == Family.Blues && feeling == Band.Sad))) chance[after] = Math.Max(chance[after], top); else after = -1;
         for (int f = 0; f < Family.Count; f++) {
             bool glumNow = feeling == Band.Cross || (f == Family.Blues && (feeling == Band.Sad || Mild == Shade.Low));
             if (glad && (f == Family.Tired || f == Family.Blues || (f == Family.Sulky && Level(Irk) < CrossAt))) { chance[f] = 0; continue; }       // a stroke can make her glad when she is worn out: she does not yawn over it
             if (chance[f] < Math.Max(.1, reach * top) || (Glum(f) && !glumNow && chance[f] < top)) { chance[f] = 0; continue; }     // a little sadness or irritation under another feeling is not told
             chance[f] *= chance[f];
             if (f == runFamily) chance[f] *= runLength >= 2 ? .25 : .5;
+            if (f == after) chance[f] *= 4;
         }
         return chance;
     }
@@ -1407,6 +1434,7 @@ sealed class Mind {
     public void Begin(int scene, long now) {
         Scene s = Scenes.All[scene];
         lastScene = scene; toldAt[scene] = now; toldToday[scene]++;
+        if (s.Family == brought) brought = -1;
         if (runFamily == s.Family) runLength++; else { runFamily = s.Family; runLength = 1; }
         foreach (Step step in s.Steps) { long rest = Scenes.Rest(step.Clip); if (rest > 0) clipFree[step.Clip + 1] = now + rest; }
     }

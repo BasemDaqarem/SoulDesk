@@ -1017,17 +1017,17 @@ static class Tests {
         Check(m2.TaskEvent(Agents.Started, 0, 0) == Act.Puzzled && Array.IndexOf(new[] { Act.Pleased, Act.Away }, m2.TaskEvent(Agents.Finished, 4, 0)) >= 0, "however cross, a start is thinking and a success is taken in quietly");
         m2 = NewMind(0, time);
         Check(m2.TaskEvent(Agents.Finished, 6, 0) == Act.Victory && m2.TaskEvent(Agents.Finished, 15, 0) == Act.Dance, "every third finished task is her victory dance; every fifth stays the dance");
-        // A day of work together lifts her; a day with nothing does not; and working beside the user is not loneliness.
+        // A day of work together lifts her; a day with nothing does not; and working beside the user is not loneliness as long as there is a pat now and then.
         Mind busy = NewMind(0, time), idle = NewMind(0, time);
         bool lonely = false;
         for (int i = 0; i < 16; i++) {
-            busy.TaskEvent(Agents.Finished, 1, 0); busy.Advance(1800, Mind.Doing.Working); idle.Advance(1800, Mind.Doing.Present);
+            busy.TaskEvent(Agents.Finished, 1, 0); if (i % 2 == 1) busy.Feel(Mind.Ev.Stroke); busy.Advance(1800, Mind.Doing.Working); idle.Advance(1800, Mind.Doing.Present);
             if (busy.Feeling == Mind.Band.Lonely) lonely = true;
         }
-        Check(busy.Get(Mind.Joy) > idle.Get(Mind.Joy) && !lonely, "a productive day leaves her happier than an empty one, and never lonely");
+        Check(busy.Get(Mind.Joy) > idle.Get(Mind.Joy) && !lonely, "a productive day leaves her happier than an empty one, and with a pat an hour she is never lonely (" + busy.Get(Mind.Joy) + " against " + idle.Get(Mind.Joy) + ", need " + busy.Get(Mind.Company) + ")");
         Mind empty = NewMind(0, time);
         for (int i = 0; i < 3; i++) empty.Advance(1800, Mind.Doing.Present);
-        Check(empty.Feeling == Mind.Band.Bored && empty.Best(false) == Mind.Family.Restless, "an hour and a half with nothing to do: bored and restless");
+        Check((empty.Feeling == Mind.Band.Bored || empty.Feeling == Mind.Band.Lonely) && empty.Best(false) == Mind.Family.Restless, "an hour and a half with nothing to do and no touch: bored or longing, and restless (" + Mind.Band.English[empty.Feeling] + ", " + Mind.Family.English[empty.Best(false)] + ", boredom " + empty.Get(Mind.Boredom) + ", need " + empty.Get(Mind.Company) + ")");
 
         // ---- Energy follows the user's real session: an hour or two of work shows, a few minutes away do not undo it.
         {
@@ -1100,9 +1100,24 @@ static class Tests {
             }
             Check(longest <= 75, "kept in high spirits by small good things, she still does not stay 'happy' for hours on end (longest " + longest + " min)");
             Mind quiet = NewMind(0, time);
-            bool lonelyThere = false;
-            for (int i = 0; i < 180; i++) { quiet.Advance(60, i % 3 == 0 ? Mind.Doing.Reading : Mind.Doing.Present); if (quiet.Feeling == Mind.Band.Lonely) lonelyThere = true; }
-            Check(!lonelyThere, "three hours with the user there but never touching her: never 'lonely'");
+            quiet.Put(Mind.Bond, 40); int longs = -1;
+            for (int i = 0; i < 180; i++) { quiet.Advance(60, i % 3 == 0 ? Mind.Doing.Reading : Mind.Doing.Present); if (longs < 0 && quiet.Get(Mind.Company) >= 65) longs = i; }
+            Check(longs >= 55 && longs <= 110, "with the user there but never touching her the need grows slowly: longing after an hour or so (" + longs + " min)");
+            // A small touch does not fill her up, a short absence is forgiven in a word, and a long one is made good by half.
+            Func<int, int, int> after = (ev, away) => { Mind t = NewMind(0, time); t.Put(Mind.Bond, 40); if (away > 0) t.Advance(away * 60, Mind.Doing.Away); t.Put(Mind.Company, 40); t.Feel(ev); return t.Get(Mind.Company); };
+            int pat = after(Mind.Ev.Stroke, 0), poke = after(Mind.Ev.Tap, 0), briefly = after(Mind.Ev.Back, 6), late = after(Mind.Ev.Back, 300);
+            Check(pat == 34 && poke == 38 && briefly >= 36 && late <= 22, "a pat takes a part of her need, not all of it (pat " + pat + ", tap " + poke + ", back soon " + briefly + ", back late " + late + ")");
+            for (int k = 0; k < Mind.Personalities.Length; k++) {
+                Mind used = NewMind(k, time); used.Put(Mind.Bond, 40); int least = 100, most = 0;
+                for (int i = 0; i < 480; i++) {
+                    int h60 = i % 60; bool gone = h60 >= 50 && h60 < 55; used.Advance(60, gone ? Mind.Doing.Away : i / 60 % 2 == 1 ? Mind.Doing.Working : Mind.Doing.Present);
+                    if (h60 == 10 || h60 == 11 || h60 == 45) used.Feel(Mind.Ev.Stroke); if (h60 == 30) used.Feel(Mind.Ev.Tap); if (h60 == 55) used.Feel(Mind.Ev.Back);
+                    if (i >= 120) { least = Math.Min(least, used.Get(Mind.Company)); most = Math.Max(most, used.Get(Mind.Company)); }
+                }
+                Check(least >= 33 && most <= 62, "a day with some touches keeps her need in the middle, neither empty nor full (personality " + k + ": " + least + " to " + most + ")");
+            }
+            Func<int, int> glad = need => { Mind t = NewMind(0, time); t.Put(Mind.Company, need); int had = t.Get(Mind.Joy); t.Feel(Mind.Ev.Stroke); return t.Get(Mind.Joy) - had; };
+            Check(glad(80) >= glad(35) + 4, "longing, she is far gladder of a pat (" + glad(80) + " against " + glad(35) + ")");
         }
         // ---- Calm has shades, and each has its explanation.
         {
@@ -1110,7 +1125,7 @@ static class Tests {
             Check(c.Feeling == Mind.Band.Calm && c.Mild == Mind.Shade.Plain && c.Tone == null && c.WhyKey == "calm.plain", "at rest: plainly calm");
             c.Put(Mind.Energy, 55);
             Check(c.Mild == Mind.Shade.Drowsy && c.Tone == "sleepy" && c.WhyKey == "calm.drowsy", "energy half gone: calm but drowsy, and her words are sleepy");
-            c.Settle(); c.Put(Mind.Company, 56);
+            c.Settle(); c.Put(Mind.Company, 62);
             Check(c.Mild == Mind.Shade.Missing && c.Tone == null, "not touched for long: she misses the user a little, without the sad voice");
             c.Settle(); c.Put(Mind.Boredom, 45);
             Check(c.Mild == Mind.Shade.Restless, "a quiet stretch: looking for something to do");
@@ -1186,7 +1201,7 @@ static class Tests {
             old.Restore("2 7.51 0 81 5.24 31.65 0 23 3 20260105 " + unix);
             Check(old.Get(Mind.Bond) == 23 && old.Get(Mind.Joy) <= 73 && old.Feeling != Mind.Band.Excited, "the format before this one still loads, with its crept-up mood half taken back (" + old.Get(Mind.Joy) + ")");
             Mind lonely2 = NewMind(0, time);
-            lonely2.Put(Mind.Bond, 30); lonely2.Put(Mind.Company, 80);
+            lonely2.Put(Mind.Bond, 30); lonely2.Advance(4 * 3600, Mind.Doing.Away);
             bool longed = lonely2.Feeling == Mind.Band.Lonely;
             lonely2.Feel(Mind.Ev.Back);
             Check(longed && lonely2.Feeling != Mind.Band.Lonely, "her return ends the longing at once, even with the clock standing still");
@@ -1578,6 +1593,15 @@ static class Tests {
             Check(small == 0, "news that means little does not change what she feels (personality " + k + ": " + small + ")");
             Check(dull == 0, "a match ends her boredom and her longing (personality " + k + ": " + dull + ")");
             Check(weak == 0 && awake == 0, "she is not in high spirits without strength, nor yawning wide awake (personality " + k + ": " + weak + ", " + awake + ")");
+        }
+        // What has happened goes on in the story after it, whoever she is.
+        foreach (int[] pair in new[] { new[] { Mind.Ev.Stroke, Mind.Family.Affectionate }, new[] { Mind.Ev.TapPlay, Mind.Family.Playful }, new[] { Mind.Ev.Music, Mind.Family.Playful }, new[] { Mind.Ev.Won, Mind.Family.Spirits }, new[] { Mind.Ev.Lost, Mind.Family.Blues } }) {
+            int fits = 0, all = 0;
+            for (int k = 0; k < Mind.Personalities.Length; k++) for (int seed = 1; seed <= 20; seed++) {
+                time[0] = morning; Mind g = alive(k, 1000 + seed); g.Advance(300, Mind.Doing.Present); g.Feel(pair[0]); g.Advance(20, Mind.Doing.Present);
+                int story = g.Plan(400000, true); all++; if (story >= 0 && Scenes.All[story].Family == pair[1]) fits++;
+            }
+            Check(fits >= all * .55, "after \"" + Mind.Ev.Names[pair[0]] + "\" the next story is mostly of its kind (" + fits + " of " + all + ")");
         }
         // A story told in one feeling is not told on in its opposite.
         {

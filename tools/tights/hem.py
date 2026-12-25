@@ -5,7 +5,7 @@ def med(q,r): p=np.pad(q,r,'edge');return np.median([p[i:i+len(q)] for i in rang
 def lab(x):
     l=cv.cvtColor(x/255,cv.COLOR_BGR2LAB);return l[...,0],np.hypot(l[...,1],l[...,2]),np.degrees(np.arctan2(l[...,2],l[...,1]))
 def hem(c,o,a,box,most=8,need=14,pleat=False,flat=False):
-    'c original, o dyed, a alpha: weight of the cover and its tone, inside box; pleat: keep out of the dark rose pleat (clip 8); flat: no narrow bumps up into the skirt'
+    'c original, o dyed, a alpha: weight of the cover and its tone, inside box; pleat: keep out of the dark rose pleat (1 for clip 8, 2 for clip 32); flat: no narrow bumps up into the skirt'
     f=c.shape[0]/1152;x,y,u,v=(int(q*f) for q in box);z=np.s_[y:v,x:u];C=c[z].astype(np.float32);O=o[z].astype(np.float32);H,W=C.shape[:2];most=max(4,round(most*f));R=max(2,round(3*f))
     F=cv.cvtColor(C/255,cv.COLOR_BGR2LAB);L,ch,h=lab(C);l,co,ho=lab(O);dyed=(np.abs(C-O).sum(2)>24)&(ho<-15)&(h>8)
     skin=((h>30)&(h<105)&(ch>19)&(L<np.where(h>42,93,72)))|((h>-4)&(h<105)&(L<50)&((ch>15)|(L<34)))|dyed      # skin, or skin in the shadow of the hem
@@ -35,8 +35,9 @@ def hem(c,o,a,box,most=8,need=14,pleat=False,flat=False):
         if pleat:      # there the colour runs on above the line, so the cover would cut the corner of the pleat; and no narrow teeth
             for t in np.where(n>.3)[0]:
                 j=int(np.floor(top[g[t]]-n[t]));m=slice(j,top[g[t]]);r=np.where((h[m,g[t]]>-5)&(h[m,g[t]]<25)&(ch[m,g[t]]>18)&(L[m,g[t]]>28)&(L[m,g[t]]<54))[0]
+                if pleat>1 and L[max(0,j-R-1),g[t]]>56: continue      # clip 32: light cloth above, so this is the sliver and not the pleat
                 if len(r) and r[0]<=2: n[t]=min(n[t],top[g[t]]-j-r[-1]-1)      # only up to the lower edge of the pleat
-            u=(top[g]-n).astype(np.float32);n=np.where(n>.3,np.clip(top[g]-cv.morphologyEx(u[None],cv.MORPH_CLOSE,np.ones((1,7),np.uint8),borderType=cv.BORDER_REPLICATE)[0],0,most),0)
+            u=(top[g]-n).astype(np.float32);n=np.where(n>.3,np.clip(top[g]-cv.morphologyEx(u[None],cv.MORPH_CLOSE,np.ones((1,7 if pleat==1 else 5),np.uint8),borderType=cv.BORDER_REPLICATE)[0],0,most),0)
         for s in np.split(np.arange(len(g)),np.where(np.diff((n>.3).astype(int))!=0)[0]+1):
             if n[s[0]]<=.3: continue
             red=sum(int(((ho[int(q[t]):top[g[t]],g[t]]>5)&(co[int(q[t]):top[g[t]],g[t]]>12)&(l[int(q[t]):top[g[t]],g[t]]<66)).sum()) for t in s)
@@ -48,3 +49,23 @@ def hem(c,o,a,box,most=8,need=14,pleat=False,flat=False):
         w[j,i]=.6;t[j,i]=b
     q=(w>0).astype(np.float32);k=(max(3,round(7*f))|1,1);t=cv.GaussianBlur(t,k,0)/np.maximum(cv.GaussianBlur(q,k,0),1e-3)[...,None]
     return z,w>0,w,np.maximum(t,np.array((12,8,12),np.float32))
+def warm(o):
+    'points with the colour of skin in shadow'
+    l,c,h=lab(o.astype(np.float32));return (h>21)&(h<90)&(c>15)&(l<68)
+def mop(c,o,a,box,done,rows=2):
+    'the last thin line of skin colour between the cloth and the light hem: its height per column, smoothed along the hem so that no dots appear; done: columns that hem has covered'
+    f=c.shape[0]/1152;x,y,u,v=(int(q*f) for q in box);z=np.s_[y:v,x:u];O=o[z].copy();L=lab(c[z].astype(np.float32))[0];rows=max(1,round(rows*f));dyed=np.abs(c[z].astype(int)-O).sum(2)>40
+    body=cv.morphologyEx(dyed.astype(np.uint8),cv.MORPH_OPEN,np.ones((max(3,round(6*f)),1),np.uint8))>0;top=np.where(body.any(0),body.argmax(0),0);w=warm(O);l,_,h=lab(O.astype(np.float32));H,W=L.shape;n=np.zeros(W,np.float32);ok=np.zeros(W,bool)
+    for i in np.where(top>rows+6)[0]:
+        while top[i]>rows+6 and dyed[top[i]-1,i]: top[i]-=1      # the filter above moves the edge by a point
+        j=top[i];ok[i]=a[z][min(H-1,j+round(14*f)),i]>127 and a[z][j-1,i]>200
+        ref=np.median(L[max(0,j-rows-5):j-rows-1,i])      # brightness of the hem above
+        while ok[i] and top[i]-j<rows and (w[j-1,i] or l[j-1,i]<.74*ref) and h[j-1,i]>0: j-=1
+        if ref>56: n[i]=top[i]-j
+    n=np.where(ok&(cv.dilate(done.astype(np.uint8)[None],np.ones((1,3),np.uint8))[0]==0),np.round(med(n,3)),0).astype(int)
+    n=np.where(cv.morphologyEx((n>0).astype(np.uint8)[None],cv.MORPH_OPEN,np.ones((1,2*round(2*f)+1),np.uint8))[0]>0,n,0)      # no single dots
+    for i in np.where(n>0)[0]:
+        if np.abs(np.diff(top[max(0,i-2):i+3])).max()>4*f: continue
+        j=top[i];b=O[min(H-1,j+round(2*f)),i].astype(np.float32)
+        for d in range(1,n[i]+1): O[j-d,i]=np.maximum(b*(.85-.1*d),(12,8,12)).astype(np.uint8)
+    r=o.copy();r[z]=O;return r

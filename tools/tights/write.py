@@ -1,7 +1,7 @@
 # final clips: python write.py workers clips...
 import sys,render,hem;from run import *
 from multiprocessing import Pool
-OUT=os.environ.get('TIGHTS_OUT',os.environ.get('TIGHTS_OUT','out'))+'/%02d.az'
+OUT=os.environ.get('TIGHTS_OUT','D:/Aftar pets/azusa-avatar-assets/AzusaModest/assets')+'/%02d.az'
 G={}
 def opaque(a,t,big):
     """tights hide everything: small see-through spots well inside the leg become solid; the outline stays"""
@@ -37,10 +37,12 @@ def strap(o,c,box):
     h=np.degrees(np.arctan2(l[...,2],l[...,1]));w=np.clip((h+22)/16,0,1)*(h<150)*np.clip((np.hypot(l[...,1],l[...,2])-5)/5,0,1);w=cv.GaussianBlur(w.astype(np.float32),(3,3),0);t=np.stack([np.clip(g*.95,40,66),np.full_like(g,21),np.full_like(g,-20)],2)
     o=o.copy();o[z]=np.clip(cv.cvtColor((l*(1-w[...,None])+t*w[...,None]).astype(np.float32),cv.COLOR_LAB2BGR)*255+.5,0,255);return o
 B=(200,540,620,810);BL=(200,540,420,810)
-HEM={4:[(42,53,B),(63,71,B),(82,109,B),(119,125,B),(138,151,B)],5:[(49,69,B)],8:[(31,159,B)],12:[(4,12,B),(43,66,B),(98,121,B),(153,178,B),(207,236,B)],14:[(39,171,B)],15:[(0,239,B)],18:[(0,191,B)],19:[(43,68,B),(98,122,B),(153,172,B),(173,175,BL),(207,230,B),(231,235,BL)],25:[(57,73,B),(110,178,B),(233,239,B)],29:[(52,60,B),(90,148,B),(163,173,B),(211,239,B)]}      # first and last frame, box: a sliver of shadowed skin between the hem of the skirt and the cloth, see hem.py
+HEM={4:[(42,53,B),(63,71,B),(82,109,B),(119,125,B),(138,151,B)],5:[(49,69,B)],8:[(31,159,B)],12:[(4,12,B),(43,66,B),(98,121,B),(153,178,B),(207,236,B)],14:[(39,171,B)],15:[(0,239,B)],18:[(0,191,B)],19:[(43,68,B),(98,122,B),(153,172,B),(173,175,BL),(207,230,B),(231,235,BL)],25:[(57,73,B),(110,178,B),(233,239,B)],29:[(52,60,B),(90,148,B),(163,173,B),(211,239,B)],32:[(99,110,B),(118,124,B),(148,223,B)]}      # first and last frame, box: a sliver of shadowed skin between the hem of the skirt and the cloth, see hem.py
 FLAT={12:(10,106,173),14:(59,60),19:(60,107,173,174,175,231)}      # there the cover stood up into the skirt like a tooth
-def cover(c,o,a,box,pleat=False,flat=False):
-    z,_,w,t=hem.hem(c,o,a,box,pleat=pleat,flat=flat);o=o.copy();o[z]=np.clip(o[z]*(1-w[...,None])+t*w[...,None]+.5,0,255).astype(np.uint8);return o
+def cover(c,o,a,box,pleat=False,flat=False,last=False):
+    z,_,w,t=hem.hem(c,o,a,box,pleat=pleat,flat=flat);o=o.copy();o[z]=np.clip(o[z]*(1-w[...,None])+t*w[...,None]+.5,0,255).astype(np.uint8)
+    if last: o=hem.mop(c,o,a,box,(w>.3).sum(0)>3)
+    return o
 def cell(x): return cv.imdecode(np.frombuffer(x,np.uint8),0)
 def refs(M,loop=False):
     r=np.array([M[i][1] for i in range(len(M))]);ok=np.isfinite(r);r=np.interp(np.arange(len(r)),np.where(ok)[0],r[ok])
@@ -53,7 +55,7 @@ def job(x):
     if k in SLIVER: o=slivers(o,SLIVER[k])
     if i in STRAP.get(k,{}): o=strap(o,c,STRAP[k][i])
     for f,g,z in HEM.get(k,[]):
-        if f<=i<=g: o=cover(c,o,a,z,k==8,i in FLAT.get(k,()))
+        if f<=i<=g: o=cover(c,o,a,z,{8:1,32:2}.get(k,0),i in FLAT.get(k,()),k==32 and (100<i<111 or 117<i<125))
     for f,g,z,*e in GAP.get(k,[]):
         if not f<=i<=g: continue
         o,b=clear(c,o,b if na is not None else a,z,*e);pq=cv.imencode('.png',b,[cv.IMWRITE_PNG_COMPRESSION,7])[1].tobytes()

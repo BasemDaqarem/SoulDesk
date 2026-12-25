@@ -9,6 +9,7 @@ using System.Windows.Forms;
 sealed partial class Azusa {
     const int TapMs = 350;                  // taps closer than this belong together
     const int HoldMs = 700;                 // a still press this long is a "hold"
+    const int StillMs = 1200;               // ... and held this long she says so at once, without waiting for the button (a hand that only pauses before it drags is quicker)
     const int GoneMs = 200;                 // the button up this long with no word of it: the press is over
     /// <summary>Pixels before a press becomes a drag (and its direction is read): more on a large figure and a fine screen, where a hand resting on the button drifts further.</summary>
     int DragStart { get { return Math.Max(10, Height / 32); } }
@@ -28,7 +29,7 @@ sealed partial class Azusa {
     /// <summary>How she is being moved: led along the ground (she walks) or lifted (she floats).</summary>
     enum Carry { None, Walk, Float }
 
-    bool down, dragging, gliding;
+    bool down, dragging, gliding, heldSaid;
     Carry carry;
     Point pressAt, anchor;
     long pressTime, lastTap = -5000, tapDue, goneSince;
@@ -83,7 +84,7 @@ sealed partial class Azusa {
     internal static bool Level(int dx, int dy) { return Math.Abs(dy) <= Math.Abs(dx) * LevelSlope; }
 
     void Press(Point at, Point screen) {
-        down = Capture = true; dragging = false; gliding = false; carry = Carry.None; goneSince = 0;
+        down = Capture = true; dragging = heldSaid = false; gliding = false; carry = Carry.None; goneSince = 0;
         pressAt = screen; anchor = Location; pressTime = clock.ElapsedMilliseconds;
         tapZone = ZoneAt(at);
         trailCount = 0; ledSaid = false; carrySaid = false; wallAt = -WallMs - 1;
@@ -266,6 +267,7 @@ sealed partial class Azusa {
     /// simply ends, with none of the answers a tap or a long press gets.
     /// </summary>
     void WatchPress(long now) {
+        if (down && !dragging && !heldSaid && clip != Act.Sleep && now - pressTime > StillMs && (trialDir != null || Native.ButtonDown())) { heldSaid = true; Held(); }
         if (!down || trialDir != null) return;
         if (Native.ButtonDown()) { goneSince = 0; return; }
         if (goneSince == 0) { goneSince = now; return; }
@@ -282,6 +284,7 @@ sealed partial class Azusa {
         carry = Carry.None;
         if (dragging) { dragging = false; PutDown(was, now); }
         else if (clip == Act.Sleep) { greetAfterWake = false; mind.IdleAction(0, now); mind.Feel(Mind.Ev.Woken); Play(Act.Wake, "wake"); }
+        else if (heldSaid) { }                          // she has said it already
         else if (now - pressTime > HoldMs) Held();
         else Tapped(now);
     }
@@ -300,7 +303,7 @@ sealed partial class Azusa {
     }
 
     /// <summary>
-    /// A long press that never moved her. She does not like being held on to: she draws her arms in and asks to be let
+    /// A long press that has not moved her. She does not like being held on to: she draws her arms in and asks to be let
     /// go, and it weighs on her mood. Always this one clip, whatever her mood: the upset ones belong to being shaken.
     /// </summary>
     void Held() { tapDue = 0; taps = 0; Play(Act.Shy, "held"); }

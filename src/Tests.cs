@@ -55,6 +55,13 @@ static class Tests {
         now += 5000; press(V, ClipWatch.Ctrl); watch.Take(now); now += 200; seq++; watch.Look(now);
         Check(watch.Take(now).CopyAt < 0, "a change made by the paste itself is not a copy");
 
+        // The same thing twice: only what was really pasted before, whatever came in between.
+        now += 5000; press(C, ClipWatch.Ctrl); now += 50; seq++; watch.Look(now); watch.Take(now);
+        now += 2000; press(V, ClipWatch.Ctrl); Check(!watch.Take(now).Again, "the first paste is not a repeat");
+        now += 2000; press(V, ClipWatch.Ctrl); Check(watch.Take(now).Again, "the second one is");
+        now += 2000; press(C, ClipWatch.Ctrl); now += 50; seq++; watch.Look(now); now += 60000; watch.Take(now);
+        press(V, ClipWatch.Ctrl); Check(!watch.Take(now).Again, "a new copy that was never told of is new all the same");
+
         now += 5000; idle = 60000; seq++; watch.Look(now);
         Check(watch.Take(now).CopyAt < 0, "a change with nobody at the computer is not a copy");
         idle = 0; now += 5000; seq++; watch.Look(now);
@@ -599,6 +606,9 @@ static class Tests {
 
     /// <summary>The two languages of the windows, and the name the user gives her.</summary>
     static void Tongues() {
+        using (var paper = new Bitmap(8, 8)) using (Graphics ruler = Graphics.FromImage(paper)) Tongues(ruler);
+    }
+    static void Tongues(Graphics ruler) {
         Func<string, bool> arabic = text => { foreach (char c in text) if (c >= '\u0600' && c <= '\u06FF') return true; return false; };
         // Every label the program can show has its English.
         var shown = new System.Collections.Generic.List<string>();
@@ -607,6 +617,11 @@ static class Tests {
         foreach (Mind.Moment m in Mind.Moments) shown.Add(m.Name);
         for (int k = 1; k <= Act.Count; k++) shown.Add(Act.Names[k]);
         foreach (Scene s in Scenes.All) shown.Add(s.Arabic);
+        using (var tiny = new Font("Segoe UI", 11.5f, FontStyle.Regular, GraphicsUnit.Pixel)) {
+            Tongue.English = true;
+            try { foreach (Mind.Moment m in Mind.Moments) Check(ruler.MeasureString(Tongue.Cap(m.Name) + " \u00B7 annoyance +12 \u00B7 59 min ago", tiny).Width <= 392, "a moment fits the panel in English: " + m.Name); }
+            finally { Tongue.English = false; }
+        }
         foreach (string text in shown) Check(Tongue.Knows(text), "there is English for \"" + text + "\"");
         foreach (var pair in Tongue.Words) Check(pair.Value.Length > 0 && (pair.Key == pair.Value || !arabic(pair.Value)) && pair.Key.Trim() == pair.Key && pair.Value.Trim() == pair.Value, "a clean entry: " + pair.Key);
         // And so has every Arabic text in the source, where the source is at hand.
@@ -637,6 +652,17 @@ static class Tests {
                     Tongue.English = true;
                     foreach (string text in new[] { m.Why(), m.Help(), m.EnergyNote(), MoodPanel.Word(m, true, false), MoodPanel.Word(m, false, true), m.CauseCount > 0 ? m.CauseText(0) : "-", Mind.Together(i) })
                         Check(!string.IsNullOrEmpty(text) && !arabic(text) && text.Length <= 64, "English, and short enough: " + text);
+                    // ... and it fits the panel as it is drawn (Ui.cs: 392 wide, the energy note 286).
+                    Action<string, float, bool, float> fits = (text, size, bold, room) => {
+                        using (var font = new Font("Segoe UI", size, bold ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel))
+                            Check(ruler.MeasureString(text, font).Width <= room, "fits the panel: " + text + " (" + ruler.MeasureString(text, font).Width + ")");
+                    };
+                    fits(Tongue.T("\u0644\u0645\u0627\u0630\u0627:") + " " + m.Why(), 12.5f, false, 392);
+                    fits(Tongue.T("\u0645\u0627 \u064A\u0633\u0627\u0639\u062F\u0647\u0627:") + " " + m.Help(), 12.5f, false, 392);
+                    fits("She feels: " + MoodPanel.Word(m, false, false), 15, true, 392);
+                    fits(MoodPanel.Word(m, true, false), 25, true, 380);
+                    fits(m.EnergyNote(), 11.5f, false, 286);
+                    if (m.CauseCount > 0) fits(m.CauseText(0), 11.5f, false, 392);
                     Tongue.English = false; Check(before == m.Why() + m.Help() + m.EnergyNote() + MoodPanel.Word(m, false, false), "the Arabic is as it was");
                 }
             }

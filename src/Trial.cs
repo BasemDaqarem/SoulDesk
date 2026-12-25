@@ -264,6 +264,12 @@ sealed partial class Azusa {
         Grab(Zone.Body); Pull(3, 2); yield return 450; Pull(-2, 2); yield return 450; Release();
         Expect("a long press with a trembling hand is still a long press, not a carry", clip == Act.Shy && said == "held" && !gliding);
         yield return 500; Play(Act.Idle, null); yield return 300;
+        // Held on to for longer she does not wait for the button: she asks while the hand is still on her, and only once.
+        said = null; Grab(Zone.Body); yield return 1400;
+        Expect("held on and on: she asks to be let go while she is still held", clip == Act.Shy && said == "held" && down);
+        said = null; Release();
+        Expect("... and does not ask again when she is", said == null && !down);
+        yield return 500; Play(Act.Idle, null); yield return 300;
         // Even when she is cross it is this clip: the upset ones belong to being shaken.
         mind.Put(Mind.Irk, 70); said = null;
         Grab(Zone.Body); yield return 850; Release();
@@ -441,7 +447,7 @@ sealed partial class Azusa {
         Section("Codex and Claude Code (through real session files)");
         said = null;
         Entry(UserEntry);
-        foreach (int w in Wait("a task starts: she thinks", () => clip == Act.Think && said == "start" && agents.Busy, 4000)) yield return w;
+        foreach (int w in Wait("a task starts: she thinks", () => clip == (mind.Taken >= Mind.Side.Low ? Act.Puzzled : Act.Think) && said == "start" && agents.Busy, 4000)) yield return w;
         foreach (int w in Wait("then she works at her laptop", () => clip == Act.Work, 20000)) yield return w;
         {
             int jump = 0, last = shown, most = 0, all = clips[Act.Work].Count;
@@ -482,7 +488,7 @@ sealed partial class Azusa {
         foreach (int w in Wait("after celebrating she stands", () => clip == Act.Idle, 16000)) yield return w;
 
         Entry(UserEntry);
-        foreach (int w in Wait("a second task starts", () => agents.Busy && clip == Act.Think, 4000)) yield return w;
+        foreach (int w in Wait("a second task starts", () => agents.Busy && clip == (mind.Taken >= Mind.Side.Low ? Act.Puzzled : Act.Think), 4000)) yield return w;
         Entry(ErrorEntry);
         foreach (int w in Wait("the task fails: she is sorry or cross", () => ((Fits(Mind.On.Failed) && said == "fail") || (clip == Act.Scold && said == "fail_cross")) && !agents.Busy, 4000)) yield return w;
         yield return 800;
@@ -712,7 +718,7 @@ sealed partial class Azusa {
         Section("left alone, asleep, and the user's return");
         auto = true; said = null; mind.Settle();
         trialIdle = 35000; taskEnd = clock.ElapsedMilliseconds - 3600000;
-        foreach (int w in Wait("half a minute alone: she fidgets", () => In(Act.Bored, Act.Coffee), 2500)) yield return w;
+        foreach (int w in Wait("half a minute alone: she fidgets", () => In(Act.Coffee, Act.Hair, Act.Glance), 2500)) yield return w;
         trialIdle = 80000;
         foreach (int w in Wait("over a minute alone: she settles down", () => In(Act.Sit, Act.Butterfly), 2500)) yield return w;
         trialIdle = 150000;

@@ -143,9 +143,11 @@ Type: dirifempty; Name: "{app}"
 
 [Code]
 var NamePage: TInputQueryWizardPage;
+    LanguageBefore: String;            // the language of the setup that installed her last ('' the first time)
 
 procedure InitializeWizard();
 begin
+  RegQueryStringValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#Id}_is1', 'Inno Setup: Language', LanguageBefore);
   NamePage := CreateInputQueryPage(wpWelcome, CustomMessage('NameTitle'), CustomMessage('NameHint'), CustomMessage('NameMore'));
   NamePage.Add(CustomMessage('NameLabel'), False);
   NamePage.Edits[0].MaxLength := 20;              // LongestName in Tongue.cs
@@ -168,6 +170,15 @@ begin
       RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#RunName}');
 end;
 
+// Has she a language already? Somebody who had her before there was a choice has none.
+function LanguageKnown(): Boolean;
+var old: TArrayOfString; i: Integer;
+begin
+  Result := False;
+  if LoadStringsFromFile(ExpandConstant('{app}\settings.txt'), old) then
+    for i := 0 to GetArrayLength(old) - 1 do if Pos('language=', old[i]) = 1 then Result := True;
+end;
+
 // The language chosen here and the name are handed to her in a small file: she takes them over at her first start (Tongue.Load).
 procedure CurStepChanged(step: TSetupStep);
 var lines: TArrayOfString; name: String; fresh: Boolean;
@@ -179,7 +190,8 @@ begin
   if (CompareText(name, 'Azusa') = 0) or (name = 'أزوسا') then name := '';
   if not fresh and (ExpandConstant('{param:PETNAME|}') = '') then name := '';
   SetArrayLength(lines, 0);
-  if fresh then begin SetArrayLength(lines, 1); lines[0] := 'language=' + ActiveLanguage(); end;
+  // One picked in her settings since stays, unless another one than last time is chosen here.
+  if not LanguageKnown() or ((LanguageBefore <> '') and (LanguageBefore <> ActiveLanguage())) then begin SetArrayLength(lines, 1); lines[0] := 'language=' + ActiveLanguage(); end;
   if name <> '' then begin SetArrayLength(lines, GetArrayLength(lines) + 1); lines[GetArrayLength(lines) - 1] := 'name=' + name; end;
   if GetArrayLength(lines) > 0 then SaveStringsToUTF8File(ExpandConstant('{app}\setup.txt'), lines, False);
 end;
@@ -195,8 +207,17 @@ begin
   StringChangeEx(folder, '''', '''''', True);
   StringChangeEx(folder, #$2018, #$2018#$2018, True); StringChangeEx(folder, #$2019, #$2019#$2019, True);
   StringChangeEx(folder, #$201A, #$201A#$201A, True); StringChangeEx(folder, #$201B, #$201B#$201B, True);
+  // Her window has a hidden owner (she is not in the taskbar), so Windows names no main window for her: it is found by its
+  // title and its process, also while she is hidden.
   Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-    '-NoProfile -NonInteractive -Command "Get-Process Azusa -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq ''' + folder + '\Azusa.exe'' } | ForEach-Object { [void]$_.CloseMainWindow(); if (-not $_.WaitForExit(4000)) { $_.Kill() } }"',
+    '-NoProfile -NonInteractive -Command "Add-Type -Namespace W -Name U -MemberDefinition ''' +
+    '[DllImport(\"user32.dll\")] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, IntPtr c, string t); ' +
+    '[DllImport(\"user32.dll\")] public static extern int GetWindowThreadProcessId(IntPtr w, out int p); ' +
+    '[DllImport(\"user32.dll\")] public static extern bool PostMessage(IntPtr w, int m, IntPtr a, IntPtr b);''; ' +
+    '$z = [IntPtr]::Zero; Get-Process Azusa -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq ''' + folder + '\Azusa.exe'' } | ForEach-Object { ' +
+    '$w = $z; $p = 0; while (($w = [W.U]::FindWindowEx($z, $w, $z, ''Azusa'')) -ne $z) { [void][W.U]::GetWindowThreadProcessId($w, [ref]$p); ' +
+    'if ($p -eq $_.Id) { [void][W.U]::PostMessage($w, 16, $z, $z) } }; ' +
+    'if (-not $_.WaitForExit(5000)) { $_.Kill() } }"',
     '', SW_HIDE, ewWaitUntilTerminated, code);
   Sleep(400);
 end;

@@ -1537,9 +1537,9 @@ static class Tests {
                 }
             // The same thing over and over soon only moves her levels: gladness cannot be kept up by it.
             {
-                time[0] = morning.AddHours(1); Mind g = alive(k, 8); int joyful = 0;
-                for (int i = 0; i < 60; i++) { time[0] = time[0].AddMinutes(1); g.Tap(1, Zone.Body, i * 60000L); g.Tap(1, Zone.Body, i * 60000L + 9000); g.Advance(60, Mind.Doing.Present); if (i >= 20 && (g.Feeling == Mind.Band.Happy || g.Feeling == Mind.Band.Excited)) joyful++; }
-                Check(joyful <= 32, "taps all the time do not keep her glad (personality " + k + ": " + joyful + " of 40 minutes)");
+                int joyful = 0;      // over many runs: in a single one a happy moment of her own may fall into these minutes
+                for (int seed = 1; seed <= 20; seed++) { time[0] = morning.AddHours(1); Mind g = alive(k, seed); for (int i = 0; i < 60; i++) { time[0] = time[0].AddMinutes(1); g.Tap(1, Zone.Body, i * 60000L); g.Tap(1, Zone.Body, i * 60000L + 9000); g.Advance(60, Mind.Doing.Present); if (i >= 20 && (g.Feeling == Mind.Band.Happy || g.Feeling == Mind.Band.Excited)) joyful++; } }
+                Check(joyful <= 20 * 24, "taps all the time do not keep her glad (personality " + k + ": " + joyful / 20 + " of 40 minutes)");
             }
             // Left to herself: 13 to 16 minutes in each feeling, the first one excepted, and between merry and hurt she passes through calm.
             int turned = 0, brief = 0, leaps = 0, late = 0; var stayed16 = new int[17];
@@ -1617,6 +1617,39 @@ static class Tests {
             }
             Check(fits >= all * .55, "after \"" + Mind.Ev.Names[pair[0]] + "\" the next story is mostly of its kind (" + fits + " of " + all + ")");
         }
+        // Found in review: news that means little ends no feeling of her own; a touch in a lonely moment takes a share, and the rest does not drop away;
+        // how glad a touch makes her shows at once; beside the player she does not miss him; copying does not wear her boredom down; and Why names the touch.
+        for (int k = 0; k < Mind.Personalities.Length; k++) {
+            int chopped = 0, late = 0, missed = 0; double shownBefore = 0, shownAfter = 0, shownLater = 0; bool named = true;
+            for (int seed = 1; seed <= 10; seed++) {
+                foreach (int ev in new[] { Mind.Ev.Bad, Mind.Ev.Good, Mind.Ev.Video }) {
+                    time[0] = morning; Mind g = alive(k, 1200 + seed); int was = 0, since = 0, turns = 0;
+                    for (int i = 0; i < 240; i++) {
+                        time[0] = time[0].AddMinutes(1); g.Advance(60, Mind.Doing.Present); if (i % 37 == 20) g.Feel(ev); since++;
+                        if (g.Feeling == was) continue;
+                        if (turns++ > 0 && since < 12) chopped++;
+                        was = g.Feeling; since = 0;
+                    }
+                }
+                {
+                    time[0] = morning; Mind g = alive(k, 1300 + seed); g.Put(Mind.Bond, 40); g.Put(Mind.Company, 40); g.Come("wants_company"); g.Advance(360, Mind.Doing.Present);
+                    shownBefore += g.Get(Mind.Company); g.Feel(Mind.Ev.Stroke); shownAfter += g.Get(Mind.Company); g.Advance(600, Mind.Doing.Present); shownLater += g.Get(Mind.Company);
+                }
+                {
+                    time[0] = morning; Mind g = alive(k, 1400 + seed); g.Put(Mind.Bond, 40); g.Put(Mind.Company, 80); g.Advance(60, Mind.Doing.Present); g.Feel(Mind.Ev.Stroke); int at = g.Feeling, since = 0;
+                    for (int i = 0; i < 75; i++) { time[0] = time[0].AddMinutes(1); g.Advance(60, Mind.Doing.Present); since++; if (g.Feeling != at) { if (g.Feeling == Mind.Band.Excited && since < 12 && g.OwnMoment < 0) late++; at = g.Feeling; since = 0; } }
+                }
+                {
+                    time[0] = morning; Mind g = alive(k, 1500 + seed); g.Put(Mind.Bond, 40); g.Put(Mind.Company, 80); g.Feel(Mind.Ev.GameStart);
+                    for (int i = 0; i < 40; i++) { time[0] = time[0].AddMinutes(1); g.Advance(60, Mind.Doing.Playing); if (i > 3 && g.WhyKey == "calm.missing") missed++; }
+                }
+                { time[0] = morning; Mind g = alive(k, 1600 + seed); g.Advance(300, Mind.Doing.Present); g.Feel(Mind.Ev.Stroke); time[0] = time[0].AddMinutes(1); g.Advance(60, Mind.Doing.Present); g.Feel(Mind.Ev.Small); if (g.Feeling == Mind.Band.Happy && g.WhyKey != "up.touch") named = false; }
+            }
+            Check(chopped == 0, "small news ends no feeling of her own (personality " + k + ": " + chopped + ")");
+            Check(shownAfter >= .8 * shownBefore && shownLater >= .55 * shownBefore, "a pat in a lonely moment takes a share of what the panel shows, and the rest stays (personality " + k + ": " + (int)shownBefore / 10 + ", " + (int)shownAfter / 10 + ", ten minutes later " + (int)shownLater / 10 + ")");
+            Check(late == 0 && missed == 0 && named, "her gladness shows its size at once, in a match she does not miss the player, and the touch is named (personality " + k + ": " + late + ", " + missed + ", " + named + ")");
+        }
+        { Mind g = NewMind(0, time); g.Put(Mind.Boredom, 34); for (int i = 0; i < 60; i++) { g.Advance(180, Mind.Doing.Present); g.Feel(Mind.Ev.Small); } Check(g.Get(Mind.Boredom) >= 25, "copying again and again does not cure her boredom (" + g.Get(Mind.Boredom) + ")"); }
         // A story told in one feeling is not told on in its opposite.
         {
             time[0] = morning; Mind g = alive(0, 8); g.OwnLife = false; g.Come("sad_story");

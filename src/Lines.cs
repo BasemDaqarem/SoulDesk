@@ -482,6 +482,60 @@ static class Lines {
         { "cut_line.cross", new[] { "Snip. Hm.", "Cut. Okay." } },
         { "paste_pair.cross", new[] { "There you go.", "It's in. Good." } },
         { "paste_line.cross", new[] { "That again. Okay.", "Once more. Fine." } },
+        // Brought up against the edge, bounced, landed, led to and fro, lifted out of a walk, and brought somewhere.
+        { "slipped", new[] { "Oops! I slipped right out of your hand!", "Whoops! Slippery me!", "Bonk! Who put a wall there?", "Did the wall just jump at me?", "Ow! The edge came out of nowhere!" } },
+        { "slipped.cross", new[] { "Ow! Mind the wall! Hmph.", "The wall. Really? Hmph." } },
+        { "slipped.low", new[] { "Oh... ow. That was the wall.", "Ow... please mind the edge." } },
+        { "slipped.sleepy", new[] { "Ow! ...Okay, now I'm awake.", "Bonk... was that the wall?" } },
+        { "slipped.gentle", new[] { "Oh! Ouch... a bit slower, please?", "Eep... the wall was very close." } },
+        { "boing", new[] { "Boing!", "Boing, boing! Like a rubber ball!", "Tag! The wall is it!", "Bounce! Do I get points for that?", "Hehe, the wall says hi!" } },
+        { "boing.cross", new[] { "Boing. Hmph.", "Bounced off a wall. Lovely day." } },
+        { "boing.gentle", new[] { "Oh! A soft one... that's fine.", "Boing... I'm all right. Slowly, okay?" } },
+        { "boing.low", new[] { "Oh... a soft bounce.", "Bump... it's all right." } },
+        { "boing.sleepy", new[] { "Boing... *yawn* ...soft wall.", "Mm... was that a pillow?" } },
+        { "landed", new[] { "Ten out of ten for that landing!", "Solid ground! I missed you!", "Did you see that landing?", "You flew with {name} Air!" } },
+        { "landed.cross", new[] { "Ground. Good. Let's stay here.", "Landed. No more flights today." } },
+        { "landed.gentle", new[] { "Phew... the floor. Hello, floor.", "Down again... can we stay a little?" } },
+        { "landed.low", new[] { "Down again. That was a soft one.", "Landed softly. That's something." } },
+        { "landed.sleepy", new[] { "Landed... can I nap here?", "Mm... is this my pillow?" } },
+        { "zigzag", new[] { "Zig! Zag! Zig! Hehe!", "Left! Right! Make up your mind!", "My shoes can't keep up!", "This way? That way? Both?", "Did we lose something?" } },
+        { "zigzag.up", new[] { "Left, right, left! It's a dance! \u266A", "Zigzag race! Whee! \u266A" } },
+        { "zigzag.cross", new[] { "Left or right. Pick one. Hmph.", "Here, there, here... enough, please." } },
+        { "zigzag.gentle", new[] { "Um... left? Or right? I'll follow.", "One way at a time, please..." } },
+        { "zigzag.low", new[] { "Back and forth... like my thoughts.", "Left... right... that's a bit funny." } },
+        { "zigzag.sleepy", new[] { "Left... right... it's rocking me to sleep.", "Zig... zag... zzz..." } },
+        { "liftoff", new[] { "Liftoff! Bye, floor!", "Oh! Where did the floor go?", "My feet left without me!", "Up we go! Wave to the taskbar!" } },
+        { "liftoff.cross", new[] { "I was walking! Hmph.", "Up? Fine. My feet were busy." } },
+        { "liftoff.gentle", new[] { "Oh! My feet... hold me well, okay?", "Um... up? A little warning, please..." } },
+        { "liftoff.low", new[] { "Oh... up we go, then.", "The floor got so small..." } },
+        { "liftoff.sleepy", new[] { "Mm... did I sleepwalk into the sky?", "Up... like a sleepy balloon..." } },
+        { "arrived", new[] { "Here we are! Nice walk!", "My feet say thanks for the tour!", "My new spot? I like it!", "Step, step... and stop!", "Best tour guide ever!" } },
+        { "arrived.cross", new[] { "We're here. Fine.", "Is this it? ...It'll do." } },
+        { "arrived.gentle", new[] { "Is this my place now? It's nice.", "We're here... thank you for the walk." } },
+        { "arrived.low", new[] { "This spot is fine. Thanks for the walk.", "That walk helped a little." } },
+        { "arrived.sleepy", new[] { "Are we there? Good. Zzz...", "End of the road... nap time?" } },
+        { "download_more", new[] { "And another one! Files everywhere!", "One more just landed!", "It's raining downloads!" } },
+        { "download_more.cross", new[] { "Another file. Okay.", "More files. Hm." } },
+        { "download_more.low", new[] { "One more arrived. Good.", "Another file came. That's nice." } },
+        { "download_more.sleepy", new[] { "Another one... *yawn* ...so many.", "More files... I lost count." } },
+        // A hand before her giggle, a contented moment, puffed cheeks.
+        { "tap_giggle", new[] { "Teehee... oops, it got out!", "Shh! I'm hiding my giggle!", "Pff... hehe! I tried to be serious.", "You didn't hear that giggle, okay?" } },
+        { "tap_content", new[] { "Ahh... this is a good moment.", "Everything's just right.", "I could stay in this minute.", "Mm-hm. All is well here." } },
+        { "tap_huff", new[] { "Pfff! I'm a grumpy balloon.", "My cheeks are full of grumbles.", "Puff... puff... hmph!" } },
+        { "tap_huff.cross", new[] { "Careful, this balloon is grumpy!", "I'm puffing it all out. Wait.", "Huff. Puff. Still grumpy." } },
+        { "shot.sleepy", new[] { "A picture? My eyes are half shut...", "Did you get my sleepy side?" } },
+        { "shot.bored", new[] { "A picture of me doing nothing. Great.", "Click! Something happened, at least." } },
+        { "self_tale", new[] { "That was a good chapter.", "I like how that one ended." } },
+        { "self_content", new[] { "Right now is a nice place to be.", "Little things. They're the best." } },
+        { "self_secret", new[] { "Shh... it's a secret giggle.", "I know something funny. Not telling~" } },
+        { "self_shoes", new[] { "I'm only studying my shoes. Hehe.", "Look, the floor! Very interesting." } },
+        { "self_enough", new[] { "Quiet company is the best kind.", "No words needed. Just this." } },
+        { "self_roll", new[] { "My eyes rolled all by themselves.", "Even my sighs are bored." } },
+        { "self_fold", new[] { "Arms folded. Grumpy zone.", "I'm a grumpy pretzel.", "My arms are in a bad mood too." } },
+        { "self_melt", new[] { "Okay... the cup is winning.", "It's hard to sulk with a warm cup." } },
+        { "self_hands", new[] { "Holding hands with myself. It helps.", "My hands keep each other company." } },
+        { "self_clap", new[] { "Clap, clap, clap! No reason at all!", "A round of applause for today!" } },
+        { "self_burst", new[] { "I'm so happy I could pop!", "Too much joy! I need a bigger smile!" } },
     };
 
     public static string Pick(string key, Random random) {
@@ -526,7 +580,7 @@ static class Lines {
         toned = tone != null && all.TryGetValue(key + "." + tone, out set);
         if (!toned && tone == "lonely") { colour = "low"; toned = all.TryGetValue(key + ".low", out set); }
         bool hasPlain = all.TryGetValue(key, out plain);
-        bool mixes = tone != "cross" && key != "rushed" && (tone == "up" || (tone == "bored" && key != "music") || Array.IndexOf(plainFits, key) >= 0);       // bored, she only tilts her head to a song: no "let's dance"; and nobody calls "slow down" who is enjoying the speed
+        bool mixes = tone != "cross" && key != "rushed" && (tone == "up" || (tone == "bored" && key != "music" && key != "shot") || Array.IndexOf(plainFits, key) >= 0);       // bored, she only tilts her head to a song: no "let's dance"; and nobody calls "slow down" who is enjoying the speed
         if (toned && hasPlain && mixes && !AlwaysToned && random.NextDouble() >= OwnWords(set.Length)) toned = false;
         if (!toned && !hasPlain) return null;
         return Choose(toned ? key + "." + colour : key, toned ? set : plain, random);

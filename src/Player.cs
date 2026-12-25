@@ -161,15 +161,21 @@ sealed class Player : IDisposable {
     /// go last: the long clips (standing, working, watching) run round and round for as long as they are held, and a
     /// loop that does not fit whole is decoded again on every pass, which costs far more than the memory saves.
     /// So the clip in use may take more than the budget, up to "Most"; the other clips make room for it first.
+    /// A clip that is larger than even that (the work clip, at the largest sizes) gives up the frames just played: thrown out by
+    /// age, each would go just before its turn came round, and every frame would be decoded again on every pass.
     /// </summary>
     void Evict() {
-        int current = wanted.Length > 0 ? wanted[0] >> 16 : -1;
+        int current = wanted.Length > 0 ? wanted[0] >> 16 : -1, head = wanted.Length > 0 ? wanted[0] & 0xFFFF : 0, behind = head - 10, from = 0, to = 0;
+        if (current < 0 || !Act.Loop(current, clips[current].Count, out from, out to) || head < from) from = 0;
         while (bytes > budget) {
             int oldest = -1, own = -1; long best = long.MaxValue, bestOwn = long.MaxValue;
             foreach (var pair in cache) {
                 if (Array.IndexOf(wanted, pair.Key) >= 0) continue;
                 if (pair.Key >> 16 != current) { if (pair.Value.Stamp < best) { best = pair.Value.Stamp; oldest = pair.Key; } }
-                else if (pair.Value.Stamp < bestOwn) { bestOwn = pair.Value.Stamp; own = pair.Key; }
+                else {      // the one that is needed last: the way into a loop she is already in, then what was just played, and only then the end of the clip
+                    int f = pair.Key & 0xFFFF; long order = f < from ? -200000L - f : f < behind ? -100000L - f : -f;
+                    if (order < bestOwn) { bestOwn = order; own = pair.Key; }
+                }
             }
             if (oldest < 0 && bytes > Most) oldest = own;
             if (oldest < 0) return;

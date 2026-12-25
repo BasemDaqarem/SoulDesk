@@ -80,7 +80,7 @@ static class Tongue {
             if (File.Exists(left)) {
                 var asked = new Settings(left);
                 foreach (string key in new[] { "language", "name" }) if (asked.Text(key, "") != "") settings.Set(key, asked.Text(key, ""));
-                if (!settings.Frozen) { settings.Save(); File.Delete(left); }
+                if (!settings.Frozen && !asked.Frozen) { settings.Save(); File.Delete(left); }
             }
         } catch (IOException) { } catch (UnauthorizedAccessException) { }
         string chosen = settings.Text("language", "");
@@ -269,6 +269,7 @@ static class Tongue {
         { "حفظ", "Save" },
         { "مسح", "Clear" },
         { "عيد ميلادي", "My birthday" },
+        { "ملف settings.json فيه خطأ في الكتابة (ليس JSON سليماً).", "There is a mistake in the file settings.json (it is not valid JSON)." },
         { "تعذّر تعديل إعدادات Claude Code، ولم يتغير شيء.", "Claude Code's settings could not be changed. Nothing was altered." },
         { "أزوسا تعمل الآن. إن أردت تشغيل نسخة أخرى منها فأغلق الأولى من قائمتها (بزر الفأرة الأيمن).", "Azusa is already running. To start another copy of her, close the first one from its menu (right mouse button)." },
         { "تعذّر تشغيل أزوسا. تأكد أن مجلد assets وملف layout.txt بجانب Azusa.exe.", "Azusa could not start. Make sure the assets folder and the file layout.txt are beside Azusa.exe." },

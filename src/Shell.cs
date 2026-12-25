@@ -243,7 +243,7 @@ sealed partial class Azusa {
                 Pref.Group("ما الذي ستراه"),
                 Pref.Say("بدء مهمة: تفكّر ثم تجلس على لابتوبها.  انتهاء المهمة: احتفال، وكل ثالث مهمة رقصة النصر (تشير للأعلى ثم تنحني)، وكل خامس مهمة رقصة، ومع المهام المتتالية فرحة أهدأ حتى لا تتكرّر.  فشل: تأسف، ومع تكرار الفشل تنزعج.  سؤال في منتصف العمل: تلوّح لك ثم تجلس على الرف تنتظر جوابك وتذكّرك كل دقيقة ونصف."),
                 Pref.Say("في Codex تتابع محادثتك أنت فقط: المحادثات الجانبية التي يفتحها Codex لنفسه للمراجعة لا تُحسب مهمة، فلا تحتفل قبل أن ينتهي عملك فعلاً."),
-                Pref.Say("تقرأ من ملفات المساعدين نوع الحدث فقط (بدأ، انتهى، ينتظر). لا تقرأ ما تكتبه لهم ولا ما يردّون به.")),
+                Pref.Say("تقرأ من ملفات المساعدين نوع الحدث (بدأ، انتهى، ينتظر) واسم الأداة المستخدمة (مثل Edit أو Bash) فقط. لا تقرأ ما تكتبه لهم ولا ما يردّون به.")),
             new PrefPage("الشخصية", PrefPage.Face, "طبعها يحدّد ما تميل إليه حين تكون وحدها، وكيف تردّ عليك، وكم تتحمّل.",
                 Pref.Among("الطبع", Mind.Personalities, () => mind.Personality, k => { SetPersonality(k); Changed(); }),
                 Pref.Say(() => Tongue.T(Mind.Personalities[mind.Personality]) + ": " + Tongue.T(natures[mind.Personality])),
@@ -252,7 +252,7 @@ sealed partial class Azusa {
                 Pref.Toggle("تتصرّف من نفسها", "قصص قصيرة حسب مزاجها حين لا يحدث شيء: فراشة، كتاب، مرآة، رقصة النصر…", () => auto, v => { auto = v; Changed(); }),
                 Pref.Toggle("تتكلّم", "فقاعات كلام قصيرة فوق رأسها", () => speech, v => { speech = v; if (!v) bubble.Dismiss(); Changed(); })),
             new PrefPage("المظهر", PrefPage.Frame, "حجمها ومكانها على الشاشة. يمكنك أيضاً سحبها بالفأرة إلى أي مكان.",
-                Pref.Among("الحجم", new[] { "صغير", "وسط", "عادي", "كبير", "كبير جداً", "الأصلي" }, SizeStep, k => { SetHeight(sizeSteps[k]); Changed(); }).With("الأصلي هو حجم المقاطع كما صُنعت، وهو الأوضح"),
+                Pref.Among("الحجم", new[] { "صغير", "وسط", "عادي", "كبير", "كبير جداً", "الأصلي" }, SizeStep, k => { ChooseHeight(sizeSteps[k]); Changed(); }).With("الأصلي هو حجم المقاطع كما صُنعت، وهو الأوضح"),
                 Pref.Do("الزاوية اليمنى", "تعود إلى أسفل يمين الشاشة", delegate { ToCorner(true); }),
                 Pref.Do("الزاوية اليسرى", "تنتقل إلى أسفل يسار الشاشة", delegate { ToCorner(false); }),
                 Pref.Group("مع ملء الشاشة"),
@@ -284,9 +284,9 @@ sealed partial class Azusa {
                 Pref.Group("الحافظة"),
                 Pref.Say("تعرف أن شيئاً نُسخ وهل هو نص أو صورة لتختار ردّها. لا تفتح محتواه ولا تحفظه ولا ترسله."),
                 Pref.Group("النوافذ"),
-                Pref.Say("تقرأ اسم البرنامج الذي أمامك وعنوان نافذته لتعرف نوعه فقط: متصفح، مشغّل فيديو، لعبة. لا تسجّل العناوين."),
+                Pref.Say("تقرأ اسم البرنامج الذي أمامك وعنوان نافذته لتعرف نوعه فقط: متصفح، مشغّل فيديو، لعبة، مكالمة، مستند. لا تسجّل العناوين."),
                 Pref.Group("Claude Code و Codex"),
-                Pref.Say("تقرأ من ملفاتهما نوع الحدث وتوقيته فقط. محادثاتك وعملك لا تُقرأ."),
+                Pref.Say("تقرأ من ملفاتهما نوع الحدث وتوقيته واسم الأداة المستخدمة (مثل Edit أو Bash) فقط. محادثاتك وعملك لا تُقرأ."),
                 Pref.Group("الإنترنت"),
                 Pref.Say("لا ترسل أزوسا شيئاً إلى الإنترنت. الاتصال الوحيد محلي على جهازك نفسه: مع League of Legends أثناء المباراة لمعرفة أحداثها."),
                 Pref.Group("ما يُحفظ"),
@@ -294,8 +294,8 @@ sealed partial class Azusa {
     }
 
     int SizeStep() {
-        int best = 0;
-        for (int i = 1; i < sizeSteps.Length; i++) if (Math.Abs(sizeSteps[i] - Height) < Math.Abs(sizeSteps[best] - Height)) best = i;
+        int best = 0, height = homeSaved ? home.Height : Height;
+        for (int i = 1; i < sizeSteps.Length; i++) if (Math.Abs(sizeSteps[i] - height) < Math.Abs(sizeSteps[best] - height)) best = i;
         return best;
     }
 

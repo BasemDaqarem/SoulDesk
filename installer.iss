@@ -158,11 +158,22 @@ begin
   Result := (PageID = NamePage.ID) and FileExists(AddBackslash(WizardDirValue()) + 'settings.txt');
 end;
 
+// Starting with Windows goes with her, also when it was turned on later, in her settings. Only the entry of this copy:
+// one that starts another copy is left alone.
+procedure ForgetAutostart();
+var command: String;
+begin
+  if RegQueryStringValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#RunName}', command) then
+    if CompareText(command, '"' + ExpandConstant('{app}') + '\Azusa.exe"') = 0 then
+      RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#RunName}');
+end;
+
 // The language chosen here and the name are handed to her in a small file: she takes them over at her first start (Tongue.Load).
 procedure CurStepChanged(step: TSetupStep);
 var lines: TArrayOfString; name: String; fresh: Boolean;
 begin
   if step <> ssPostInstall then exit;
+  if not WizardIsTaskSelected('startup') and not WizardSilent() then ForgetAutostart();
   fresh := not FileExists(ExpandConstant('{app}\settings.txt'));
   name := Trim(NamePage.Values[0]);
   if (CompareText(name, 'Azusa') = 0) or (name = 'أزوسا') then name := '';
@@ -173,15 +184,19 @@ begin
   if GetArrayLength(lines) > 0 then SaveStringsToUTF8File(ExpandConstant('{app}\setup.txt'), lines, False);
 end;
 
-// She is one program that stays on: before her files are replaced or removed she is closed.
+// She is one program that stays on: before her files are replaced or removed she is asked to close (she writes down her
+// place and her mood then), and ended if she does not.
 // Only the copy in this folder: another copy elsewhere on the computer is left alone.
 procedure CloseHer();
 var code: Integer; folder: String;
 begin
   folder := ExpandConstant('{app}');
-  StringChangeEx(folder, '''', '''''', True);      // an apostrophe in the name of the user or the folder
+  // PowerShell takes every kind of single quotation mark for the end of the text: each is doubled.
+  StringChangeEx(folder, '''', '''''', True);
+  StringChangeEx(folder, #$2018, #$2018#$2018, True); StringChangeEx(folder, #$2019, #$2019#$2019, True);
+  StringChangeEx(folder, #$201A, #$201A#$201A, True); StringChangeEx(folder, #$201B, #$201B#$201B, True);
   Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-    '-NoProfile -NonInteractive -Command "Get-Process Azusa -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq ''' + folder + '\Azusa.exe'' } | Stop-Process -Force"',
+    '-NoProfile -NonInteractive -Command "Get-Process Azusa -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq ''' + folder + '\Azusa.exe'' } | ForEach-Object { [void]$_.CloseMainWindow(); if (-not $_.WaitForExit(4000)) { $_.Kill() } }"',
     '', SW_HIDE, ewWaitUntilTerminated, code);
   Sleep(400);
 end;
@@ -192,14 +207,17 @@ begin
   Result := '';
 end;
 
-// Starting with Windows goes with her, also when it was turned on later, in her settings. Only the entry of this copy:
-// one that starts another copy is left alone.
-procedure ForgetAutostart();
+// The box for starting with Windows shows what is true now, not what was chosen at the first installation: it may have been changed in her settings since.
+var StartupShown: Boolean;
+procedure CurPageChanged(PageID: Integer);
 var command: String;
 begin
-  if RegQueryStringValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#RunName}', command) then
-    if CompareText(command, '"' + ExpandConstant('{app}') + '\Azusa.exe"') = 0 then
-      RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#RunName}');
+  if (PageID <> wpSelectTasks) or StartupShown then exit;
+  StartupShown := True;
+  if not FileExists(AddBackslash(WizardDirValue()) + 'Azusa.exe') then exit;
+  if RegQueryStringValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#RunName}', command) and
+    (CompareText(command, '"' + AddBackslash(WizardDirValue()) + 'Azusa.exe"') = 0) then WizardSelectTasks('startup')
+  else WizardSelectTasks('!startup');
 end;
 
 procedure CurUninstallStepChanged(step: TUninstallStep);

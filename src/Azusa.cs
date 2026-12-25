@@ -105,6 +105,7 @@ sealed partial class Azusa : Form {
             try { displayOff = System.Runtime.InteropServices.Marshal.ReadInt32(m.LParam, 20) == 0; } catch (Exception) { displayOff = false; }
             if (!displayOff && pacer != null) pacer.Now();
         }
+        if (m.Msg == 0x7E) screenChanged = true;        // WM_DISPLAYCHANGE: a monitor came or went, or its resolution changed (see Refit)
         if (m.Msg != Native.WM_TICK) { base.WndProc(ref m); return; }
         if (pacer == null) return;          // a tick that was still queued when she was closed
         long next = clock.ElapsedMilliseconds + 100;
@@ -428,6 +429,25 @@ sealed partial class Azusa : Form {
         ApplySize();
     }
 
+    /// <summary>A size chosen in the settings. Beside a film it is her own size that changes, for afterwards; her small seat stays as it is.</summary>
+    void ChooseHeight(int height) {
+        if (!homeSaved) { SetHeight(height); return; }
+        height = Math.Max(MinHeight, Math.Min(Math.Min(MaxHeight, Screen.FromRectangle(home).WorkingArea.Height), height));
+        int width = height * 2 / 3;
+        home = Keep(new Rectangle(home.Left + home.Width / 2 - width / 2, home.Bottom - height, width, height));
+    }
+
+    bool screenChanged;
+    /// <summary>After a change of the screens: she is not larger than the one she is on, and stands on it whole. Never while a program has the whole screen (a game may change the resolution for a while).</summary>
+    void Refit() {
+        SetHeight(Height);
+        Rectangle kept = Keep(Bounds);
+        if (kept.Location != Location && !gliding) Location = kept.Location;
+    }
+
+    /// <summary>What was just changed by hand (her place, her size) is written down within seconds, not only every five minutes.</summary>
+    void SaveSoon() { nextSave = Math.Min(nextSave, clock.ElapsedMilliseconds + 3000); }
+
     /// <summary>The rectangle moved back inside the work area of its screen.</summary>
     static Rectangle Keep(Rectangle r) {
         Rectangle area = Screen.FromPoint(new Point(r.Left + r.Width / 2, r.Top + r.Height / 2)).WorkingArea;
@@ -600,12 +620,12 @@ sealed partial class Azusa : Form {
     static void Main(string[] args) {
         if (args.Length > 1 && args[0] == "signal") { Happenings.Signal(Path.Combine(dir, "signals.txt"), args[1]); return; }      // run by the Claude Code hook
         // Run by the uninstaller: the line in Claude Code's settings goes only if it points at this very copy.
-        if (args.Length > 0 && args[0] == "unhook") { if (ClaudeHook.PointsAt(Path.Combine(dir, "Azusa.exe"))) ClaudeHook.Leave(Path.Combine(dir, "Azusa.exe")); return; }
+        if (args.Length > 0 && args[0] == "unhook") { ClaudeHook.Leave(Path.Combine(dir, "Azusa.exe")); return; }
         if (args.Length > 0 && Tests.Run(args)) return;
         bool first;
         using (var only = new Mutex(true, "AzusaFableDesktop", out first)) {
             if (!first) {
-                // Two of her at once would answer everything twice. Said aloud: after installing the other edition nothing would seem to happen.
+                // Two of her at once would answer everything twice. Said aloud: with a second copy installed nothing would seem to happen.
                 if (Environment.GetEnvironmentVariable("AZUSA_TRIAL") == null) {
                     Tongue.Load(new Settings(Path.Combine(dir, "settings.txt")) { Frozen = true }, dir);
                     MessageBox.Show(Tongue.T("أزوسا تعمل الآن. إن أردت تشغيل نسخة أخرى منها فأغلق الأولى من قائمتها (زر الفأرة اليمين)."), Tongue.Name,

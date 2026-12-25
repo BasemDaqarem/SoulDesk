@@ -61,7 +61,7 @@ sealed class Mind {
             "بدأت مهمة", "انتهت مهمة", "فشلت مهمة", "المساعد ينتظرك", "نقرة", "نقرتان", "لعب معها", "نقرات كثيرة", "مسح على رأسها", "ضغطة طويلة",
             "هزّة", "أُوقظت من نومها", "عودتك", "موسيقى", "فيديو", "شيء جديد على الجهاز", "خبر جيد", "خبر سيئ", "البطارية ضعيفة", "بدأت مباراة", "قتلت خصماً",
             "زميلك قتل خصماً", "لحظة كبيرة في المباراة", "متّ في المباراة", "متّ مرة أخرى", "أُبيد فريقك", "فوز", "خسارة", "انتهت المباراة", "يوم مميز", "يوم جديد معاً",
-            "رمية خفيفة", "رمية قوية", "ارتطمت بحافة الشاشة", "سحب سريع جداً" };
+            "رمية أو أرجحة خفيفة", "رمية قوية", "ارتطمت بحافة الشاشة", "سحب سريع جداً" };
     }
 
     /// <summary>
@@ -246,6 +246,7 @@ sealed class Mind {
     double echo, ledger, ledgerDone, ledgerTouch;      // what yesterday left in her mood, and what today will leave
     readonly double[] novelty = new double[Ev.Count];  // how often each thing happened in the last twenty minutes or so
     double alive, bandSince, restRun, loadMin, quietMin, touchMin, trendAt;     // in seconds and minutes of time that passed for her (never the clock: tests freeze it)
+    double liftedBy;               // whether that was good (above 0) or bad (below 0)
     double liftedAt;                // when something last happened to her that may change the word at once, on the scale of "alive"
     bool rested;                    // a long rest was had in the last two hours
     bool laid;                      // the rest going on has already laid yesterday's trace down
@@ -520,7 +521,7 @@ sealed class Mind {
             if ((b == Band.Happy || b == Band.Excited) && alive - badAt < AfterBad * 60) w *= .02;
             // A moment that could not take her there is hardly worth having: no high spirits when worn out, no yawns when wide awake.
             if (b == Band.Excited && energy + Moments[i].Lift < 47) w *= .1;
-            if (b == Band.Tired && energy > 60) w *= .1;
+            if (b == Band.Tired && energy > 60) w = 0;             // from there nothing takes her to her yawns
             sum += fits[i] = fits[i] / perBand[b] * w;
         }
         double at = Chance() * sum;
@@ -634,7 +635,7 @@ sealed class Mind {
         if (touch) damp = 1 / (1 + .35 * Math.Max(0, novelty[Ev.Tap] + novelty[Ev.DoubleTap] + novelty[Ev.TapPlay] + novelty[Ev.Stroke] - 1));     // one touch after another, of whatever kind
         if (ev == Ev.Stroke || ev == Ev.Died) damp *= damp;               // stroking on and on within minutes counts for less and less; and to deaths in a match she gets used
         novelty[ev]++;
-        look = true; if (ev != Ev.Small && ev != Ev.TaskStart) { quietMin = 0; liftedAt = alive; }
+        look = true; if (ev != Ev.Small && ev != Ev.TaskStart) { quietMin = 0; liftedAt = alive; liftedBy = effect[ev, 0] + effect[ev, 1]; }
         switch (ev) {
             case Ev.TaskStart: stage = 0; break;
             case Ev.TaskDone: stage = 0; j /= 1 + .3 * wins; wins++; failedLately = false; break;         // the tenth success of the hour is less of a thrill than the first
@@ -667,7 +668,7 @@ sealed class Mind {
         boredom = Clamp(boredom + b, 0, 100);
         Grow(g);
         if (Math.Abs(j) >= 5 || i >= 5) strongAt = alive;
-        if (j > 0 && effect[ev, 0] >= 3 && (!touch || damp >= .4)) goodUntil = Math.Max(goodUntil, alive + 60 * Chance(AfterGood, AfterGoodMost));
+        if (j > 0 && effect[ev, 0] >= 3 && (damp >= .4 || !touch && ev != Ev.TaskDone)) goodUntil = Math.Max(goodUntil, alive + 60 * Chance(AfterGood, AfterGoodMost));
         Turn(ev, j, i);
         Stir(ev, was, damp, i);
         // Why she feels as she does: the strongest of the effects, remembered for the panel.
@@ -782,6 +783,7 @@ sealed class Mind {
             if (stirred == Band.Happy && Level(Energy) >= 45 && Level(Joy) >= ExcitedAt - (band == Band.Excited ? 8 : 0) && (!wasLow || stirredBy == Ev.Won || stirredBy == Ev.Special)) found = Band.Excited;
         }
         else if (found == Band.Excited && wasLow) found = moved ? Band.Happy : Band.Calm;        // nobody goes from sad to high spirits in one step
+        else if (moved && liftedBy > 0 && wasMerry && found >= Band.Bored && found != Band.Cross) found = band;         // good news does not turn her glad face into a yawn: she stays glad for as long as it is news
         else if (!moved && ((wasLow && found == Band.Happy) || (wasMerry && found >= Band.Bored))) found = Band.Calm;      // left to herself she comes by way of calm
         bool held = !moved && alive - bandSince < (found == leftBand ? NotBack : AtLeast);
         if (found != band && !held) { leftBand = band; band = found; bandSince = alive; liftedAt = -1e9; }
@@ -924,9 +926,9 @@ sealed class Mind {
         switch (key.StartsWith("calm", StringComparison.Ordinal) ? key : dot < 0 ? key : key.Substring(0, dot)) {
             case "tired": return Tongue.T("خذ استراحة حقيقية، أو دعها تنام");
             case "cross": return Tongue.T("امسح على رأسها بهدوء، وتهدأ وحدها");
-            case "sad": return Tongue.T("مسحة على رأسها، أو 3 نقرات لتلعب");
+            case "sad": return Tongue.T(TooMuch(3) ? "مسحة على رأسها تفيد" : "مسحة على رأسها، أو 3 نقرات لتلعب");        // three taps would annoy one with little patience
             case "lonely": return Tongue.T("ربّت على رأسها أو امسح عليه");
-            case "bored": return Tongue.T("3 نقرات للعب، احملها، أو موسيقى");
+            case "bored": return Tongue.T(TooMuch(3) ? "نقرتان، احملها قليلاً، أو موسيقى" : "3 نقرات للعب، احملها، أو موسيقى");
             case "up": return Tongue.T("استمر هكذا");
             case "calm.drowsy": return Tongue.T("استراحة قريبة تفيدها");
             case "calm.missing": return Tongue.T("ربّتة صغيرة تكفي");
@@ -989,7 +991,7 @@ sealed class Mind {
     /// <summary>She did something of this kind: the need behind it is met a little.</summary>
     public void Satisfied(int family, bool answered) {
         look = true;
-        if (family == Family.Playful || family == Family.Restless) boredom = Clamp(boredom - 15, 0, 100);
+        if (family == Family.Playful || family == Family.Restless) { if (!Held || Moments[moment].Band != Band.Bored) boredom = Clamp(boredom - 15, 0, 100); }      // a dull moment of her own is not over with one stroll
         else if (family == Family.Affectionate && answered) company = Clamp(company - 10, 0, 100);
         else if (family == Family.Tired) fatigue = Clamp(fatigue - 3, 0, 100);
     }
@@ -1037,9 +1039,9 @@ sealed class Mind {
     // One row for each kind of event (On), one column for each group of feelings (Side); the sixth column is what the gentle
     // ones do when they are cross: they never scold. A cell is a small pool, and of two clips the one just given is not given
     // again. An empty cell: a word is the whole answer. Low and worn out she is glad in small; cross she never throws a party.
-    // The shy clip and its smile are never here for a touch (One, Two, Three, Stroke): that clip answers the long press alone.
+    // The shy clip and its smile are never here: that clip answers the long press alone (and has its place in her own stories).
     static readonly int[][][] answers = {
-        new[] { P(Act.Cheer, Act.Victory, Act.Dance, Act.Celebrate), P(Act.Celebrate, Act.Glad), P(Act.Warm, Act.Bashful, Act.GladBrief), P(Act.GladBrief, Act.Pleased), P(Act.Pleased, Act.Away), P(Act.Pleased, Act.Bashful) },
+        new[] { P(Act.Cheer, Act.Victory, Act.Dance, Act.Celebrate), P(Act.Celebrate, Act.Glad), P(Act.Warm, Act.Tilt, Act.GladBrief), P(Act.GladBrief, Act.Pleased), P(Act.Pleased, Act.Away), P(Act.Pleased, Act.Tilt) },
         new[] { P(Act.Error), P(Act.Error), P(Act.Sulk), P(Act.Sigh), P(Act.Scold), P(Act.Sulk) },
         new[] { P(Act.Heart), P(Act.Heart), P(Act.Warm, Act.PatBrief), P(Act.Warm), P(Act.Pout), P(Act.Glance) },
         new[] { P(Act.Laugh, Act.Butterfly, Act.Dance), P(Act.Joke, Act.Butterfly, Act.Laugh), P(Act.Chuckle), P(Act.Wink), P(Act.Scold), P(Act.Error) },
@@ -1102,7 +1104,7 @@ sealed class Mind {
     /// <summary>A helper started (3), finished (4) or failed (5) a task.</summary>
     public int TaskEvent(int kind, int finished, long now) {
         int side = Take();
-        if (kind == Agents.Started) { Feel(Ev.TaskStart); return Act.Think; }
+        if (kind == Agents.Started) { Feel(Ev.TaskStart); return side >= Side.Low ? Act.Puzzled : Act.Think; }        // the thinking ends in a broad smile: low, worn out or cross she only ponders
         if (kind == Agents.Failed) {
             Feel(Ev.TaskFail);
             // One failure after another makes her lose patience on the spot; the gentle ones are sorry, never cross about it.
@@ -1255,7 +1257,8 @@ sealed class Mind {
     /// </summary>
     bool CanTell(int i, long now, bool room, bool sooner) {
         Scene s = Scenes.All[i];
-        if (i == lastScene || now - toldAt[i] < (sooner ? Scenes.SoonestMs : Scenes.AgainMs)) return false;
+        if (i == lastScene || now - toldAt[i] < (!sooner ? Scenes.AgainMs : Merry(s.Family) ? Scenes.SoonestMerryMs : Scenes.SoonestMs)) return false;
+        if (s.Steps[0].Clip == recent[0]) return false;         // the clip she showed last does not open the next story
         if ((s.Only != 0 && (s.Only & 1 << personality) == 0) || (s.Never & 1 << personality) != 0) return false;
         if (bond < s.MinBond || Level(Energy) < s.MinEnergy || !s.Suits(Feeling)) return false;
         foreach (Step step in s.Steps) {
@@ -1373,7 +1376,7 @@ sealed class Mind {
         if (awayMs < 2000) { stage = 0; return 0; }
         if (stage < 3 && awayMs >= StageAfterMs(2)) { stage = 3; return Act.Sleep; }
         if (stage < 2 && awayMs >= StageAfterMs(1)) { stage = 2; return pastime = Taking >= Side.Low ? Pick(now, Act.Stare, Act.Sigh) : Pick(now, Act.Sit, Act.Butterfly, personality == Cheerful ? Act.Butterfly : Act.Sit); }
-        if (stage == 0 && awayMs >= StageAfterMs(0)) { stage = 1; return pastime = Taking == Side.Good ? Pick(now, Act.Coffee, Act.Hair, Act.Tilt) : Taking >= Side.Low ? Pick(now, Act.Bored, Act.Bored, Act.CoffeeQuiet) : Pick(now, Act.Bored, Act.Bored, Act.Coffee); }
+        if (stage == 0 && awayMs >= StageAfterMs(0)) { stage = 1; return pastime = Taking == Side.Good ? Pick(now, Act.Coffee, Act.Hair, Act.Tilt) : Taking >= Side.Low ? Pick(now, Act.Bored, Act.Bored, Act.CoffeeQuiet) : Mild == Shade.Restless ? Pick(now, Act.Bored, Act.Bored, Act.Coffee) : Pick(now, Act.Coffee, Act.Hair, Act.Glance); }        // with nothing the matter she does not droop on her stool
         return 0;
     }
 

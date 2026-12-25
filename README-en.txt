@@ -46,11 +46,11 @@ What she does by herself
   clicks go through her to the game).
   Notices copying, cutting and pasting, the charger, the network, USB drives, headphones and finished downloads.
   Reminds you of a break after long work and of bedtime when it is late. Knows your birthday if you enter it.
-  When nothing happens she lives little stories that fit her feeling: 103 of them, not repeated soon.
+  When nothing happens she lives little stories that fit her feeling: 125 of them, not repeated soon.
 
 Her feelings and her nature
-  Eight feelings: calm, happy, excited, bored, lonely, sad, tired, annoyed. What you do turns them at once, and every few
-  minutes a small moment of her own comes along: a funny memory, a new idea, a puzzle she cannot solve.
+  Eight feelings: calm, happy, excited, bored, lonely, sad, tired, annoyed. What you do turns them at once. Left to herself
+  she turns to another one every 13 to 16 minutes, with a small moment of her own: a funny memory, a new idea, a puzzle she cannot solve.
   "Why" and "What helps" in the mood panel tell you where a feeling comes from. You never have to do anything: each one passes.
     Sad: stroke her head, or three clicks to play (two for an impatient one).        Lonely: pat or stroke her head.
     Bored: three clicks (or two), carry her, or play some music.    Tired: a real break, or let her sleep.

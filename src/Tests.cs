@@ -1456,8 +1456,8 @@ static class Tests {
             game.Feel(Mind.Ev.Won);
             for (int i = 0; i < 2; i++) { game.Advance(60, Mind.Doing.Present); if (game.OwnMoment >= 0) came = true; }
             Check(!came, "no moment of her own during a match, nor in the minutes after it was won");
-            for (int i = 0; i < 6 && game.OwnMoment < 0; i++) game.Advance(60, Mind.Doing.Present);
-            Check(game.OwnMoment >= 0, "but one soon afterwards");
+            for (int i = 0; i < 40 && game.OwnMoment < 0; i++) game.Advance(60, Mind.Doing.Present);
+            Check(game.OwnMoment >= 0, "but one once the joy over it has run its course");
         }
         // Good news is not answered with a low feeling: none begins within five minutes of it, unless one good thing follows another all day.
         for (int k = 0; k < Mind.Personalities.Length; k++) {
@@ -1526,19 +1526,19 @@ static class Tests {
                 for (int i = 0; i < 60; i++) { time[0] = time[0].AddMinutes(1); g.Tap(1, Zone.Body, i * 60000L); g.Tap(1, Zone.Body, i * 60000L + 9000); g.Advance(60, Mind.Doing.Present); if (i >= 20 && (g.Feeling == Mind.Band.Happy || g.Feeling == Mind.Band.Excited)) joyful++; }
                 Check(joyful <= 32, "taps all the time do not keep her glad (personality " + k + ": " + joyful + " of 40 minutes)");
             }
-            // Left to herself: a change every few minutes, none shorter than two, and between low and merry she passes through calm.
-            int turned = 0, brief = 0, leaps = 0, whole = 0;
+            // Left to herself: 13 to 16 minutes in each feeling, the first one excepted, and between merry and hurt she passes through calm.
+            int turned = 0, brief = 0, leaps = 0, late = 0; var stayed16 = new int[17];
             for (int seed = 1; seed <= 6; seed++) {
-                time[0] = morning; Mind g = alive(k, 400 + seed); int was = g.Feeling, since = 0;
+                time[0] = morning; Mind g = alive(k, 400 + seed); int was = g.Feeling, since = 0; bool opening = true;
                 for (int i = 0; i < 600; i++) {
-                    time[0] = time[0].AddMinutes(1); g.Advance(60, Mind.Doing.Present); since++; whole++;
+                    time[0] = time[0].AddMinutes(1); g.Advance(60, Mind.Doing.Present); since++;
                     int now = g.Feeling; if (now == was) continue;
-                    turned++; if (since < 2) brief++;
-                    if ((was >= Mind.Band.Bored) != (now >= Mind.Band.Bored) && (was == Mind.Band.Happy || was == Mind.Band.Excited || now == Mind.Band.Happy || now == Mind.Band.Excited)) leaps++;
-                    was = now; since = 0;
+                    if (!opening) { turned++; if (since < 13) brief++; else if (since > 16) late++; else stayed16[since]++; }
+                    if (Mind.Leap(was, now)) leaps++;
+                    was = now; since = 0; opening = false;
                 }
             }
-            Check(brief == 0 && leaps == 0 && whole >= turned * 4 && whole <= turned * 9, "left to herself her feeling changes every few minutes, without flicker and without leaps (personality " + k + ": every " + (whole / (double)Math.Max(1, turned)).ToString("0.0") + " minutes, brief " + brief + ", leaps " + leaps + ")");
+            Check(turned >= 200 && brief == 0 && late == 0 && leaps == 0 && stayed16[14] > 0 && stayed16[15] > 0, "left to herself she turns every 13 to 16 minutes, without flicker and without leaps (personality " + k + ": " + turned + " turns, sooner " + brief + ", later " + late + ", leaps " + leaps + ")");
         }
         // A story told in one feeling is not told on in its opposite.
         {

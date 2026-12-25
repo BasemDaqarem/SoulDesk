@@ -1047,7 +1047,7 @@ sealed partial class Azusa {
         ClipFresh();
         yield return 500; Play(Act.Idle, null); mind.Settle(); SetPace(2, clock.ElapsedMilliseconds); nextGlimpse = 0;
         foreach (int w in Wait("between two stories: a short look of her own", () => glancing && Array.IndexOf(Mind.Looks(Mind.Side.Calm, false), clip) >= 0, 16000)) yield return w;
-        foreach (int w in Wait("... and she stands again", () => clip == Act.Idle && !glancing, 14000)) yield return w;
+        foreach (int w in Wait("... and she stands again", () => clip == Act.Idle && !glancing, 26000)) yield return w;       // a calm look may last up to 22 seconds
         auto = false; SetPace(0, clock.ElapsedMilliseconds); Entry(UserEntry);
         foreach (int w in Wait("a task: to the laptop", () => clip == Act.Work, 20000)) yield return w;
         yield return 500; nextDeskGlimpse = 0;

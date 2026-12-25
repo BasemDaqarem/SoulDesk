@@ -281,12 +281,17 @@ sealed class Mind {
     double untilNext = Undrawn;     // minutes of her time until she turns to her next feeling; below nothing: it is due and waits for a quiet minute
     bool spell;                     // until then she keeps the feeling she is in, with no moment behind it: it grew out of her day
     double strongAt = -1e9, helloAt = -1e9, goodUntil = -1e9, badAt = -1e9;
-    double roughAt = -1e9;                  // when she was last handled roughly
+    double roughAt = -1e9; int roughBy = -1;                 // when she was last handled roughly, and what that was
     /// <summary>For some minutes after it that is what is on her mind: not that she misses a pat, or has nothing to do.</summary>
     bool Sore { get { return alive - roughAt < 240; } }
+    /// <summary>Something bad happened not long ago (AfterBad).</summary>
+    bool Hurt { get { return alive - badAt < AfterBad * 60; } }
     readonly double[] lately = new double[8];       // the share of her time she spent in each feeling over the last hours
     readonly double[] cameAt = new double[Moments.Length];      // when each moment last came to her
     int leftBand;                   // the feeling before this one
+    readonly double[] leftAt = new double[8];       // when she last left each feeling
+    /// <summary>She was in this feeling within the last hour: by herself she hardly goes back to it. Calm lies between the others and does not count.</summary>
+    bool JustHad(int b) { return b != Band.Calm && alive - leftAt[b] < 3600; }
     int stirred = -1, stirredBy;    // the feeling that something real has just turned her to, and what that was (-1: none)
     bool stirredLow;                // she was low before it: then it makes her glad, not wild with joy
     double stirredUntil;            // it lasts until then, on the scale of "alive"
@@ -471,8 +476,9 @@ sealed class Mind {
 
     void ForgetLife() {
         Array.Clear(sway, 0, Swayed); Array.Clear(rest, 0, Swayed);
-        moment = stirred = -1; holds = 0; untilNext = Undrawn; spell = false; strongAt = helloAt = goodUntil = badAt = roughAt = -1e9; leftBand = 0; look = true; pastime = 0; unmet = 0;
+        moment = stirred = -1; holds = 0; untilNext = Undrawn; spell = false; strongAt = helloAt = goodUntil = badAt = roughAt = -1e9; roughBy = -1; leftBand = 0; look = true; pastime = 0; unmet = 0;
         for (int i = 0; i < cameAt.Length; i++) cameAt[i] = -1e9;
+        for (int b = 0; b < leftAt.Length; b++) leftAt[b] = -1e9;
         for (int b = 0; b < lately.Length; b++) lately[b] = want[personality, b];
     }
 
@@ -502,11 +508,12 @@ sealed class Mind {
         if (!free || stirred >= 0) return;
         // What happened has run its course, or her last feeling was cut short by it: the next one is due. Made angry, she calms down first.
         int day = Native();
+        if (Hurt && (day == Band.Happy || day == Band.Excited)) day = Band.Calm;
         if (feeling == Band.Cross && irk >= CrossAt) return;
         if (!Held && !spell) untilNext = Math.Min(untilNext, 0);
         if (untilNext > 0 || alive - strongAt < AfterEvent * 60 || alive - helloAt < AfterHello * 60 || alive - bandSince < AtLeast) return;
         // Often it is the day itself that speaks: long work has tired her, or nothing has happened for hours. The more of it she had lately, the less often.
-        bool grown = day != Band.Calm && day != feeling && !Leap(feeling, day) && !(day >= Band.Bored && alive < goodUntil) && Chance() < (.25 + .5 * nativeStrength) * Clamp((want[personality, day] + .1) / (lately[day] + .02), 0, 1);
+        bool grown = day != Band.Calm && day != feeling && !Leap(feeling, day) && !(day >= Band.Bored && alive < goodUntil) && Chance() < (.25 + .5 * nativeStrength) * Clamp((want[personality, day] + .1) / (lately[day] + .02), 0, 1) * (JustHad(day) ? .02 : 1);
         int next = grown ? -1 : Choose();
         if (!grown && next < 0) { if (feeling == Band.Calm) return; day = Band.Calm; grown = true; }       // no moment is left for now: simply calm
         untilNext = Chance(between[personality, 0], between[personality, 1]);
@@ -541,7 +548,7 @@ sealed class Mind {
 
     void Become(int b) {
         if (b == band) return;
-        leftBand = band; band = b; bandSince = alive; liftedAt = -1e9;
+        leftAt[band] = alive; leftBand = band; band = b; bandSince = alive; liftedAt = -1e9;
     }
 
     /// <summary>For the checks and the trial: this moment comes to her now, by its key.</summary>
@@ -580,13 +587,14 @@ sealed class Mind {
             int b = Moments[i].Band; double w = want[personality, b];
             w *= Math.Pow(w / (lately[b] + .02), 1.6);
             if (b >= Band.Bored) w *= room;
-            if (b == feeling || Leap(feeling, b)) { fits[i] = 0; continue; }        // more of the same is no change at all
+            if (Hurt && (b == Band.Happy || b == Band.Excited)) { fits[i] = 0; continue; }       // a scare, a loss or rough hands: nothing merry by itself for a while
+            if ((b == feeling && !(Hurt && b == Band.Calm)) || Leap(feeling, b)) { fits[i] = 0; continue; }        // more of the same is no change at all
+            if (JustHad(b)) w *= .02;
             if (b == leftBand) w *= b == Band.Calm ? .6 : .06;       // calm lies between most of the others
             if (b >= Band.Bored && alive < goodUntil) { fits[i] = 0; continue; }      // good news is not answered with a low feeling
             if (b >= Band.Bored && feeling >= Band.Bored && leftBand >= Band.Bored) w *= .15;        // two low ones after each other are enough
             // High spirits do not come out of a low mood, nor a low mood out of high spirits, as easily as out of a calm one.
             if ((b == Band.Excited && feeling >= Band.Bored) || (feeling == Band.Excited && b >= Band.Bored)) w *= .2;
-            if ((b == Band.Happy || b == Band.Excited) && alive - badAt < AfterBad * 60) w *= .02;
             // A moment that could not take her there is hardly worth having: no high spirits when worn out, no yawns when wide awake.
             if (b == Band.Excited && energy + Moments[i].Lift < 47) w = 0;
             if (b == Band.Tired && energy > 60) w = 0;             // from there nothing takes her to her yawns
@@ -637,7 +645,9 @@ sealed class Mind {
         // Handled roughly, she does not go on as if nothing had happened: whatever she was feeling by herself is over.
         // One knock against the wall or one rush is soon over; the second one is not.
         if ((harm >= 5 && (ev == Ev.TooMany || ev == Ev.Shaken || ev == Ev.Hurled)) || ((ev == Ev.Bumped || ev == Ev.Rushed) && novelty[Ev.Bumped] + novelty[Ev.Rushed] >= 1.5)) {
-            roughAt = badAt = strongAt = alive;
+            roughAt = badAt = strongAt = alive; roughBy = ev;
+            if (brought >= 0 && Merry(brought)) brought = -1;           // a merry story that was about to come is not told now
+            if (stirred == Band.Happy || stirred == Band.Excited) { stirred = -1; Release(0); }         // nor does the gladness of a moment ago hide it
             if (band != Band.Cross) { spell = false; if (Held) Release(.3); return; }
         }
         if (!Held) return;
@@ -725,10 +735,10 @@ sealed class Mind {
         look = true; if (ev != Ev.Small && ev != Ev.TaskStart) { quietMin = 0; liftedAt = alive; liftedBy = effect[ev, 0] + effect[ev, 1]; }
         switch (ev) {
             case Ev.TaskStart: stage = 0; break;
-            case Ev.TaskDone: stage = 0; j /= 1 + .3 * wins; wins++; failedLately = false; break;         // the tenth success of the hour is less of a thrill than the first
+            case Ev.TaskDone: NextDoneWord(wins >= .7, !failedLately && heat < 1); stage = 0; j /= 1 + .3 * wins; wins++; failedLately = false; break;         // the tenth success of the hour is less of a thrill than the first
             case Ev.TaskFail: stage = 0; i = i * T(TBlame) * Math.Pow(1.3, Math.Min(6, heat)) / Math.Max(.01, T(TIrkGain)); heat++; failedLately = true; failedAt = Clock(); break;
             case Ev.Tap: if (Level(Irk) >= 30) { j = 0; g = 0; c = 0; } break;     // a poke while she is cross is no comfort
-            case Ev.Stroke: irk *= 1 - .4 * damp; break;       // soothing
+            case Ev.Stroke: irk *= 1 - .4 * damp; roughAt = -1e9; roughBy = -1; break;       // soothing: it makes up for what was rough
             case Ev.Woken: if (Level(Energy) >= 30) i = 0; break;
             case Ev.Back: j = 4 * Level(Company) / 50; c = -company * Eased(aloneMin); aloneMin = 0; helloAt = alive; break;      // the more she missed the user, the happier the return; the longer she was alone, the more of the longing it takes away
             case Ev.Won: irk *= .7; break;
@@ -860,7 +870,7 @@ sealed class Mind {
         look = false;
         int found = Band.Calm; double top = 0;
         for (int b = Band.Cross; b > Band.Calm; b--) {
-            if (Sore && (b == Band.Lonely || b == Band.Bored)) continue;
+            if (Sore && b != Band.Sad && b != Band.Cross) continue;
             if (!Enters(b) && !(band == b && Stays(b))) continue;
             double s = Strength(b);
             if (band == b) s += .08;
@@ -888,7 +898,7 @@ sealed class Mind {
         if (band != Band.Calm) { shade = Shade.Plain; return; }
         int kind = Shade.Plain; double most = -1;
         for (int k = Shade.Drowsy; k <= Shade.Content; k++) {
-            if (Sore && (k == Shade.Missing || k == Shade.Restless)) continue;
+            if (Sore) { kind = Shade.Low; break; }          // hurt just now, she is not simply calm
             if (!ShadeIs(k, 0) && !(shade == k && ShadeIs(k, 3))) continue;
             double s = ShadeStrength(k) + (shade == k ? .15 : 0);
             if (s > most) { kind = k; most = s; }
@@ -949,8 +959,19 @@ sealed class Mind {
         return -1;
     }
 
-    /// <summary>What irritated her last (-1: nothing that is remembered).</summary>
-    int Angered { get { if (stirred == Band.Cross) return stirredBy; for (int k = 0; k < causeCount; k++) if (causes[k].Ev >= 0 && causes[k].Field == Irk && causes[k].Delta > 0) return causes[k].Ev; return -1; } }
+    /// <summary>What made her sad: having been handled roughly minutes ago, or else the last bad thing.</summary>
+    int Saddened { get { return Sore && roughBy >= 0 && stirred != Band.Sad ? roughBy : LastCause(false); } }
+
+    /// <summary>What irritated her last (-1: nothing that is remembered). Handled roughly minutes ago, it is that, whatever has happened since.</summary>
+    int Angered {
+        get {
+            if (stirred == Band.Cross) return stirredBy;
+            if (Sore && roughBy >= 0) return roughBy;
+            DateTime now = Clock();
+            for (int k = 0; k < causeCount; k++) if (causes[k].Ev >= 0 && (now - causes[k].At).TotalMinutes <= 45 && (causes[k].Ev == roughBy || (causes[k].Field == Irk && causes[k].Delta > 0))) return causes[k].Ev;
+            return -1;
+        }
+    }
 
     /// <summary>The moment of her own that explains how she feels now, also for a while after it let her go; -1: something else does.</summary>
     int Explains {
@@ -986,7 +1007,7 @@ sealed class Mind {
             switch (f) {
                 case Band.Tired: return loadMin >= 45 ? "tired.load" : Wave(Clock()) <= -10 ? "tired.wave" : fatigue >= 45 ? "tired.day" : "tired.night";
                 case Band.Cross: { int e = Angered; return e == Ev.TaskFail ? "cross.fail" : e == Ev.TooMany ? "cross.taps" : e == Ev.Shaken ? "cross.shaken" : e >= 0 ? "cross.event" : "cross"; }
-                case Band.Sad: { int e = LastCause(false); return e == Ev.Lost ? "sad.lost" : e == Ev.TaskFail ? "sad.fail" : e >= 0 ? "sad.event" : "sad"; }
+                case Band.Sad: { int e = Saddened; return e == Ev.Lost ? "sad.lost" : e == Ev.TaskFail ? "sad.fail" : e >= 0 ? "sad.event" : "sad"; }
                 case Band.Lonely: return "lonely";
                 case Band.Bored: return quietMin >= 10 ? "bored" : "bored.small";
                 case Band.Excited: case Band.Happy: { int e = GladOver; return e == Ev.TaskDone ? "up.done" : e == Ev.Won ? "up.won" : e == Ev.Stroke || e == Ev.Tap || e == Ev.DoubleTap || e == Ev.TapPlay ? "up.touch" : e == Ev.Back ? "up.back" : e == Ev.Video || e == Ev.Music ? "up.together" : e >= 0 ? "up.event" : lastDoing == Doing.Watching || lastDoing == Doing.Playing ? "up.together" : "up"; }
@@ -994,6 +1015,12 @@ sealed class Mind {
             return "calm." + Shade.English[shade];
         }
     }
+
+    // One success after another: the feeling is the same, the words take turns. They move on with the event, never while the panel is open.
+    static readonly string[] doneWords = { "تفرح بما أنجزته", "انتهت مهمة أخرى", "المهام تنجح", "سعيدة بهذا التقدم", "خطوة أخرى إلى الأمام", "العمل يسير بسلاسة" };
+    const string doneNeeds = "012012";      // for each: 0 it is true of any task, 1 only when it was not the first, 2 only when none failed lately either
+    int doneWord = -1;
+    void NextDoneWord(bool another, bool smooth) { do doneWord = (doneWord + 1) % doneWords.Length; while (doneNeeds[doneWord] > (another ? smooth ? '2' : '1' : '0')); }
 
     /// <summary>Why she feels as she does, in a line of the panel's language.</summary>
     public string Why() {
@@ -1014,18 +1041,20 @@ sealed class Mind {
             case "lonely": case "calm.missing": if (touchMin < 15) return Tongue.T("ما زال فيها شيء من الحنين"); return (Tongue.English ? "Longing for a pat; the last was " : "تشتاق إلى تربيتة، آخرها قبل ") + Tongue.Minutes(touchMin) + (Tongue.English ? " ago" : "");
             case "bored": return (Tongue.English ? "Nothing has happened for " : "لا شيء يحدث منذ ") + Tongue.Minutes(Math.Max(quietMin, 1));
             case "bored.small": return Tongue.T("أشياء صغيرة تحدث ولا تسلّيها");
-            case "up.done": return Tongue.T("المهام تنجح");
+            case "up.done": return Tongue.T(doneWords[Math.Max(0, doneWord)]);
             case "up.won": return Tongue.T("فزنا بالمباراة!");
             case "up.touch": return Tongue.T("دلّلتها");
             case "up.back": return Tongue.T("رجعت إليها");
             case "up.together": return Tongue.T("تستمتع معك");
             case "up.event": return Tongue.Cap(Ev.Names[GladOver]);
-            case "sad.event": return Tongue.Cap(Ev.Names[LastCause(false)]);
+            case "sad.event": return Tongue.Cap(Ev.Names[Saddened]);
             case "cross.event": return Tongue.Cap(Ev.Names[Angered]);
             case "up": return Tongue.Cap("يوم جميل");
             case "calm.drowsy": return (Tongue.English ? "Her energy is getting low (" : "طاقتها تنخفض (") + Get(Energy) + "%)";
             case "calm.restless": return Tongue.T("الهدوء طال قليلاً");
-            case "calm.low": return Tongue.T("شيء عكّر خاطرها قبل قليل");
+            case "calm.low":
+                if (Sore) { int e = Angered; if (e >= 0) return e == Ev.TooMany ? Tongue.T("نقرات كثيرة متتالية") : e == Ev.Shaken ? Tongue.T("هززتها وهي محمولة") : Tongue.Cap(Ev.Names[e]); }
+                return Tongue.T("شيء عكّر خاطرها قبل قليل");
             case "calm.content": return Tongue.T("كل شيء على ما يرام");
         }
         return Tongue.T("يوم هادئ");
@@ -1154,7 +1183,7 @@ sealed class Mind {
     // again. An empty cell: a word is the whole answer. Low and worn out she is glad in small; cross she never throws a party.
     // The shy clip and its smile are never here: that clip answers the long press alone (and has its place in her own stories).
     static readonly int[][][] answers = {
-        new[] { P(Act.Cheer, Act.Victory, Act.Dance, Act.Celebrate, Act.Thrilled), P(Act.Celebrate, Act.Glad, Act.Thrilled), P(Act.Warm, Act.Tilt, Act.GladBrief), P(Act.GladBrief, Act.Pleased), P(Act.Pleased, Act.Away), P(Act.Pleased, Act.Glance) },
+        new[] { P(Act.Cheer, Act.Victory, Act.Dance, Act.Celebrate, Act.Thrilled), P(Act.Celebrate, Act.Glad, Act.Thrilled), P(Act.Warm, Act.Tilt, Act.GladBrief), P(Act.GladBrief, Act.Pleased, Act.Tilt, Act.Warm), P(Act.Pleased, Act.Away), P(Act.Pleased, Act.Glance) },
         new[] { P(Act.Error), P(Act.Error), P(Act.Sulk), P(Act.Sigh), P(Act.Scold), P(Act.Sulk) },
         new[] { P(Act.Heart), P(Act.Heart), P(Act.Warm, Act.PatBrief), P(Act.Warm), P(Act.Pout), P(Act.Glance) },
         new[] { P(Act.Laugh, Act.Butterfly, Act.Dance), P(Act.Joke, Act.Butterfly, Act.Laugh), P(Act.Chuckle), P(Act.Wink), P(Act.Scold), P(Act.Error) },
@@ -1407,7 +1436,7 @@ sealed class Mind {
     double[] Chances(double reach) {
         var chance = new double[Family.Count];
         int feeling = Feeling; double top = 0;
-        bool low = (Scenes.Low & 1 << feeling) != 0, glad = feeling == Band.Happy || feeling == Band.Excited;
+        bool glad = feeling == Band.Happy || feeling == Band.Excited, low = (Scenes.Low & 1 << feeling) != 0 || (Sore && !glad);
         for (int f = 0; f < Family.Count; f++) { chance[f] = low && Merry(f) ? 0 : Math.Max(glad && f == Family.Playful ? .5 * lean[personality, f] * Clamp((45 - Level(Irk)) / 25, 0, 1) : 0, Rank(f, false)); top = Math.Max(top, chance[f]); }
         // What has just happened sets the kind of the next story, if it suits her feeling: after a pat something near, after a song a dance.
         int after = brought >= 0 && alive - broughtAt < BroughtFor ? brought : -1;
@@ -1567,6 +1596,33 @@ sealed class Mind {
             Held ? Moments[moment].Key : "-", (Held ? Math.Max(0, (holds - alive) / 60) : 0).ToString("0.##", CultureInfo.InvariantCulture), List(rest), List(sway), List(lately),
             came.Count > 0 ? string.Join(",", came.ToArray()) : "-", toldDay.ToString(CultureInfo.InvariantCulture), told.Count > 0 ? string.Join(",", told.ToArray()) : "-" });
         return text + " " + Sum(text).ToString("x8", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// What still hurts, and which feelings she had within the hour, by how long ago (seconds). An entry of its own: an older
+    /// version reads the one of her life only in the form it knows.
+    /// </summary>
+    public string SerializeHurt() {
+        var ago = new double[leftAt.Length];
+        for (int b = 0; b < ago.Length; b++) ago[b] = Math.Min(Forgotten, alive - leftAt[b]);
+        return string.Join(" ", new[] { "1", Unix().ToString(CultureInfo.InvariantCulture), roughBy.ToString(CultureInfo.InvariantCulture),
+            Math.Min(Forgotten, alive - roughAt).ToString("0", CultureInfo.InvariantCulture), Math.Min(Forgotten, alive - badAt).ToString("0", CultureInfo.InvariantCulture), List(ago) });
+    }
+    const double Forgotten = 86400;
+
+    /// <summary>Takes that up again, after RestoreLife. A missing or damaged entry changes nothing: false.</summary>
+    public bool RestoreHurt(string text) {
+        string[] parts = (text ?? "").Trim().Split(' ');
+        long saved; int by; double rough, bad; var ago = new double[leftAt.Length];
+        if (parts.Length != 6 || parts[0] != "1" || !long.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out saved) || !int.TryParse(parts[2], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out by)
+            || !Read(parts[3], 0, Forgotten, out rough) || !Read(parts[4], 0, Forgotten, out bad) || !Read(parts[5], 0, Forgotten, ago)) return false;
+        double closed = Math.Max(0, Unix() - saved);
+        bool known = by == Ev.TooMany || by == Ev.Shaken || by == Ev.Hurled || by == Ev.Bumped || by == Ev.Rushed;
+        roughBy = known ? by : -1; roughAt = known ? alive - rough - closed : -1e9; badAt = alive - bad - closed;
+        for (int b = 0; b < ago.Length; b++) leftAt[b] = alive - ago[b] - closed;
+        if (Sore && moment >= 0) momentSince = Math.Min(momentSince, roughAt);        // it came to her before that, and is not the reason now
+        look = true; Look(); Snapshot();
+        return true;
     }
 
     static bool Read(string text, double low, double high, out double value) { return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value) && value >= low && value <= high; }

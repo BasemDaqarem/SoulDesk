@@ -1,29 +1,35 @@
 ﻿; The installer, made with Inno Setup 6:
 ;   "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" installer.iss
-; Build Azusa.exe first (build.ps1). The result is ..\Share-Azusa\<SetupFile>.exe.
+; Build Azusa.exe first (build.ps1). The result is <OutFolder>\<SetupFile>.exe.
 ;
 ; She is installed for the current user only, with no administrator rights: she writes her
 ; settings beside the program, so her folder has to be one the user may write to.
 ;
+; The name she is given here is also the name of her icon on the desktop and in the Start menu, and what the list of apps
+; in the Windows settings shows. A name another icon has already gets a number.
+;
 ; For an installation without questions: /VERYSILENT, and /PETNAME="..." for the name she is to have.
 
-; What the program is called here.
+; What the program is called here. The editions differ in these lines only.
 #define App "Desktop Buddy"
 #define AppAr "رفيقة المكتب"
 #define Folder "Desktop Buddy"
 #define SetupFile "Desktop-Buddy-Setup"
+#define OutFolder "..\Share-Azusa"
+; What her icon was called before it took her own name (up to 1.3).
+#define OldApp "Desktop Buddy"
 #define Id "{B6DF612C-00B3-45AE-A1B2-E1354D688A1A}"
 ; The name she uses herself for starting with Windows (RunName in Shell.cs).
 #define RunName "AzusaModest"
 
-#define Version "1.3"
+#define Version "1.4"
 
 [Setup]
 AppId={{#Id}
 AppName={#App}
 AppVersion={#Version}
 AppVerName={#App} {#Version}
-AppPublisher=Azusa
+AppPublisher=Desktop Buddy
 DefaultDirName={localappdata}\Programs\{#Folder}
 DefaultGroupName={#App}
 DisableProgramGroupPage=yes
@@ -34,13 +40,13 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 SetupIconFile=azusa.ico
 UninstallDisplayIcon={app}\Azusa.exe
-UninstallDisplayName={#App}
+UninstallDisplayName={code:Listed}
 WizardStyle=modern
 ; The first and the last page show her, waving (drawn by tools\installer_art.py from her own clips).
 DisableWelcomePage=no
 WizardImageFile=installer\wizard.bmp
 WizardSmallImageFile=installer\wizard-small.bmp
-OutputDir=..\Share-Azusa
+OutputDir={#OutFolder}
 OutputBaseFilename={#SetupFile}
 ; The clips are compressed already: packing them again only costs time.
 Compression=lzma2/fast
@@ -58,9 +64,7 @@ ar.WelcomeLabel2=سأعيش على سطح مكتبك: أجلس وأشتغل مع
 en.WelcomeLabel1=Hi! I am your desktop buddy
 en.WelcomeLabel2=I will live on your desktop: I sit and work beside you while you code, watch films and matches with you, and react to what happens on your computer.%n%nTo do so I notice when you copy, paste and type, the name of the window in front, finished downloads, and when Codex and Claude Code are at work. I never read what you type or copy, nothing leaves your computer, and each of these has a switch in my settings.%n%nI need no administrator rights, and you can remove me from Apps whenever you like.%n%nClick Next and I will move in.
 ar.FinishedHeadingLabel=وصلتُ!
-ar.FinishedLabel=صرتُ على جهازك. تجدني في قائمة «ابدأ» باسم {#App}، وإعداداتي في القائمة التي تظهر بالنقر عليّ بالزر الأيمن.
 en.FinishedHeadingLabel=I have moved in!
-en.FinishedLabel=I am on your computer now. You will find me in the Start menu as {#App}, and my settings in the menu that opens when you right-click me.
 
 [CustomMessages]
 ar.DesktopIcon=أيقونة على سطح المكتب
@@ -75,10 +79,17 @@ ar.Guide=دليل {#AppAr}
 en.Guide={#App} guide
 ar.NameTitle=ماذا تحب أن تناديني؟
 en.NameTitle=What would you like to call me?
-ar.NameHint=اختر لي اسماً، أو اترك اسمي كما هو.
-en.NameHint=Pick a name for me, or keep the one I have.
-ar.NameMore=يمكنك تغييره متى شئت من إعداداتي، في صفحة «تعرّف عليها».
-en.NameMore=You can change it whenever you like in my settings, on the page "Meet her".
+ar.NameHint=اختر لي اسماً تحبه: سيُكتب أيضاً تحت أيقونتي على سطح المكتب.
+en.NameHint=Pick a name you like: it will also be written under my icon on the desktop.
+ar.NameMore=مثلاً: لولو، سكّر، ميمي، غيمة.
+en.NameMore=For example: Luna, Mochi, Coco, Cloud.
+ar.NameMissing=لم تختر لي اسماً بعد! اكتب أي اسم تحبه.
+en.NameMissing=I have no name yet! Type any name you like.
+; For an installation without questions and without a name.
+ar.NoName=رفيقة
+en.NoName=Buddy
+ar.Moved=صرتُ على جهازك. تجدني في قائمة «ابدأ» باسم «%1»، وإعداداتي في القائمة التي تظهر بالنقر عليّ بالزر الأيمن.
+en.Moved=I am on your computer now. You will find me in the Start menu as "%1", and my settings in the menu that opens when you right-click me.
 ar.NameLabel=اسمي:
 en.NameLabel=My name:
 ar.HerName=أزوسا
@@ -99,6 +110,10 @@ Source: "assets\*.az"; DestDir: "{app}\assets"; Flags: ignoreversion nocompressi
 ; What an earlier version put in the Start menu under another name or in another language.
 Type: files; Name: "{autoprograms}\دليل {#AppAr}.lnk"
 Type: files; Name: "{autoprograms}\{#App} guide.lnk"
+#if RunName == "AzusaFable"
+Type: files; Name: "{autoprograms}\دليل أزوسا.lnk"
+Type: files; Name: "{autoprograms}\Azusa guide.lnk"
+#endif
 #if RunName == "AzusaModest"
 Type: files; Name: "{autoprograms}\Azusa Modest.lnk"
 Type: files; Name: "{autoprograms}\دليل أزوسا (النسخة المحتشمة).lnk"
@@ -110,10 +125,10 @@ Type: files; Name: "{app}\README-modest.txt"
 #endif
 
 [Icons]
-Name: "{autoprograms}\{#App}"; Filename: "{app}\Azusa.exe"; WorkingDir: "{app}"
+Name: "{autoprograms}\{code:IconName}"; Filename: "{app}\Azusa.exe"; WorkingDir: "{app}"
 Name: "{autoprograms}\{cm:Guide}"; Filename: "{app}\README.txt"; Languages: ar
 Name: "{autoprograms}\{cm:Guide}"; Filename: "{app}\README-en.txt"; Languages: en
-Name: "{autodesktop}\{#App}"; Filename: "{app}\Azusa.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autodesktop}\{code:IconName}"; Filename: "{app}\Azusa.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Registry]
 ; The name is the one she uses herself (RunName in Shell.cs), so that her own menu shows and can undo what was chosen here.
@@ -144,20 +159,113 @@ Type: dirifempty; Name: "{app}"
 [Code]
 var NamePage: TInputQueryWizardPage;
     LanguageBefore: String;            // the language of the setup that installed her last ('' the first time)
+    IconBefore, IconNow: String;       // what her icon was called then ('': up to version 1.3), and what it is called now
+    NameFilled: Boolean;
+
+function IsDefaultName(name: String): Boolean;
+begin
+  Result := (CompareText(name, 'Azusa') = 0) or (name = 'أزوسا');
+end;
+
+// The name she has already, from her settings ('' when she has none of her own).
+function PresentName(): String;
+var text: AnsiString; lines: TStringList; i: Integer;
+begin
+  Result := '';
+  if not LoadStringFromFile(AddBackslash(WizardDirValue()) + 'settings.txt', text) then exit;
+  lines := TStringList.Create;
+  try
+    lines.Text := UTF8Decode(text);
+    for i := 0 to lines.Count - 1 do if Pos('name=', lines[i]) = 1 then Result := Trim(Copy(lines[i], 6, Length(lines[i])));
+  finally lines.Free; end;
+end;
+
+// What stands in the field at first: the name she has; for somebody new it is empty, so that a name is really chosen.
+procedure FillName();
+var given: String;
+begin
+  if NameFilled then exit;
+  NameFilled := True;
+  given := Trim(ExpandConstant('{param:PETNAME|}'));
+  if (given = '') and FileExists(AddBackslash(WizardDirValue()) + 'settings.txt') then begin
+    given := PresentName();
+    if given = '' then given := CustomMessage('HerName');
+  end;
+  if (given = '') and WizardSilent() then given := CustomMessage('NoName');
+  NamePage.Values[0] := given;
+end;
+
+// Her name as the name of a file.
+function AsFile(name: String): String;
+var i: Integer; upper, bad: String;
+begin
+  // Replaced one kind after another and not looked up letter by letter: Pos goes by the old code page of the computer, where a
+  // letter that is missing in it (an Arabic one on an English Windows) counts as "?".
+  bad := '\/:*?"<>|';
+  for i := 1 to Length(bad) do StringChangeEx(name, Copy(bad, i, 1), ' ', True);
+  for i := 1 to 31 do StringChangeEx(name, Chr(i), ' ', True);
+  while (name <> '') and ((name[Length(name)] = '.') or (name[Length(name)] = ' ')) do Delete(name, Length(name), 1);
+  name := Trim(name);
+  upper := Uppercase(name); i := Pos('.', upper); if i > 0 then upper := Trim(Copy(upper, 1, i - 1));
+  if (name = '') or (upper = 'CON') or (upper = 'PRN') or (upper = 'AUX') or (upper = 'NUL') or
+    ((Length(upper) = 4) and ((Copy(upper, 1, 3) = 'COM') or (Copy(upper, 1, 3) = 'LPT'))) then name := '{#App}';
+  Result := name;
+end;
+
+function Taken(name: String): Boolean;
+begin
+  Result := FileExists(ExpandConstant('{autodesktop}\') + name + '.lnk') or FileExists(ExpandConstant('{autoprograms}\') + name + '.lnk');
+end;
+
+// The icons of the last installation go first; then a name nobody else's icon has is taken.
+procedure ChooseIcon();
+var name: String; n: Integer;
+begin
+  if LanguageBefore <> '' then begin
+    name := IconBefore; if name = '' then name := '{#OldApp}';
+    DeleteFile(ExpandConstant('{autoprograms}\') + name + '.lnk');
+    if GetPreviousData('IconOnDesktop', '1') = '1' then DeleteFile(ExpandConstant('{autodesktop}\') + name + '.lnk');
+  end;
+  name := AsFile(NamePage.Values[0]); IconNow := name; n := 2;
+  while Taken(IconNow) do begin IconNow := name + ' ' + IntToStr(n); n := n + 1; end;
+end;
+
+function IconName(unused: String): String;
+begin
+  if IconNow <> '' then Result := IconNow else Result := '{#App}';
+end;
+
+function Listed(unused: String): String;
+begin
+  Result := IconName('') + ' ({#App})';
+end;
+
+procedure RegisterPreviousData(key: Integer);
+begin
+  SetPreviousData(key, 'IconName', IconNow);
+  if WizardIsTaskSelected('desktopicon') then SetPreviousData(key, 'IconOnDesktop', '1') else SetPreviousData(key, 'IconOnDesktop', '0');
+end;
 
 procedure InitializeWizard();
 begin
   RegQueryStringValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#Id}_is1', 'Inno Setup: Language', LanguageBefore);
+  IconBefore := GetPreviousData('IconName', '');
   NamePage := CreateInputQueryPage(wpWelcome, CustomMessage('NameTitle'), CustomMessage('NameHint'), CustomMessage('NameMore'));
   NamePage.Add(CustomMessage('NameLabel'), False);
   NamePage.Edits[0].MaxLength := 20;              // LongestName in Tongue.cs
-  NamePage.Values[0] := ExpandConstant('{param:PETNAME|{cm:HerName}}');
 end;
 
-// Somebody who has her already has named her, or can do so in her settings: not asked again.
-function ShouldSkipPage(PageID: Integer): Boolean;
+function NextButtonClick(PageID: Integer): Boolean;
 begin
-  Result := (PageID = NamePage.ID) and FileExists(AddBackslash(WizardDirValue()) + 'settings.txt');
+  Result := True;
+  if PageID <> NamePage.ID then exit;
+  FillName();
+  NamePage.Values[0] := Trim(NamePage.Values[0]);
+  if NamePage.Values[0] = '' then begin
+    Result := False;
+    MsgBox(CustomMessage('NameMissing'), mbInformation, MB_OK);
+    WizardForm.ActiveControl := NamePage.Edits[0];
+  end;
 end;
 
 // Starting with Windows goes with her, also when it was turned on later, in her settings. Only the entry of this copy:
@@ -183,12 +291,14 @@ end;
 procedure CurStepChanged(step: TSetupStep);
 var lines: TArrayOfString; name: String; fresh: Boolean;
 begin
+  if step = ssInstall then ChooseIcon();
   if step <> ssPostInstall then exit;
   if not WizardIsTaskSelected('startup') and not WizardSilent() then ForgetAutostart();
   fresh := not FileExists(ExpandConstant('{app}\settings.txt'));
   name := Trim(NamePage.Values[0]);
-  if (CompareText(name, 'Azusa') = 0) or (name = 'أزوسا') then name := '';
-  if not fresh and (ExpandConstant('{param:PETNAME|}') = '') then name := '';
+  // Only a new name is handed over; the one she comes with only to somebody who had given her another.
+  if fresh then begin if IsDefaultName(name) then name := ''; end
+  else if (name = PresentName()) or (IsDefaultName(name) and ((PresentName() = '') or IsDefaultName(PresentName()))) then name := '';
   SetArrayLength(lines, 0);
   // One picked in her settings since stays, unless another one than last time is chosen here.
   if not LanguageKnown() or ((LanguageBefore <> '') and (LanguageBefore <> ActiveLanguage())) then begin SetArrayLength(lines, 1); lines[0] := 'language=' + ActiveLanguage(); end;
@@ -224,6 +334,7 @@ end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
+  FillName();
   if FileExists(ExpandConstant('{app}\Azusa.exe')) then CloseHer();
   Result := '';
 end;
@@ -233,6 +344,8 @@ var StartupShown: Boolean;
 procedure CurPageChanged(PageID: Integer);
 var command: String;
 begin
+  if PageID = NamePage.ID then FillName();
+  if PageID = wpFinished then WizardForm.FinishedLabel.Caption := FmtMessage(CustomMessage('Moved'), [IconNow]);
   if (PageID <> wpSelectTasks) or StartupShown then exit;
   StartupShown := True;
   if not FileExists(AddBackslash(WizardDirValue()) + 'Azusa.exe') then exit;

@@ -1,18 +1,19 @@
-﻿Azusa | a companion for your desktop
+﻿A companion for your desktop
 (بالعربية: README.txt)
 
 Installing
-  Run the setup file. It needs no administrator rights. It asks for the language, and for the name you want to call her
-  (or keep the one she has).
+  Run the setup file. It needs no administrator rights. It asks for the language, and for the name you want to call her:
+  it also becomes the name of her icon on the desktop.
   Windows may show a blue window: "Windows protected your PC", unknown publisher. The reason is that the program has no paid
   digital signature, so Windows does not know who made it. It does not mean that a virus was found, and it does not mean that
   the file was checked and found safe.
   If you got the file straight from its maker and trust it: "More info", then "Run anyway".
   If it came from somewhere else, do not run it; ask its maker for it.
   Your browser may warn you too. With Smart App Control turned on in Windows 11 it may be blocked without a button to run it.
-  She runs on Windows 10 and 11 (64-bit) and needs no internet. 
-  In the Start menu and under Apps in the Windows settings she is called "Desktop Buddy": start her from the first, remove
-  her from the second.
+  She runs on Windows 10 and 11 (64-bit) and needs no internet.
+  Start her from her icon on the desktop or in the Start menu, under the name you gave her; remove her under the same name
+  from Apps in the Windows settings. If you rename her later in her settings, the icon keeps the first name until you run
+  the setup file again.
 
 With the mouse
   One click           She answers, depending on where you click, her nature and her feeling.

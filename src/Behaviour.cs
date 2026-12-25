@@ -608,7 +608,9 @@ sealed partial class Azusa {
         else if (session == 2) {
             locked = false; if (clipWatch != null) clipWatch.Refresh();
             // The hello comes first; what arrived with the unlocking (the network back, the headphones) is told right after it.
-            if (heldThing == 0) heldThing = thing; if (heldPower == 0) heldPower = power;
+            // Of the same thing the news of this moment is the newer one.
+            if (thing != 0 && (heldThing == 0 || SameKind(thing, heldThing))) heldThing = thing;
+            if (power != 0) heldPower = power;
             thing = 0; power = 0;
         }
     }

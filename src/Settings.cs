@@ -26,7 +26,7 @@ sealed class Settings {
     }
 
     bool GivesUp(int tries) {
-        if (tries >= 10) { Frozen = true; return true; }
+        if (tries >= 10) { Frozen = Unread = true; return true; }
         System.Threading.Thread.Sleep(100);
         return false;
     }
@@ -41,12 +41,16 @@ sealed class Settings {
 
     /// <summary>When set, nothing is written to disk.</summary>
     public bool Frozen;
+    /// <summary>The file is there but could not be read: what the user has chosen is not known in this run.</summary>
+    public bool Unread { get; private set; }
 
     public string Text(string key, string fallback) { string v; return values.TryGetValue(key, out v) ? v : fallback; }
     public int Int(string key, int fallback, int min, int max) {
         int v;
         return int.TryParse(Text(key, ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out v) && v >= min && v <= max ? v : fallback;
     }
+    /// <summary>May she watch or listen for this? Yes, until the user turns it off; no, while it is not known whether the user did.</summary>
+    public bool Watch(string key) { return !Unread && Flag(key, true); }
     public bool Flag(string key, bool fallback) { return Int(key, fallback ? 1 : 0, 0, 1) != 0; }
     public void Set(string key, string value) { values[key] = value; }
     public void Set(string key, int value) { values[key] = value.ToString(CultureInfo.InvariantCulture); }

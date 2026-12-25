@@ -6,7 +6,8 @@ to Codex and Claude Code tasks, and to what happens on the computer.
 - **Run it:** run the installer, `Desktop-Buddy-Setup.exe`, [from the latest release](../../releases/latest). Windows 10 or 11,
   64-bit; the download is about 1.5 GB and she needs as much room on the disk. No administrator rights. The installer has no
   paid signature, so Windows may say "Windows protected your PC": if you downloaded it from this page, choose "More info",
-  then "Run anyway". In Windows she is listed as "Desktop Buddy". Right-click her for her menu, and to close her.
+  then "Run anyway". It asks what she is to be called, and her icon on the desktop gets that
+  name. Right-click her for her menu, and to close her.
 - **Build it:** the 40 clips (`assets\01.az` to `40.az`) are not in the repository. Copy the `assets` folder of an
   installed copy of the same version (`%LOCALAPPDATA%\Programs\Desktop Buddy`) next to `build.ps1`, then run `build.ps1`
   (needs only the C# compiler that ships with Windows). `installer.iss` makes the installer (Inno Setup 6).

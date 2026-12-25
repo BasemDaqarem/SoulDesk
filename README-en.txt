@@ -20,9 +20,10 @@ With the mouse
   Three clicks        She plays or laughs. Too much clicking annoys her (each nature has its own patience).
   Stroking her head   Move the pointer left and right over her head without pressing: she is happy and your bond grows.
   A long press        She is uneasy and asks to be let go.
-  Drag sideways       She walks with you. Stop and she stops; turn and she turns. A very fast pull lifts her off the ground.
+  Drag sideways       She walks with you. Stop and she stops; turn and she turns. Your hand need not be perfectly level.
   Drag up or down     You carry her. Shaking makes her dizzy.
-  Throw               Let go with a fast hand: she flies and bounces off the edge of the screen. A light toss amuses her,
+  Throw               Let go with a fast hand: she flies, hits the edge of the screen and bounces back.
+                      Swung hard into the edge she slips out of your hand. A light toss amuses her,
                       a hard throw annoys her.
   Mouse wheel         Makes her larger or smaller.
   Right click         The menu: mood panel, animations, settings, language, pause, close.

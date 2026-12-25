@@ -211,9 +211,9 @@ static class Tests {
     public static bool Run(string[] args) {
         try {
             switch (args[0]) {
-                case "test": Clips(); Pieces(); Blending(); Moods(); Answers(); Stories(); Words(); Pulls(); Helpers(); Things(); Copying(); League(); SettingsFile(); Tongues(); Decoder(); Say("ALL OK"); break;
+                case "test": Clips(); Margins(); Pieces(); Blending(); Moods(); Answers(); Stories(); Words(); Pulls(); Helpers(); Things(); Copying(); League(); SettingsFile(); Tongues(); Decoder(); Say("ALL OK"); break;
                 case "part":        // AzusaTest.exe part 1..4 : the same checks in four independent parts, to be run side by side
-                    if (args[1] == "1") { Clips(); Pieces(); Blending(); }
+                    if (args[1] == "1") { Clips(); Margins(); Pieces(); Blending(); }
                     else if (args[1] == "2") Moods();
                     else if (args[1] == "3") { Answers(); Stories(); Words(); }
                     else { Pulls(); Helpers(); Things(); Copying(); League(); SettingsFile(); Tongues(); Decoder(); }
@@ -374,6 +374,34 @@ static class Tests {
     }
 
     /// <summary>The short movements are what the table says: inside their files, without the frames that are left out, held for as long as asked.</summary>
+    /// <summary>How far her window may hang over the edge of the screen is a promise about the pictures: measured here in the pictures themselves.</summary>
+    static void Margins() {
+        const int every = 5;
+        var sides = new double[Act.Files + 1][]; var tops = new double[Act.Files + 1]; var counts = new int[Act.Files + 1];
+        using (var small = new Scratch())
+            for (int k = 1; k <= Act.Files; k++)
+                using (Clip clip = Open(k)) {
+                    counts[k] = clip.Count; sides[k] = new double[clip.Count / every + 1]; tops[k] = 1;
+                    for (int f = 0; f < clip.Count; f += every) {
+                        Frame frame = clip.Read(f, 188, 282, small);
+                        int left = frame.W, right = -1, first = frame.H;
+                        for (int y = 0; y < frame.H; y++) for (int x = 0; x < frame.W; x++) if (frame.Pixels[(y * frame.W + x) * 4 + 3] > 60) { if (x < left) left = x; if (x > right) right = x; if (y < first) first = y; }
+                        sides[k][f / every] = Math.Min(frame.X + left, 188 - 1 - frame.X - right) / 188.0; tops[k] = Math.Min(tops[k], (frame.Y + first) / 282.0);
+                    }
+                }
+        for (int k = 1; k <= Act.Count; k++) {
+            int file = Act.Source(k), first, end, over = 0; Act.Range(k, counts[file], out first, out end);
+            double loose = Act.IsWalk(k) || k == Act.Drag ? .06 : .03, least = 1;       // led or carried she swings her arms, and is on her way
+            for (int i = (first + every - 1) / every; i * every < end; i++) { least = Math.Min(least, sides[file][i]); if (sides[file][i] < Azusa.Room(k) - loose) over++; }
+            Check(over <= 2, Act.Names[k] + " (" + k + "): at the edge of the screen a part of her would be cut off: room " + Azusa.Room(k) + ", in the picture " + least.ToString("0.000") + ", " + over + " looks");
+            Check(tops[file] >= Azusa.TopRoom - .005, Act.Names[k] + " (" + k + "): her head would be cut off at the top: " + tops[file].ToString("0.000"));
+        }
+        // ... and not less than it could be, or she stops short of the edge again.
+        var flying = (double[])sides[Act.Drag].Clone(); Array.Sort(flying);
+        double usual = flying[flying.Length / 2];
+        Check(usual - Azusa.SideRoom < .05 && usual - Azusa.SideRoom > -.05, "flying, she herself meets the edge of the screen: beside her is " + usual.ToString("0.000") + " of the window");
+    }
+
     static void Pieces() {
         Check(Act.Names.Length == Act.Count + 1 && Act.Demure == Act.Count, "every clip and every short movement has a name, and Act.Count counts them all");
         var names = new System.Collections.Generic.HashSet<string>();
@@ -1775,8 +1803,8 @@ static class Tests {
 
     /// <summary>A pull along the ground makes her walk; anything steeper lifts her.</summary>
     static void Pulls() {
-        Check(Azusa.Level(40, 0) && Azusa.Level(-40, 0) && Azusa.Level(40, 12) && Azusa.Level(-60, -20), "a level pull, either way, is walking");
-        Check(!Azusa.Level(0, 40) && !Azusa.Level(0, -40) && !Azusa.Level(30, 30) && !Azusa.Level(-30, 25) && !Azusa.Level(40, -22), "up, down and diagonal pulls lift her");
+        Check(Azusa.Level(40, 0) && Azusa.Level(-40, 0) && Azusa.Level(40, 12) && Azusa.Level(-60, -20) && Azusa.Level(40, 26) && Azusa.Level(-40, -28), "a level pull, either way, is walking, also when the hand slants a little");
+        Check(!Azusa.Level(0, 40) && !Azusa.Level(0, -40) && !Azusa.Level(30, 30) && !Azusa.Level(-30, 25) && !Azusa.Level(40, -34), "up, down and diagonal pulls lift her");
         // The speed of the hand when she is let go, on a quiet computer, on a busy one, and after a rest.
         var times = new long[16]; var points = new Point[16]; double vx, vy; int count = 0;
         for (int i = 0; i < 40; i++, count++) { times[count % 16] = 1000 + i * 8; points[count % 16] = new Point(-i * 12, i * 4); }

@@ -945,7 +945,7 @@ sealed partial class Azusa {
         Act.Range(clip, clips[clip].Count, out first, out end);
         Rectangle area = Screen.FromRectangle(Bounds).WorkingArea;
         int x = walkOrigin + (clip == Act.WalkRight ? 1 : -1) * Stride(frame - first);
-        int kept = Math.Max(area.Left, Math.Min(area.Right - Width, x));
+        int kept = Math.Max(Math.Min(area.Left, walkOrigin), Math.Min(Math.Max(area.Right - Width, walkOrigin), x));
         if (kept != x) walkBlocked = true;          // reached the edge of the screen: stop instead of walking on the spot
         if (kept != Left) Left = kept;
     }

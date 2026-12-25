@@ -698,7 +698,8 @@ sealed class Mind {
         Cause c = causes[i];
         int minutes = (int)Math.Max(0, (Clock() - c.At).TotalMinutes);
         string size = (c.Delta > 0 ? "+" : "\u2212") + Math.Abs(c.Delta).ToString(Math.Abs(c.Delta) < 1 ? "0.#" : "0", CultureInfo.InvariantCulture);
-        return (c.Ev < 0 ? Moments[c.Own].Name : Ev.Names[c.Ev]) + (c.Count > 1 ? " ×" + c.Count : "") + " · " + effectNames[c.Field] + " " + size + " · " + (minutes < 1 ? "الآن" : minutes < 60 ? "منذ " + minutes + " د" : "منذ " + minutes / 60 + " س");
+        string when = minutes < 1 ? Tongue.T("الآن") : Tongue.English ? (minutes < 60 ? minutes + " min ago" : minutes / 60 + " h ago") : minutes < 60 ? "منذ " + minutes + " د" : "منذ " + minutes / 60 + " س";
+        return Tongue.Cap(c.Ev < 0 ? Moments[c.Own].Name : Ev.Names[c.Ev]) + (c.Count > 1 ? " ×" + c.Count : "") + " · " + Tongue.T(effectNames[c.Field]) + " " + size + " · " + when;
     }
 
     // ------------------------------------------------------------------ how it shows
@@ -879,42 +880,40 @@ sealed class Mind {
         }
     }
 
-    static string Minutes(double minutes) { int n = (int)Math.Round(minutes); return n < 90 ? n + " د" : (n / 60) + " س" + (n % 60 >= 10 ? " و" + n % 60 + " د" : ""); }
-
     /// <summary>Why she feels as she does, in a line of the panel's language.</summary>
     public string Why() {
         string key = WhyKey;
-        if (key.EndsWith(".own", StringComparison.Ordinal)) return Moments[moment].Name;
+        if (key.EndsWith(".own", StringComparison.Ordinal)) return Tongue.Cap(Moments[moment].Name);
         switch (key) {
-            case "tired.load": return Minutes(loadMin) + " من العمل واللعب بلا استراحة";
-            case "tired.day": return "يوم طويل: تعب تراكم ولم يُعوَّض";
-            case "tired.night": return "الوقت متأخر والنعاس يغلبها";
-            case "tired.wave": return "هبوط عابر في طاقتها، وتعود بعده";
-            case "cross.fail": return heat > 1 ? "مهام فشلت في وقت قصير" : "فشلت المهمة";
-            case "cross.taps": return "نقرات كثيرة متتالية";
-            case "cross.shaken": return "هززتها وهي محمولة";
-            case "cross": return "شيء أزعجها";
-            case "sad.lost": return "خسرنا المباراة";
-            case "sad.fail": return "فشلت المهمة";
-            case "sad": return "يوم ثقيل عليها";
-            case "lonely": case "calm.missing": if (touchMin < 15) return "ما زال فيها شيء من الحنين"; return "تشتاق إلى تربيتة، آخرها قبل " + Minutes(touchMin);
-            case "bored": return "لا شيء يحدث منذ " + Minutes(Math.Max(quietMin, 1));
-            case "bored.small": return "أشياء صغيرة تحدث ولا تسلّيها";
-            case "up.done": return "المهام تنجح";
-            case "up.won": return "فزنا بالمباراة!";
-            case "up.touch": return "دلّلتها";
-            case "up.back": return "رجعت إليها";
-            case "up.together": return "تستمتع معك";
-            case "up.event": return Ev.Names[LastCause(true)];
-            case "sad.event": return Ev.Names[LastCause(false)];
-            case "cross.event": return Ev.Names[Angered];
-            case "up": return "يوم جميل";
-            case "calm.drowsy": return "طاقتها تنخفض (" + Get(Energy) + "%)";
-            case "calm.restless": return "الهدوء طال قليلاً";
-            case "calm.low": return "شيء عكّر خاطرها قبل قليل";
-            case "calm.content": return "كل شيء على ما يرام";
+            case "tired.load": return Tongue.Minutes(loadMin) + (Tongue.English ? " of work and play without a break" : " من العمل واللعب بلا استراحة");
+            case "tired.day": return Tongue.T("يوم طويل: تعب تراكم ولم يُعوَّض");
+            case "tired.night": return Tongue.T("الوقت متأخر والنعاس يغلبها");
+            case "tired.wave": return Tongue.T("هبوط عابر في طاقتها، وتعود بعده");
+            case "cross.fail": return heat > 1 ? Tongue.T("مهام فشلت في وقت قصير") : Tongue.T("فشلت المهمة");
+            case "cross.taps": return Tongue.T("نقرات كثيرة متتالية");
+            case "cross.shaken": return Tongue.T("هززتها وهي محمولة");
+            case "cross": return Tongue.T("شيء أزعجها");
+            case "sad.lost": return Tongue.T("خسرنا المباراة");
+            case "sad.fail": return Tongue.T("فشلت المهمة");
+            case "sad": return Tongue.T("يوم ثقيل عليها");
+            case "lonely": case "calm.missing": if (touchMin < 15) return Tongue.T("ما زال فيها شيء من الحنين"); return (Tongue.English ? "Longing for a pat; the last was " : "تشتاق إلى تربيتة، آخرها قبل ") + Tongue.Minutes(touchMin) + (Tongue.English ? " ago" : "");
+            case "bored": return (Tongue.English ? "Nothing has happened for " : "لا شيء يحدث منذ ") + Tongue.Minutes(Math.Max(quietMin, 1));
+            case "bored.small": return Tongue.T("أشياء صغيرة تحدث ولا تسلّيها");
+            case "up.done": return Tongue.T("المهام تنجح");
+            case "up.won": return Tongue.T("فزنا بالمباراة!");
+            case "up.touch": return Tongue.T("دلّلتها");
+            case "up.back": return Tongue.T("رجعت إليها");
+            case "up.together": return Tongue.T("تستمتع معك");
+            case "up.event": return Tongue.Cap(Ev.Names[LastCause(true)]);
+            case "sad.event": return Tongue.Cap(Ev.Names[LastCause(false)]);
+            case "cross.event": return Tongue.Cap(Ev.Names[Angered]);
+            case "up": return Tongue.Cap("يوم جميل");
+            case "calm.drowsy": return (Tongue.English ? "Her energy is getting low (" : "طاقتها تنخفض (") + Get(Energy) + "%)";
+            case "calm.restless": return Tongue.T("الهدوء طال قليلاً");
+            case "calm.low": return Tongue.T("شيء عكّر خاطرها قبل قليل");
+            case "calm.content": return Tongue.T("كل شيء على ما يرام");
         }
-        return "يوم هادئ";
+        return Tongue.T("يوم هادئ");
     }
 
     /// <summary>What the user can do about it.</summary>
@@ -923,18 +922,18 @@ sealed class Mind {
         if (key.EndsWith(".own", StringComparison.Ordinal)) key = key.Substring(0, key.Length - 4);
         int dot = key.IndexOf('.');
         switch (key.StartsWith("calm", StringComparison.Ordinal) ? key : dot < 0 ? key : key.Substring(0, dot)) {
-            case "tired": return "خذ استراحة حقيقية، أو دعها تنام";
-            case "cross": return "امسح على رأسها بهدوء، وتهدأ وحدها";
-            case "sad": return "مسحة على رأسها، أو 3 نقرات لتلعب";
-            case "lonely": return "ربّت على رأسها أو امسح عليه";
-            case "bored": return "3 نقرات للعب، احملها، أو موسيقى";
-            case "up": return "استمر هكذا";
-            case "calm.drowsy": return "استراحة قريبة تفيدها";
-            case "calm.missing": return "ربّتة صغيرة تكفي";
-            case "calm.restless": return "العب معها قليلاً";
-            case "calm.low": return "مسحة على رأسها تفيد";
+            case "tired": return Tongue.T("خذ استراحة حقيقية، أو دعها تنام");
+            case "cross": return Tongue.T("امسح على رأسها بهدوء، وتهدأ وحدها");
+            case "sad": return Tongue.T("مسحة على رأسها، أو 3 نقرات لتلعب");
+            case "lonely": return Tongue.T("ربّت على رأسها أو امسح عليه");
+            case "bored": return Tongue.T("3 نقرات للعب، احملها، أو موسيقى");
+            case "up": return Tongue.T("استمر هكذا");
+            case "calm.drowsy": return Tongue.T("استراحة قريبة تفيدها");
+            case "calm.missing": return Tongue.T("ربّتة صغيرة تكفي");
+            case "calm.restless": return Tongue.T("العب معها قليلاً");
+            case "calm.low": return Tongue.T("مسحة على رأسها تفيد");
         }
-        return "لا تحتاج شيئاً الآن";
+        return Tongue.T("لا تحتاج شيئاً الآن");
     }
 
     /// <summary>
@@ -945,7 +944,7 @@ sealed class Mind {
         DateTime t = Clock();
         double rate = (Tire(fatigue, 1 / 60.0, lastDoing) - fatigue) * 60;
         double wave = OwnLife ? (Awake(t.AddMinutes(-1)) - Awake(t.AddMinutes(1))) * 30 : 0, all = rate + wave;
-        return (all > 0 ? "تنقص" : "تعود") + " ~" + Math.Round(Math.Abs(all)) + "/س (" + (Math.Abs(wave) > Math.Abs(rate) ? "موجة نشاطها" : Doing.Names[lastDoing]) + ")" + (Night(t) >= 10 ? " + ليل" : "");
+        return Tongue.T(all > 0 ? "تنقص" : "تعود") + " ~" + Math.Round(Math.Abs(all)) + (Tongue.English ? "/h (" : "/س (") + Tongue.T(Math.Abs(wave) > Math.Abs(rate) ? "موجة نشاطها" : Doing.Names[lastDoing]) + ")" + (Night(t) >= 10 ? " + " + Tongue.T("ليل") : "");
     }
 
     /// <summary>Whether a level rose (1) or fell (-1) noticeably in the last ten minutes or so.</summary>
@@ -953,9 +952,8 @@ sealed class Mind {
 
     /// <summary>"3 أيام معاً": the days together, in the number's own grammar.</summary>
     public static string Together(int days) {
-        if (days <= 1) return "أول يوم معاً";
-        if (days == 2) return "يومان معاً";
-        return days + (days % 100 >= 3 && days % 100 <= 10 ? " أيام معاً" : " يوماً معاً");
+        if (days <= 1) return Tongue.T("أول يوم معاً");
+        return Tongue.English ? days + " days together" : days == 2 ? "يومان معاً" : days + (days % 100 >= 3 && days % 100 <= 10 ? " أيام معاً" : " يوماً معاً");
     }
 
     /// <summary>What yesterday left in her mood today, in points.</summary>

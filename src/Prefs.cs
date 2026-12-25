@@ -21,18 +21,18 @@ sealed class Pref {
     public Func<string> Words;              // a note whose text follows the settings
     public float Tall; public Action<Graphics, RectangleF, float> Paint;
 
-    public static Pref Toggle(string title, string hint, Func<bool> on, Action<bool> turn) { return new Pref { Kind = Switch, Title = title, Hint = hint, On = on, Turn = turn }; }
-    public static Pref Among(string title, string[] names, Func<int> chosen, Action<int> choose) { return new Pref { Kind = Chips, Title = title, Names = names, Chosen = chosen, Choose = choose }; }
-    public static Pref Pictures(string title, string[] names, string[] hints, Bitmap[] art, Func<int> chosen, Action<int> choose) { return new Pref { Kind = Tiles, Title = title, Names = names, Hints = hints, Art = art, Chosen = chosen, Choose = choose }; }
-    public static Pref Do(string title, string hint, Action press) { return new Pref { Kind = Button, Title = title, Hint = hint, Press = press }; }
-    public static Pref Say(string text) { return new Pref { Kind = Note, Title = text }; }
+    public static Pref Toggle(string title, string hint, Func<bool> on, Action<bool> turn) { return new Pref { Kind = Switch, Title = Tongue.T(title), Hint = Tongue.T(hint), On = on, Turn = turn }; }
+    public static Pref Among(string title, string[] names, Func<int> chosen, Action<int> choose) { return new Pref { Kind = Chips, Title = Tongue.T(title), Names = Tongue.T(names), Chosen = chosen, Choose = choose }; }
+    public static Pref Pictures(string title, string[] names, string[] hints, Bitmap[] art, Func<int> chosen, Action<int> choose) { return new Pref { Kind = Tiles, Title = Tongue.T(title), Names = Tongue.T(names), Hints = Tongue.T(hints), Art = art, Chosen = chosen, Choose = choose }; }
+    public static Pref Do(string title, string hint, Action press) { return new Pref { Kind = Button, Title = Tongue.T(title), Hint = Tongue.T(hint), Press = press }; }
+    public static Pref Say(string text) { return new Pref { Kind = Note, Title = Tongue.T(text) }; }
     public static Pref Say(Func<string> words) { return new Pref { Kind = Note, Words = words }; }
-    public static Pref Group(string title) { return new Pref { Kind = Head, Title = title }; }
+    public static Pref Group(string title) { return new Pref { Kind = Head, Title = Tongue.T(title) }; }
     public static Pref Draw(float tall, Action<Graphics, RectangleF, float> paint) { return new Pref { Kind = Canvas, Tall = tall, Paint = paint }; }
     /// <summary>Usable only while this holds.</summary>
     public Pref When(Func<bool> live) { Live = live; return this; }
     /// <summary>For a choice among names: a line under its title.</summary>
-    public Pref With(string hint) { Hint = hint; return this; }
+    public Pref With(string hint) { Hint = Tongue.T(hint); return this; }
 }
 
 sealed class PrefPage {
@@ -41,7 +41,7 @@ sealed class PrefPage {
     public int Icon;
     public Pref[] Items;
     public bool Living;                     // it shows things that change by themselves: redrawn every second or two
-    public PrefPage(string name, int icon, string lead, params Pref[] items) { Name = name; Icon = icon; Lead = lead; Items = items; }
+    public PrefPage(string name, int icon, string lead, params Pref[] items) { Name = Tongue.T(name); Icon = icon; Lead = Tongue.T(lead); Items = items; }
 }
 
 /// <summary>
@@ -68,7 +68,7 @@ sealed class SettingsWindow : Form {
 
     public SettingsWindow(PrefPage[] pages, Bitmap face, Func<string> caption, Func<string> feeling, Icon icon) {
         this.pages = pages; this.face = face; this.caption = caption; this.feeling = feeling;
-        Text = "إعدادات أزوسا"; FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; MinimizeBox = false;
+        Text = Tongue.T("إعدادات أزوسا"); FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; MinimizeBox = false;
         StartPosition = FormStartPosition.CenterScreen; DoubleBuffered = true; KeyPreview = true; BackColor = Ground;
         if (icon != null) Icon = icon; else ShowIcon = false;
         Rectangle area = Screen.FromPoint(Cursor.Position).WorkingArea;       // the screen it will open on
@@ -79,7 +79,7 @@ sealed class SettingsWindow : Form {
         beat.Tick += delegate {
             if (!Visible || WindowState == FormWindowState.Minimized) return;
             int railWide = (int)(228 * s);
-            if (pages[page].Living) Invalidate(); else Invalidate(new Rectangle(ClientSize.Width - railWide, 0, railWide, ClientSize.Height));
+            if (pages[page].Living) Invalidate(); else Invalidate(new Rectangle(Tongue.English ? 0 : ClientSize.Width - railWide, 0, railWide, ClientSize.Height));
         };
         beat.Start();
     }
@@ -180,70 +180,71 @@ sealed class SettingsWindow : Form {
         g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit; g.InterpolationMode = InterpolationMode.HighQualityBicubic;
         hits.Clear();
         float rail = 228 * s, w = ClientSize.Width, h = ClientSize.Height;
-        using (var rtl = new StringFormat(StringFormatFlags.DirectionRightToLeft))
-        using (var one = new StringFormat(StringFormatFlags.DirectionRightToLeft | StringFormatFlags.NoWrap) { Trimming = StringTrimming.EllipsisCharacter })
-        using (var mid = new StringFormat(StringFormatFlags.DirectionRightToLeft | StringFormatFlags.NoWrap) { Alignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter })
+        var m = new Flip(new RectangleF(0, 0, w, h));          // everything below is placed as in Arabic, the rail on the right
+        using (var rtl = new StringFormat(Tongue.Flow))
+        using (var one = new StringFormat(Tongue.Flow | StringFormatFlags.NoWrap) { Trimming = StringTrimming.EllipsisCharacter })
+        using (var mid = new StringFormat(Tongue.Flow | StringFormatFlags.NoWrap) { Alignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter })
         using (var ink = new SolidBrush(Look.Ink)) using (var soft = new SolidBrush(Soft)) using (var white = new SolidBrush(Color.White)) {
             // ---------------------------------------------------------------- the rail
             var railBox = new RectangleF(w - rail, 0, rail, h);
-            using (var night = new LinearGradientBrush(railBox, Color.FromArgb(48, 38, 58), Look.Night, 90f)) g.FillRectangle(night, railBox);
+            using (var night = new LinearGradientBrush(m.Of(railBox), Color.FromArgb(48, 38, 58), Look.Night, 90f)) g.FillRectangle(night, m.Of(railBox));
             bool tight = h < 640 * s;           // a small screen: the picture gives way to the page names
             float cx = railBox.X + rail / 2, portrait = (tight ? 56 : 104) * s;
             var circle = new RectangleF(cx - portrait / 2, (tight ? 14 : 28) * s, portrait, portrait);
             var halo = circle; halo.Inflate(7 * s, 7 * s);
-            using (var glow = new SolidBrush(Color.FromArgb(34, Look.Rose))) g.FillEllipse(glow, halo);
-            using (var back = new SolidBrush(Blush)) g.FillEllipse(back, circle);
+            using (var glow = new SolidBrush(Color.FromArgb(34, Look.Rose))) g.FillEllipse(glow, m.Of(halo));
+            using (var back = new SolidBrush(Blush)) g.FillEllipse(back, m.Of(circle));
             if (face != null) {
                 using (var clipTo = new GraphicsPath()) {
-                    clipTo.AddEllipse(circle);
+                    clipTo.AddEllipse(m.Of(circle));
                     GraphicsState before = g.Save();
                     g.SetClip(clipTo, CombineMode.Intersect);
-                    g.DrawImage(face, circle);
+                    g.DrawImage(face, m.Of(circle));
                     g.Restore(before);
                 }
             }
-            using (var ring = new Pen(Look.Rose, 2.4f * s)) g.DrawEllipse(ring, circle);
+            using (var ring = new Pen(Look.Rose, 2.4f * s)) g.DrawEllipse(ring, m.Of(circle));
             float under = circle.Bottom + 10 * s;
-            if (!tight) { using (var name = Face(20, FontStyle.Bold)) g.DrawString("أزوسا", name, white, new RectangleF(railBox.X, circle.Bottom + 12 * s, rail, 30 * s), mid); under = circle.Bottom + 46 * s; }
+            if (!tight) { using (var name = Face(20, FontStyle.Bold)) g.DrawString(Tongue.Name, name, white, m.Of(new RectangleF(railBox.X, circle.Bottom + 12 * s, rail, 30 * s)), mid); under = circle.Bottom + 46 * s; }
             string mood = feeling != null ? feeling() : null;
             if (!string.IsNullOrEmpty(mood))
                 using (var small = Face(12.5f, FontStyle.Bold)) {
                     float wide = Math.Min(rail - 28 * s, g.MeasureString(mood, small).Width + 26 * s);
                     var pill = new RectangleF(cx - wide / 2, under, wide, 26 * s);
-                    using (var fill = new SolidBrush(Color.FromArgb(60, Look.Rose))) using (var shape = Look.Rounded(pill, 13 * s)) g.FillPath(fill, shape);
-                    using (var rose = new SolidBrush(Color.FromArgb(255, 214, 224))) g.DrawString(mood, small, rose, new RectangleF(pill.X + 4 * s, pill.Y + 4 * s, pill.Width - 8 * s, 18 * s), mid);
+                    using (var fill = new SolidBrush(Color.FromArgb(60, Look.Rose))) using (var shape = Look.Rounded(m.Of(pill), 13 * s)) g.FillPath(fill, shape);
+                    using (var rose = new SolidBrush(Color.FromArgb(255, 214, 224))) g.DrawString(mood, small, rose, m.Of(new RectangleF(pill.X + 4 * s, pill.Y + 4 * s, pill.Width - 8 * s, 18 * s)), mid);
                     under += 32 * s;
                 }
             if (!tight) using (var small = Face(12, FontStyle.Regular)) using (var dim = new SolidBrush(Color.FromArgb(190, 180, 200)))
-                g.DrawString(caption(), small, dim, new RectangleF(railBox.X + 8 * s, under, rail - 16 * s, 20 * s), mid);
+                g.DrawString(caption(), small, dim, m.Of(new RectangleF(railBox.X + 8 * s, under, rail - 16 * s, 20 * s)), mid);
             float navTop = under + (tight ? 4 : 36) * s, navStep = Math.Min(46 * s, (h - navTop - 44 * s) / pages.Length);
             using (var nav = Face(14.5f, FontStyle.Regular)) using (var navOn = Face(14.5f, FontStyle.Bold)) {
                 for (int i = 0; i < pages.Length; i++) {
                     var row = new RectangleF(railBox.X + 14 * s, navTop + i * navStep, rail - 28 * s, navStep - 6 * s);
                     bool on = i == page;
                     if (on || hover == hits.Count)
-                        using (var fill = new SolidBrush(Color.FromArgb(on ? 58 : 24, Look.Rose))) using (var shape = Look.Rounded(row, 10 * s)) g.FillPath(fill, shape);
-                    if (on) using (var bar = new SolidBrush(Look.Rose)) using (var shape = Look.Rounded(new RectangleF(row.Right - 4 * s, row.Y + 9 * s, 4 * s, row.Height - 18 * s), 2 * s)) g.FillPath(bar, shape);
+                        using (var fill = new SolidBrush(Color.FromArgb(on ? 58 : 24, Look.Rose))) using (var shape = Look.Rounded(m.Of(row), 10 * s)) g.FillPath(fill, shape);
+                    if (on) using (var bar = new SolidBrush(Look.Rose)) using (var shape = Look.Rounded(m.Of(new RectangleF(row.Right - 4 * s, row.Y + 9 * s, 4 * s, row.Height - 18 * s)), 2 * s)) g.FillPath(bar, shape);
                     float icon = 17 * s;
-                    Glyph(g, pages[i].Icon, new RectangleF(row.Right - 20 * s - icon, row.Y + (row.Height - icon) / 2, icon, icon), on ? Color.FromArgb(255, 200, 214) : Color.FromArgb(176, 164, 190));
-                    g.DrawString(pages[i].Name, on ? navOn : nav, white, new RectangleF(row.X + 8 * s, row.Y + (row.Height - 22 * s) / 2, row.Width - 56 * s, 24 * s), one);
-                    Add(row, i, -1, -1);
+                    Glyph(g, pages[i].Icon, m.Of(new RectangleF(row.Right - 20 * s - icon, row.Y + (row.Height - icon) / 2, icon, icon)), on ? Color.FromArgb(255, 200, 214) : Color.FromArgb(176, 164, 190));
+                    g.DrawString(pages[i].Name, on ? navOn : nav, white, m.Of(new RectangleF(row.X + 8 * s, row.Y + (row.Height - 22 * s) / 2, row.Width - 56 * s, 24 * s)), one);
+                    Add(m.Of(row), i, -1, -1);
                 }
             }
             using (var small = Face(11.5f, FontStyle.Regular)) using (var dim = new SolidBrush(Color.FromArgb(150, 140, 162)))
-                g.DrawString("كل تغيير يُحفظ ويُطبَّق فوراً", small, dim, new RectangleF(railBox.X + 8 * s, h - 32 * s, rail - 16 * s, 18 * s), mid);
+                g.DrawString(Tongue.T("كل تغيير يُحفظ ويُطبَّق فوراً"), small, dim, m.Of(new RectangleF(railBox.X + 8 * s, h - 32 * s, rail - 16 * s, 18 * s)), mid);
 
             // ---------------------------------------------------------------- the page
             PrefPage p = pages[page];
             float left = 34 * s, right = w - rail - 34 * s, width = right - left, pad = 18 * s, y = 28 * s - scroll;
             GraphicsState whole = g.Save();
-            g.SetClip(new RectangleF(0, 0, w - rail, h), CombineMode.Intersect);
-            using (var title = Face(26, FontStyle.Bold)) g.DrawString(p.Name, title, ink, new RectangleF(left, y, width, 38 * s), one);
-            using (var mark = new SolidBrush(Look.Rose)) using (var shape = Look.Rounded(new RectangleF(right - 34 * s, y + 42 * s, 34 * s, 3.5f * s), 2 * s)) g.FillPath(mark, shape);
+            g.SetClip(m.Of(new RectangleF(0, 0, w - rail, h)), CombineMode.Intersect);
+            using (var title = Face(26, FontStyle.Bold)) g.DrawString(p.Name, title, ink, m.Of(new RectangleF(left, y, width, 38 * s)), one);
+            using (var mark = new SolidBrush(Look.Rose)) using (var shape = Look.Rounded(m.Of(new RectangleF(right - 34 * s, y + 42 * s, 34 * s, 3.5f * s)), 2 * s)) g.FillPath(mark, shape);
             y += 54 * s;
             using (var lead = Face(13.5f, FontStyle.Regular)) {
                 float tall = g.MeasureString(p.Lead, lead, (int)width, rtl).Height;
-                g.DrawString(p.Lead, lead, soft, new RectangleF(left, y, width, tall + 2), rtl);
+                g.DrawString(p.Lead, lead, soft, m.Of(new RectangleF(left, y, width, tall + 2)), rtl);
                 y += tall + 16 * s;
             }
             using (var label = Face(14.5f, FontStyle.Bold)) using (var body = Face(14.5f, FontStyle.Regular)) using (var hint = Face(12, FontStyle.Regular)) using (var chip = Face(13.5f, FontStyle.Regular))
@@ -255,7 +256,7 @@ sealed class SettingsWindow : Form {
                         float tall = 0;
                         for (int k = i; k < p.Items.Length && Row(p.Items[k]); k++) tall += RowTall(g, p.Items[k], chip, width - 2 * pad);
                         var panel = new RectangleF(left, y, width, tall);
-                        using (var fill = new SolidBrush(Card)) using (var edge = new Pen(Line, 1)) using (var shape = Look.Rounded(panel, 14 * s)) { g.FillPath(fill, shape); g.DrawPath(edge, shape); }
+                        using (var fill = new SolidBrush(Card)) using (var edge = new Pen(Line, 1)) using (var shape = Look.Rounded(m.Of(panel), 14 * s)) { g.FillPath(fill, shape); g.DrawPath(edge, shape); }
                     }
                     bool last = i + 1 >= p.Items.Length || !Row(p.Items[i + 1]);
                     float inL = left + pad, inR = right - pad, inW = inR - inL;
@@ -264,21 +265,21 @@ sealed class SettingsWindow : Form {
                             float tall = RowTall(g, item, chip, inW);
                             var row = new RectangleF(left, y, width, tall);
                             bool on = item.On();
-                            g.DrawString(item.Title, body, live ? ink : faint, new RectangleF(inL + 62 * s, y + (item.Hint != null ? 8 : 12) * s, inW - 62 * s, 22 * s), one);
-                            if (item.Hint != null) g.DrawString(item.Hint, hint, live ? soft : faint, new RectangleF(inL + 62 * s, y + 31 * s, inW - 62 * s, 18 * s), one);
+                            g.DrawString(item.Title, body, live ? ink : faint, m.Of(new RectangleF(inL + 62 * s, y + (item.Hint != null ? 8 : 12) * s, inW - 62 * s, 22 * s)), one);
+                            if (item.Hint != null) g.DrawString(item.Hint, hint, live ? soft : faint, m.Of(new RectangleF(inL + 62 * s, y + 31 * s, inW - 62 * s, 18 * s)), one);
                             var pill = new RectangleF(inL, y + (tall - 24 * s) / 2, 44 * s, 24 * s);
-                            using (var fill = new SolidBrush(!live ? Color.FromArgb(236, 230, 234) : on ? Look.Rose : Off)) using (var shape = Look.Rounded(pill, 12 * s)) g.FillPath(fill, shape);
+                            using (var fill = new SolidBrush(!live ? Color.FromArgb(236, 230, 234) : on ? Look.Rose : Off)) using (var shape = Look.Rounded(m.Of(pill), 12 * s)) g.FillPath(fill, shape);
                             float knob = 18 * s;
-                            g.FillEllipse(white, on ? pill.X + 3 * s : pill.Right - knob - 3 * s, pill.Y + 3 * s, knob, knob);     // on is towards the reading side's end, as on a phone set to Arabic
-                            if (!last) g.DrawLine(rule, inL, y + tall, inR, y + tall);
-                            if (live) Add(row, -1, i, -1);
+                            g.FillEllipse(white, m.Of(new RectangleF(on ? pill.X + 3 * s : pill.Right - knob - 3 * s, pill.Y + 3 * s, knob, knob)));     // on is towards the end of the line, as on a phone in that language
+                            if (!last) g.DrawLine(rule, m.Of(inL), y + tall, m.Of(inR), y + tall);
+                            if (live) Add(m.Of(row), -1, i, -1);
                             y += tall;
                             break;
                         }
                         case Pref.Chips: {
                             float top = y;
-                            g.DrawString(item.Title, label, ink, new RectangleF(inL, y + 10 * s, inW, 22 * s), one);
-                            if (item.Hint != null) g.DrawString(item.Hint, hint, soft, new RectangleF(inL, y + 32 * s, inW, 18 * s), one);
+                            g.DrawString(item.Title, label, ink, m.Of(new RectangleF(inL, y + 10 * s, inW, 22 * s)), one);
+                            if (item.Hint != null) g.DrawString(item.Hint, hint, soft, m.Of(new RectangleF(inL, y + 32 * s, inW, 18 * s)), one);
                             y += (item.Hint != null ? 54 : 36) * s;
                             float x = inR; int chosen = item.Chosen();
                             for (int k = 0; k < item.Names.Length; k++) {
@@ -286,19 +287,19 @@ sealed class SettingsWindow : Form {
                                 if (x - wide < inL) { x = inR; y += 40 * s; }
                                 var box = new RectangleF(x - wide, y, wide, 32 * s);
                                 bool on = k == chosen;
-                                using (var shape = Look.Rounded(box, 16 * s)) {
+                                using (var shape = Look.Rounded(m.Of(box), 16 * s)) {
                                     if (on) using (var fill = new SolidBrush(live ? Look.Ink : Off)) g.FillPath(fill, shape);
                                     else {
                                         if (live && hover == hits.Count) using (var fill = new SolidBrush(Blush)) g.FillPath(fill, shape);
                                         using (var edge = new Pen(Off, 1.2f * s)) g.DrawPath(edge, shape);
                                     }
                                 }
-                                g.DrawString(item.Names[k], chip, on ? white : live ? ink : faint, new RectangleF(box.X, box.Y + 6 * s, box.Width, 20 * s), mid);
-                                if (live) Add(box, -1, i, k);
+                                g.DrawString(item.Names[k], chip, on ? white : live ? ink : faint, m.Of(new RectangleF(box.X, box.Y + 6 * s, box.Width, 20 * s)), mid);
+                                if (live) Add(m.Of(box), -1, i, k);
                                 x -= wide + 8 * s;
                             }
                             y = top + RowTall(g, item, chip, inW);
-                            if (!last) g.DrawLine(rule, inL, y, inR, y);
+                            if (!last) g.DrawLine(rule, m.Of(inL), y, m.Of(inR), y);
                             break;
                         }
                         case Pref.Tiles: {
@@ -308,29 +309,29 @@ sealed class SettingsWindow : Form {
                                 var box = new RectangleF(right - (k + 1) * wide - k * gap, y, wide, tall);
                                 var pictureBox = new RectangleF(box.X, box.Y, box.Width, art);
                                 bool on = k == chosen;
-                                using (var shape = Look.Rounded(pictureBox, 14 * s)) {
-                                    using (var fill = new LinearGradientBrush(pictureBox, on ? Color.FromArgb(254, 232, 238) : Color.White, on ? Color.FromArgb(251, 212, 222) : Blush, 90f)) g.FillPath(fill, shape);
+                                using (var shape = Look.Rounded(m.Of(pictureBox), 14 * s)) {
+                                    using (var fill = new LinearGradientBrush(m.Of(pictureBox), on ? Color.FromArgb(254, 232, 238) : Color.White, on ? Color.FromArgb(251, 212, 222) : Blush, 90f)) g.FillPath(fill, shape);
                                     Bitmap picture = item.Art != null && k < item.Art.Length ? item.Art[k] : null;
                                     if (picture != null) {
                                         float room = art - 12 * s, zoom = Math.Min((wide - 12 * s) / picture.Width, room / picture.Height);
                                         float pw = picture.Width * zoom, ph = picture.Height * zoom;
                                         GraphicsState before = g.Save();
                                         g.SetClip(shape, CombineMode.Intersect);
-                                        g.DrawImage(picture, pictureBox.X + (wide - pw) / 2, pictureBox.Bottom - ph, pw, ph);
+                                        g.DrawImage(picture, m.Of(new RectangleF(pictureBox.X + (wide - pw) / 2, pictureBox.Bottom - ph, pw, ph)));
                                         g.Restore(before);
                                     }
                                     using (var edge = new Pen(on ? Look.Rose : hover == hits.Count ? Off : Line, (on ? 2.6f : 1.2f) * s)) g.DrawPath(edge, shape);
                                 }
                                 if (on) {       // a tick in the corner: the choice is not told by colour alone
-                                    var dot = new RectangleF(pictureBox.X + 9 * s, pictureBox.Y + 9 * s, 22 * s, 22 * s);
+                                    RectangleF dot = m.Of(new RectangleF(pictureBox.X + 9 * s, pictureBox.Y + 9 * s, 22 * s, 22 * s));
                                     using (var fill = new SolidBrush(Look.Rose)) g.FillEllipse(fill, dot);
                                     using (var tick = new Pen(Color.White, 2.2f * s) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
                                         g.DrawLines(tick, new[] { new PointF(dot.X + 6 * s, dot.Y + 11.5f * s), new PointF(dot.X + 9.8f * s, dot.Y + 15 * s), new PointF(dot.X + 16 * s, dot.Y + 7.5f * s) });
                                 }
-                                g.DrawString(item.Names[k], label, ink, new RectangleF(box.X, pictureBox.Bottom + 8 * s, wide, 22 * s), mid);
-                                using (var wrap = new StringFormat(StringFormatFlags.DirectionRightToLeft) { Alignment = StringAlignment.Center })
-                                    g.DrawString(item.Hints[k], hint, soft, new RectangleF(box.X, pictureBox.Bottom + 31 * s, wide, 36 * s), wrap);
-                                Add(box, -1, i, k);
+                                g.DrawString(item.Names[k], label, ink, m.Of(new RectangleF(box.X, pictureBox.Bottom + 8 * s, wide, 22 * s)), mid);
+                                using (var wrap = new StringFormat(Tongue.Flow) { Alignment = StringAlignment.Center })
+                                    g.DrawString(item.Hints[k], hint, soft, m.Of(new RectangleF(box.X, pictureBox.Bottom + 31 * s, wide, 36 * s)), wrap);
+                                Add(m.Of(box), -1, i, k);
                             }
                             y += tall + 8 * s;
                             break;
@@ -338,33 +339,33 @@ sealed class SettingsWindow : Form {
                         case Pref.Button: {
                             float tall = 56 * s, wide = g.MeasureString(item.Title, chip).Width + 34 * s;
                             var box = new RectangleF(inL, y + 11 * s, wide, 34 * s);
-                            using (var shape = Look.Rounded(box, 9 * s)) {
+                            using (var shape = Look.Rounded(m.Of(box), 9 * s)) {
                                 if (hover == hits.Count) using (var fill = new SolidBrush(Blush)) g.FillPath(fill, shape);
                                 using (var edge = new Pen(Deep, 1.3f * s)) g.DrawPath(edge, shape);
                             }
-                            using (var deep = new SolidBrush(Deep)) g.DrawString(item.Title, chip, deep, new RectangleF(box.X, box.Y + 7 * s, box.Width, 20 * s), mid);
-                            if (item.Hint != null) g.DrawString(item.Hint, body, ink, new RectangleF(box.Right + 14 * s, y + 17 * s, inR - box.Right - 14 * s, 22 * s), one);
-                            if (!last) g.DrawLine(rule, inL, y + tall, inR, y + tall);
-                            Add(box, -1, i, -1);
+                            using (var deep = new SolidBrush(Deep)) g.DrawString(item.Title, chip, deep, m.Of(new RectangleF(box.X, box.Y + 7 * s, box.Width, 20 * s)), mid);
+                            if (item.Hint != null) g.DrawString(item.Hint, body, ink, m.Of(new RectangleF(box.Right + 14 * s, y + 17 * s, inR - box.Right - 14 * s, 22 * s)), one);
+                            if (!last) g.DrawLine(rule, m.Of(inL), y + tall, m.Of(inR), y + tall);
+                            Add(m.Of(box), -1, i, -1);
                             y += tall;
                             break;
                         }
                         case Pref.Head: {
                             y += (i == 0 ? 0 : 16 * s);
-                            g.DrawString(item.Title, head, soft, new RectangleF(left + 4 * s, y, width - 8 * s, 20 * s), one);
+                            g.DrawString(item.Title, head, soft, m.Of(new RectangleF(left + 4 * s, y, width - 8 * s, 20 * s)), one);
                             y += 26 * s;
                             break;
                         }
                         case Pref.Canvas: {
                             var box = new RectangleF(left, y, width, item.Tall * s);
-                            item.Paint(g, box, s);
+                            item.Paint(g, m.Of(box), s);
                             y += box.Height + 8 * s;
                             break;
                         }
                         default: {
                             string text = item.Words != null ? item.Words() : item.Title;
                             float tall = g.MeasureString(text, hint, (int)(width - 8 * s), rtl).Height;
-                            g.DrawString(text, hint, soft, new RectangleF(left + 4 * s, y + 8 * s, width - 8 * s, tall + 2), rtl);
+                            g.DrawString(text, hint, soft, m.Of(new RectangleF(left + 4 * s, y + 8 * s, width - 8 * s, tall + 2)), rtl);
                             y += tall + 14 * s;
                             break;
                         }
@@ -384,7 +385,7 @@ sealed class SettingsWindow : Form {
             }
             if (overflow > 0) {         // where in the page we are
                 float track = h - 24 * s, bar = Math.Max(36 * s, track * h / (h + overflow));
-                using (var fill = new SolidBrush(Color.FromArgb(70, Soft))) using (var shape = Look.Rounded(new RectangleF(6 * s, 12 * s + (track - bar) * Math.Min(1, scroll / overflow), 4 * s, bar), 2 * s)) g.FillPath(fill, shape);
+                using (var fill = new SolidBrush(Color.FromArgb(70, Soft))) using (var shape = Look.Rounded(m.Of(new RectangleF(6 * s, 12 * s + (track - bar) * Math.Min(1, scroll / overflow), 4 * s, bar)), 2 * s)) g.FillPath(fill, shape);
             }
         }
         if (scroll > overflow) { scroll = overflow; Invalidate(); }
@@ -426,7 +427,8 @@ sealed class SettingsWindow : Form {
     }
 
     protected override bool ProcessCmdKey(ref Message message, Keys key) {
-        int step = key == Keys.Tab || key == Keys.Down || key == Keys.Left ? 1 : key == (Keys.Tab | Keys.Shift) || key == Keys.Up || key == Keys.Right ? -1 : 0;
+        Keys on = Tongue.English ? Keys.Right : Keys.Left, back = Tongue.English ? Keys.Left : Keys.Right;         // onwards is the way the text runs
+        int step = key == Keys.Tab || key == Keys.Down || key == on ? 1 : key == (Keys.Tab | Keys.Shift) || key == Keys.Up || key == back ? -1 : 0;
         if (step != 0 && hits.Count > 0) {
             keys = true;
             focus = focus < 0 ? (step > 0 ? 0 : hits.Count - 1) : (focus + step + hits.Count) % hits.Count;
@@ -443,6 +445,9 @@ sealed class SettingsWindow : Form {
         if (key == Keys.Escape) { Close(); return true; }
         return base.ProcessCmdKey(ref message, key);
     }
+
+    /// <summary>The page on show, kept when the window is opened anew in another language.</summary>
+    public int Page { get { return page; } set { page = Math.Max(0, Math.Min(pages.Length - 1, value)); scroll = 0; } }
 
     /// <summary>
     /// The window as it is drawn, one picture per page (for checking the look without a screenshot of the desktop).

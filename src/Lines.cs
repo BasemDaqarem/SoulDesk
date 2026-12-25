@@ -16,6 +16,9 @@ static class Lines {
         { "back.up", new[] { "Welcome back! \u266A", "Yay, you're here!" } },
         { "back.sleepy", new[] { "Oh... welcome back... *yawn*", "Mm... there you are... *yawn*", "Hi... I was half asleep." } },
         { "back.cross", new[] { "Oh. You're back.", "Hm. Hello again.", "You're back. I'm still grumpy, though." } },
+        // {name}: what the user calls her.
+        { "meet", new[] { "I'm {name}. Nice to meet you!", "I'm {name}. Let's be friends!" } },
+        { "renamed", new[] { "{name}? I like it!", "Hi, I'm {name} now!", "{name}... that's me! Hehe." } },
         { "missed", new[] { "All done while you were away!", "It finished while you were gone!", "Good news: it finished!" } },
         { "start", new[] { "Let's get to work!", "Let me think...", "Here we go!", "Hmm, let's see...", "Okay, thinking cap on!", "New task! On it!", "Let me look at this.", "Ooh, what do we have here?", "Sleeves up!", "Okay, okay, I'm on it!", "A fresh one! Let's see." } },
         { "start.up", new[] { "Let's go, let's go!", "Ooh, a new one!", "Yes! Let's do this!" } },

@@ -32,9 +32,9 @@ sealed partial class Azusa {
     void SetHook(bool on) {
         string error = ClaudeHook.Set(on, System.Windows.Forms.Application.ExecutablePath);
         if (error != null)
-            System.Windows.Forms.MessageBox.Show("تعذّر تعديل إعدادات Claude Code، ولم يتغير شيء.\n\n" + error, "Azusa", System.Windows.Forms.MessageBoxButtons.OK,
+            System.Windows.Forms.MessageBox.Show(Tongue.T("تعذّر تعديل إعدادات Claude Code، ولم يتغير شيء.") + "\n\n" + error, Tongue.Name, System.Windows.Forms.MessageBoxButtons.OK,
                 System.Windows.Forms.MessageBoxIcon.Warning, System.Windows.Forms.MessageBoxDefaultButton.Button1,
-                System.Windows.Forms.MessageBoxOptions.RightAlign | System.Windows.Forms.MessageBoxOptions.RtlReading);
+                Tongue.Box);
         hook = ClaudeHook.Installed();
         agents.Infer = !hook;
     }
@@ -42,16 +42,16 @@ sealed partial class Azusa {
     /// <summary>A small window to choose the day she says happy birthday.</summary>
     void AskBirthday() {
         using (var form = new System.Windows.Forms.Form {
-            Text = "عيد ميلادي", FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false,
+            Text = Tongue.T("عيد ميلادي"), FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false,
             StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen, TopMost = true, ClientSize = new System.Drawing.Size(300, 110),
-            RightToLeft = System.Windows.Forms.RightToLeft.Yes, RightToLeftLayout = true, Font = new System.Drawing.Font("Segoe UI", 10f) }) {
+            RightToLeft = Tongue.Side, RightToLeftLayout = !Tongue.English, Font = new System.Drawing.Font("Segoe UI", 10f) }) {
             var pick = new System.Windows.Forms.DateTimePicker {
                 Format = System.Windows.Forms.DateTimePickerFormat.Custom, CustomFormat = "dd MMMM", ShowUpDown = true,
                 Location = new System.Drawing.Point(20, 18), Width = 260 };
             DateTime saved;
             if (DateTime.TryParseExact("2024-" + settings.Text("birthday", ""), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out saved)) pick.Value = saved;
-            var save = new System.Windows.Forms.Button { Text = "حفظ", DialogResult = System.Windows.Forms.DialogResult.OK, Location = new System.Drawing.Point(20, 62), Size = new System.Drawing.Size(120, 32) };
-            var clear = new System.Windows.Forms.Button { Text = "مسح", DialogResult = System.Windows.Forms.DialogResult.Abort, Location = new System.Drawing.Point(160, 62), Size = new System.Drawing.Size(120, 32) };
+            var save = new System.Windows.Forms.Button { Text = Tongue.T("حفظ"), DialogResult = System.Windows.Forms.DialogResult.OK, Location = new System.Drawing.Point(20, 62), Size = new System.Drawing.Size(120, 32) };
+            var clear = new System.Windows.Forms.Button { Text = Tongue.T("مسح"), DialogResult = System.Windows.Forms.DialogResult.Abort, Location = new System.Drawing.Point(160, 62), Size = new System.Drawing.Size(120, 32) };
             form.Controls.Add(pick); form.Controls.Add(save); form.Controls.Add(clear);
             form.AcceptButton = save;
             System.Windows.Forms.DialogResult answer = form.ShowDialog();

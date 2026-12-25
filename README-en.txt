@@ -1,0 +1,74 @@
+﻿Azusa | a companion for your desktop
+(بالعربية: README.txt)
+
+Installing
+  Run the setup file. It needs no administrator rights. It asks for the language, and for the name you want to call her
+  (or keep the one she has).
+  Windows may show a blue window: "Windows protected your PC", unknown publisher. The reason is that the program has no paid
+  digital signature, so Windows does not know who made it. It does not mean that a virus was found, and it does not mean that
+  the file was checked and found safe.
+  If you got the file straight from its maker and trust it: "More info", then "Run anyway".
+  If it came from somewhere else, do not run it; ask its maker for it.
+  Your browser may warn you too. With Smart App Control turned on in Windows 11 it may be blocked without a button to run it.
+  She runs on Windows 10 and 11 (64-bit) and needs no internet. Remove her from Apps in the Windows settings.
+
+With the mouse
+  One click           She answers, depending on where you click, her nature and her feeling.
+  Two clicks          A heart; two more after the heart, a dance. A warm smile when she is sad or tired.
+  Three clicks        She plays or laughs. Too much clicking annoys her (each nature has its own patience).
+  Stroking her head   Move the pointer left and right over her head without pressing: she is happy and your bond grows.
+  A long press        She is uneasy and asks to be let go.
+  Drag sideways       She walks with you. Stop and she stops; turn and she turns. A very fast pull lifts her off the ground.
+  Drag up or down     You carry her. Shaking makes her dizzy.
+  Throw               Let go with a fast hand: she flies and bounces off the edge of the screen. A light toss amuses her,
+                      a hard throw annoys her.
+  Mouse wheel         Makes her larger or smaller.
+  Right click         The menu: mood panel, actions, settings, language, pause, close.
+  Two clicks on her icon next to the clock bring her back to the corner of the main screen.
+
+Settings
+  One window with nine pages: Right now, Meet her, Focus, Assistants, Personality, Appearance, Reactions, System, Privacy.
+  Every change is saved and applied at once.
+  Language: the menu, the settings and the mood panel in Arabic or English, on the page "System" or from the menu.
+  In her speech bubbles she always speaks English.
+  Her name: the button "Her name" on the page "Meet her". Up to 20 letters, in any language.
+  Focus: when an assistant, a film and a match all run at once, you choose whom she stays with.
+  Reactions: each kind of event on the computer has a switch of its own.
+
+What she does by herself
+  Greets you by the time of day, gets bored when you are away, sits down, falls asleep, and wakes when you return.
+  Follows Codex and Claude Code on this computer: thinks when a task starts, works at her laptop, celebrates when it is done,
+  is sorry when it fails, and waves when the assistant seems to wait for you.
+  Sits down with popcorn when you play a video, dances to music, reads beside you while a PDF or Word file is open.
+  Trains with her sword during a League of Legends match and reacts to what happens in it (visible in Borderless mode only;
+  clicks go through her to the game).
+  Notices copying, cutting and pasting, the charger, the network, USB drives, headphones and finished downloads.
+  Reminds you of a break after long work and of bedtime when it is late. Knows your birthday if you enter it.
+  When nothing happens she lives little stories that fit her feeling: 103 of them, not repeated soon.
+
+Her feelings and her nature
+  Eight feelings: calm, happy, excited, bored, longing, sad, tired, annoyed. What you do turns them at once, and every few
+  minutes a small moment of her own comes along: a funny memory, a new idea, a puzzle she cannot solve.
+  "Why" and "What helps" in the mood panel tell you where a feeling comes from. You never have to do anything: each one passes.
+    Sad: stroke her head, or three clicks to play.         Longing: pat or stroke her head.
+    Bored: three clicks, carry her, or play some music.    Tired: a real break, or let her sleep.
+    Annoyed: stroke her head gently, or leave her alone.
+  Her energy follows your day: about a third goes in an hour with you, and a real break brings it back.
+  Seven natures (dynamic, shy, cheerful, caring, moody, diligent, sleepy) differ in what they like, how fast they tire and
+  how much they can take.
+
+Privacy
+  Nothing leaves the computer. The only connection is to League of Legends on this same computer, during a match.
+  Pasting can only be known from the keyboard: Windows hands her every key press for this, she looks at five keys
+  (C, X, V, Insert, Delete) and drops every other one at once. What you type or copy is never read, kept or sent.
+  (A security program may point out this kind of watching in a program without a signature.)
+  Turning off "Copying, pasting and reading" stops the watching altogether.
+  Window titles are read only to know the kind of what is in front of you: a document, a film, a game, a call. Not recorded.
+  From Codex and Claude Code only the kind of each new line in their local files is read, never what you or they write.
+  "Instant notice from Claude Code" adds one line to Claude Code's own settings; turning it off or removing her takes it away.
+
+Files beside the program
+  settings.txt   Your choices, her language, name, place, mood and memory. Delete it to start afresh.
+  setup.txt      What you chose while installing; taken over at the first start, then deleted.
+  signals.txt    A small signal from Claude Code when it asks for permission (only with the instant notice).
+  azusa.log      Written only when something goes wrong.

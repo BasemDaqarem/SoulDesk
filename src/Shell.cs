@@ -12,24 +12,25 @@ sealed partial class Azusa {
     MoodPanel panel;
 
     void BuildMenu() {
-        menu = new ContextMenuStrip { RightToLeft = RightToLeft.Yes };
-        var moodItem = new ToolStripMenuItem("لوحة المزاج");
+        menu = new ContextMenuStrip { RightToLeft = Tongue.Side };
+        var moodItem = new ToolStripMenuItem(Tongue.T("لوحة المزاج"));
         moodItem.Click += delegate { TogglePanel(moodItem); };
         menu.Items.Add(moodItem);
 
-        ToolStripMenuItem actions = new ToolStripMenuItem("الحركات"), brief = new ToolStripMenuItem("حركات قصيرة");      // the short movements have a list of their own: one list of all would not fit on the screen
+        ToolStripMenuItem actions = new ToolStripMenuItem(Tongue.T("الحركات")), brief = new ToolStripMenuItem(Tongue.T("حركات قصيرة"));      // the short movements have a list of their own: one list of all would not fit on the screen
         for (int i = 1; i <= Act.Count; i++) {
             int k = i;
             if (k == Act.Drag) continue;
-            (k > Act.Files ? brief : actions).DropDownItems.Add(Act.Names[k], null, delegate { asleep = false; Play(k, null); if (k == Act.Sleep) sleptAt = clock.ElapsedMilliseconds; });
+            (k > Act.Files ? brief : actions).DropDownItems.Add(Tongue.Cap(Act.Names[k]), null, delegate { asleep = false; Play(k, null); if (k == Act.Sleep) sleptAt = clock.ElapsedMilliseconds; });
         }
         actions.DropDownItems.Add(brief);
         menu.Items.Add(actions);
 
-        menu.Items.Add("الإعدادات…", null, delegate { ShowSettings(); });
+        menu.Items.Add(Tongue.T("الإعدادات…"), null, delegate { ShowSettings(); });
+        menu.Items.Add(Tongue.English ? "العربية" : "English", null, delegate { SetLanguage(!Tongue.English); });        // the other one, in its own words: found by someone who cannot read this one
         menu.Items.Add(new ToolStripSeparator());
-        Option("إيقاف مؤقت", () => paused, v => { paused = v; if (pacer != null) pacer.Now(); });
-        menu.Items.Add("إغلاق", null, delegate { Close(); });
+        Option(Tongue.T("إيقاف مؤقت"), () => paused, v => { paused = v; if (pacer != null) pacer.Now(); });
+        menu.Items.Add(Tongue.T("إغلاق"), null, delegate { Close(); });
     }
 
     void Option(string label, Func<bool> read, Action<bool> write) {
@@ -75,71 +76,74 @@ sealed partial class Azusa {
 
     /// <summary>How she is right now, drawn on the first page of the settings: her picture, the feeling in a word, why, what helps, and the levels behind it.</summary>
     void DrawState(Graphics g, RectangleF box, float s) {
+        var m = new Flip(box);
         int feeling = mind.Feeling;
         int[] pose = { Act.Idle, Act.Glad, Act.Cheer, Act.Bored, Act.Sit, Act.Error, Act.Bored, Act.Scold };
         int act = asleep ? Act.Sleep : Working ? Act.Work : Watching ? Act.Watch : pose[feeling];
-        using (var rtl = new StringFormat(StringFormatFlags.DirectionRightToLeft))
-        using (var one = new StringFormat(StringFormatFlags.DirectionRightToLeft | StringFormatFlags.NoWrap) { Trimming = StringTrimming.EllipsisCharacter })
+        using (var rtl = new StringFormat(Tongue.Flow))
+        using (var one = new StringFormat(Tongue.Flow | StringFormatFlags.NoWrap) { Trimming = StringTrimming.EllipsisCharacter })
+        using (var far = new StringFormat(StringFormatFlags.NoWrap) { Alignment = Tongue.English ? StringAlignment.Far : StringAlignment.Near })
         using (var ink = new SolidBrush(Look.Ink)) using (var soft = new SolidBrush(SettingsWindow.Soft)) using (var deep = new SolidBrush(SettingsWindow.Deep))
         using (var edge = new Pen(SettingsWindow.Line, 1)) {
             // Her picture, in the pose of the moment.
             var stage = new RectangleF(box.X, box.Y, 190 * s, box.Height);
-            using (var shape = Look.Rounded(stage, 16 * s)) {
-                using (var fill = new System.Drawing.Drawing2D.LinearGradientBrush(stage, Color.FromArgb(254, 236, 241), Color.FromArgb(249, 214, 224), 90f)) g.FillPath(fill, shape);
+            using (var shape = Look.Rounded(m.Of(stage), 16 * s)) {
+                using (var fill = new System.Drawing.Drawing2D.LinearGradientBrush(m.Of(stage), Color.FromArgb(254, 236, 241), Color.FromArgb(249, 214, 224), 90f)) g.FillPath(fill, shape);
                 Bitmap shot = null;
                 try { shot = Shot(act); } catch (Exception error) { Log.Write("settings picture", error); }
                 if (shot != null) {
                     float zoom = Math.Min((stage.Width - 10 * s) / shot.Width, (stage.Height - 14 * s) / shot.Height), pw = shot.Width * zoom, ph = shot.Height * zoom;
                     System.Drawing.Drawing2D.GraphicsState before = g.Save();
                     g.SetClip(shape, System.Drawing.Drawing2D.CombineMode.Intersect);
-                    g.DrawImage(shot, stage.X + (stage.Width - pw) / 2, stage.Bottom - ph, pw, ph);
+                    g.DrawImage(shot, m.Of(new RectangleF(stage.X + (stage.Width - pw) / 2, stage.Bottom - ph, pw, ph)));
                     g.Restore(before);
                 }
             }
             // The feeling and its reason.
             var card = new RectangleF(stage.Right + 14 * s, box.Y, box.Right - stage.Right - 14 * s, box.Height);
-            using (var fill = new SolidBrush(SettingsWindow.Card)) using (var shape = Look.Rounded(card, 16 * s)) { g.FillPath(fill, shape); g.DrawPath(edge, shape); }
+            using (var fill = new SolidBrush(SettingsWindow.Card)) using (var shape = Look.Rounded(m.Of(card), 16 * s)) { g.FillPath(fill, shape); g.DrawPath(edge, shape); }
             float left = card.X + 20 * s, width = card.Width - 40 * s, y = card.Y + 16 * s;
             using (var small = SettingsWindow.Face(12.5f, FontStyle.Regular, s)) using (var big = SettingsWindow.Face(25, FontStyle.Bold, s)) using (var body = SettingsWindow.Face(13.5f, FontStyle.Regular, s))
             using (var bold = SettingsWindow.Face(13, FontStyle.Bold, s)) using (var tiny = SettingsWindow.Face(11.5f, FontStyle.Regular, s)) {
-                g.DrawString("تشعر الآن", small, soft, new RectangleF(left, y, width, 18 * s), one);
-                g.DrawString(MoodPanel.Word(mind, Working, asleep), big, ink, new RectangleF(left, y + 18 * s, width, 36 * s), one);
-                g.DrawString(mind.Why(), body, soft, new RectangleF(left, y + 58 * s, width, 20 * s), one);
-                g.DrawString("ما يساعدها: " + mind.Help(), body, deep, new RectangleF(left, y + 80 * s, width, 20 * s), one);
+                g.DrawString(Tongue.T("تشعر الآن"), small, soft, m.Of(new RectangleF(left, y, width, 18 * s)), one);
+                g.DrawString(MoodPanel.Word(mind, Working, asleep), big, ink, m.Of(new RectangleF(left, y + 18 * s, width, 36 * s)), one);
+                g.DrawString(mind.Why(), body, soft, m.Of(new RectangleF(left, y + 58 * s, width, 20 * s)), one);
+                g.DrawString(Tongue.T("ما يساعدها:") + " " + mind.Help(), body, deep, m.Of(new RectangleF(left, y + 80 * s, width, 20 * s)), one);
                 y += 112 * s;
-                g.DrawLine(edge, left, y, left + width, y);
+                g.DrawLine(edge, m.Of(left), y, m.Of(left + width), y);
                 y += 12 * s;
                 // The levels, three to a column.
                 float gap = 22 * s, column = (width - gap) / 2;
                 for (int i = 0; i < Mind.Levels; i++) {
                     float x = left + (i < 3 ? column + gap : 0), top = y + (i % 3) * 40 * s;
                     int value = mind.Get(i), trend = mind.Trend(i);
-                    g.DrawString(Mind.LevelNames[i], bold, ink, new RectangleF(x, top, column, 18 * s), one);
+                    g.DrawString(Tongue.T(Mind.LevelNames[i]), bold, ink, m.Of(new RectangleF(x, top, column, 18 * s)), one);
                     using (var tint = new SolidBrush(Shade(Look.Levels[i])))
-                        g.DrawString(value + "%" + (trend > 0 ? " \u2191" : trend < 0 ? " \u2193" : ""), bold, tint, x, top);
+                        g.DrawString(value + "%" + (trend > 0 ? " \u2191" : trend < 0 ? " \u2193" : ""), bold, tint, m.Of(new RectangleF(x, top, column, 18 * s)), far);
                     var track = new RectangleF(x, top + 23 * s, column, 7 * s);
-                    using (var back = new SolidBrush(Color.FromArgb(243, 234, 238))) using (var path = Look.Rounded(track, 3.5f * s)) g.FillPath(back, path);
+                    using (var back = new SolidBrush(Color.FromArgb(243, 234, 238))) using (var path = Look.Rounded(m.Of(track), 3.5f * s)) g.FillPath(back, path);
                     float fill = Math.Max(7 * s, column * value / 100f);
-                    if (value > 0) using (var tint = new SolidBrush(Look.Levels[i])) using (var path = Look.Rounded(new RectangleF(track.Right - fill, track.Y, fill, track.Height), 3.5f * s)) g.FillPath(tint, path);
+                    if (value > 0) using (var tint = new SolidBrush(Look.Levels[i])) using (var path = Look.Rounded(m.Of(new RectangleF(track.Right - fill, track.Y, fill, track.Height)), 3.5f * s)) g.FillPath(tint, path);
                 }
                 y += 3 * 40 * s + 2 * s;
-                g.DrawLine(edge, left, y, left + width, y);
+                g.DrawLine(edge, m.Of(left), y, m.Of(left + width), y);
                 y += 10 * s;
                 double echo = mind.Echo;
-                string energy = asleep ? "الطاقة تعود وهي نائمة" : "الطاقة " + mind.EnergyNote();
-                g.DrawString(energy + (Math.Abs(echo) >= 1 ? "   ·   أثر أمس: " + (echo > 0 ? "يوم جميل" : "يوم صعب") : ""), tiny, soft, new RectangleF(left, y, width, 18 * s), one);
-                g.DrawString(mind.CauseCount > 0 ? "آخر ما أثّر فيها: " + mind.CauseText(0) : "لم يحدث شيء بعد منذ تشغيلها", tiny, soft, new RectangleF(left, y + 20 * s, width, 18 * s), one);
+                string energy = asleep ? Tongue.T("الطاقة تعود وهي نائمة") : Tongue.T("الطاقة") + " " + mind.EnergyNote();
+                g.DrawString(energy + (Math.Abs(echo) >= 1 ? "   ·   " + Tongue.T("أثر أمس:") + " " + Tongue.T(echo > 0 ? "يوم جميل" : "يوم صعب") : ""), tiny, soft, m.Of(new RectangleF(left, y, width, 18 * s)), one);
+                g.DrawString(mind.CauseCount > 0 ? Tongue.T("آخر ما أثّر فيها:") + " " + mind.CauseText(0) : Tongue.T("لم يحدث شيء بعد منذ تشغيلها"), tiny, soft, m.Of(new RectangleF(left, y + 20 * s, width, 18 * s)), one);
             }
         }
     }
 
     /// <summary>The top of the page about her: her picture waving, and who she is in a few lines.</summary>
     void DrawHello(Graphics g, RectangleF box, float s) {
-        using (var rtl = new StringFormat(StringFormatFlags.DirectionRightToLeft))
-        using (var one = new StringFormat(StringFormatFlags.DirectionRightToLeft | StringFormatFlags.NoWrap) { Trimming = StringTrimming.EllipsisCharacter })
+        var m = new Flip(box);
+        using (var rtl = new StringFormat(Tongue.Flow))
+        using (var one = new StringFormat(Tongue.Flow | StringFormatFlags.NoWrap) { Trimming = StringTrimming.EllipsisCharacter })
         using (var ink = new SolidBrush(Look.Ink)) using (var soft = new SolidBrush(SettingsWindow.Soft)) using (var deep = new SolidBrush(SettingsWindow.Deep)) {
-            using (var shape = Look.Rounded(box, 16 * s)) {
-                using (var fill = new System.Drawing.Drawing2D.LinearGradientBrush(box, Color.FromArgb(254, 238, 243), Color.FromArgb(250, 220, 229), 0f)) g.FillPath(fill, shape);
+            using (var shape = Look.Rounded(m.Of(box), 16 * s)) {
+                using (var fill = new System.Drawing.Drawing2D.LinearGradientBrush(m.Of(box), Color.FromArgb(254, 238, 243), Color.FromArgb(250, 220, 229), 0f)) g.FillPath(fill, shape);
                 Bitmap shot = null;
                 try {
                     if (!shots.TryGetValue(-Act.Greet, out shot)) { shot = SettingsWindow.Picture(clips[Act.Greet], 86, 520, scratch); shots[-Act.Greet] = shot; }
@@ -148,16 +152,16 @@ sealed partial class Azusa {
                     float zoom = (box.Height * 1.55f) / shot.Height, pw = shot.Width * zoom, ph = shot.Height * zoom;      // from the waist up: the wave and the smile
                     System.Drawing.Drawing2D.GraphicsState before = g.Save();
                     g.SetClip(shape, System.Drawing.Drawing2D.CombineMode.Intersect);
-                    g.DrawImage(shot, box.X + 14 * s, box.Y + 8 * s, pw, ph);
+                    g.DrawImage(shot, m.Of(new RectangleF(box.X + 14 * s, box.Y + 8 * s, pw, ph)));
                     g.Restore(before);
                 }
             }
             float left = box.X + 210 * s, width = box.Right - 24 * s - left;
             using (var big = SettingsWindow.Face(23, FontStyle.Bold, s)) using (var body = SettingsWindow.Face(13.5f, FontStyle.Regular, s)) using (var small = SettingsWindow.Face(12.5f, FontStyle.Bold, s)) {
-                g.DrawString("أهلاً، أنا أزوسا", big, ink, new RectangleF(left, box.Y + 22 * s, width, 34 * s), one);
-                g.DrawString("رفيقتك على سطح المكتب. أعيش في زاوية شاشتك، لي مزاج وطاقة وطبع، وأنتبه لما تفعله: أعمل حين تعمل، أشاهد حين تشاهد، وأفرح حين تنجز.",
-                    body, soft, new RectangleF(left, box.Y + 62 * s, width, 66 * s), rtl);
-                g.DrawString("لا أقرأ ما تكتبه ولا أرسل شيئاً إلى الإنترنت.", small, deep, new RectangleF(left, box.Bottom - 38 * s, width, 20 * s), one);
+                g.DrawString(Tongue.T("أهلاً، أنا أزوسا"), big, ink, m.Of(new RectangleF(left, box.Y + 22 * s, width, 34 * s)), one);
+                g.DrawString(Tongue.T("رفيقتك على سطح المكتب. أعيش في زاوية شاشتك، لي مزاج وطاقة وطبع، وأنتبه لما تفعله: أعمل حين تعمل، أشاهد حين تشاهد، وأفرح حين تنجز."),
+                    body, soft, m.Of(new RectangleF(left, box.Y + 62 * s, width, 66 * s)), rtl);
+                g.DrawString(Tongue.T("لا أقرأ ما تكتبه ولا أرسل شيئاً إلى الإنترنت."), small, deep, m.Of(new RectangleF(left, box.Bottom - 38 * s, width, 20 * s)), one);
             }
         }
     }
@@ -172,17 +176,18 @@ sealed partial class Azusa {
 
     /// <summary>What she does, as six cards in two columns.</summary>
     void DrawOffers(Graphics g, RectangleF box, float s) {
+        var m = new Flip(box);
         float gap = 12 * s, wide = (box.Width - gap) / 2, tall = (box.Height - 2 * gap) / 3;
-        using (var rtl = new StringFormat(StringFormatFlags.DirectionRightToLeft))
-        using (var one = new StringFormat(StringFormatFlags.DirectionRightToLeft | StringFormatFlags.NoWrap) { Trimming = StringTrimming.EllipsisCharacter })
+        using (var rtl = new StringFormat(Tongue.Flow))
+        using (var one = new StringFormat(Tongue.Flow | StringFormatFlags.NoWrap) { Trimming = StringTrimming.EllipsisCharacter })
         using (var ink = new SolidBrush(Look.Ink)) using (var soft = new SolidBrush(SettingsWindow.Soft)) using (var edge = new Pen(SettingsWindow.Line, 1))
         using (var bold = SettingsWindow.Face(14.5f, FontStyle.Bold, s)) using (var body = SettingsWindow.Face(12.5f, FontStyle.Regular, s)) {
             for (int i = 0; i < offers.Length; i++) {
                 var card = new RectangleF(box.Right - (i % 2 + 1) * wide - (i % 2) * gap, box.Y + (i / 2) * (tall + gap), wide, tall);
-                using (var fill = new SolidBrush(SettingsWindow.Card)) using (var shape = Look.Rounded(card, 14 * s)) { g.FillPath(fill, shape); g.DrawPath(edge, shape); }
-                using (var dot = new SolidBrush(Look.Levels[i])) g.FillEllipse(dot, card.Right - 26 * s, card.Y + 20 * s, 10 * s, 10 * s);
-                g.DrawString(offers[i][0], bold, ink, new RectangleF(card.X + 16 * s, card.Y + 13 * s, card.Width - 48 * s, 24 * s), one);
-                g.DrawString(offers[i][1], body, soft, new RectangleF(card.X + 16 * s, card.Y + 40 * s, card.Width - 32 * s, tall - 46 * s), rtl);
+                using (var fill = new SolidBrush(SettingsWindow.Card)) using (var shape = Look.Rounded(m.Of(card), 14 * s)) { g.FillPath(fill, shape); g.DrawPath(edge, shape); }
+                using (var dot = new SolidBrush(Look.Levels[i])) g.FillEllipse(dot, m.Of(new RectangleF(card.Right - 26 * s, card.Y + 20 * s, 10 * s, 10 * s)));
+                g.DrawString(Tongue.T(offers[i][0]), bold, ink, m.Of(new RectangleF(card.X + 16 * s, card.Y + 13 * s, card.Width - 48 * s, 24 * s)), one);
+                g.DrawString(Tongue.T(offers[i][1]), body, soft, m.Of(new RectangleF(card.X + 16 * s, card.Y + 40 * s, card.Width - 32 * s, tall - 46 * s)), rtl);
             }
         }
     }
@@ -215,6 +220,7 @@ sealed partial class Azusa {
                 Pref.Do("ابدأ مزاجها من جديد", "يعيد المزاج والطاقة إلى البداية، وتبقى الأُلفة", delegate { mind.Settle(); Changed(); })) { Living = true },
             new PrefPage("تعرّف عليها", PrefPage.Star, "من هي أزوسا، وما الذي تفعله معك.",
                 Pref.Draw(176, DrawHello),
+                Pref.Do("اسمها", "سمِّها كما تحب", AskName),
                 Pref.Group("ما تقدّمه"),
                 Pref.Draw(324, DrawOffers),
                 Pref.Group("كيف تتعامل معها"),
@@ -240,7 +246,7 @@ sealed partial class Azusa {
                 Pref.Say("تقرأ من ملفات المساعدين نوع الحدث فقط (بدأ، انتهى، ينتظر). لا تقرأ ما تكتبه لهم ولا ما يردّون به.")),
             new PrefPage("الشخصية", PrefPage.Face, "طبعها يحدّد ما تميل إليه حين تكون وحدها، وكيف تردّ عليك، وكم تتحمّل.",
                 Pref.Among("الطبع", Mind.Personalities, () => mind.Personality, k => { SetPersonality(k); Changed(); }),
-                Pref.Say(() => Mind.Personalities[mind.Personality] + ": " + natures[mind.Personality]),
+                Pref.Say(() => Tongue.T(Mind.Personalities[mind.Personality]) + ": " + Tongue.T(natures[mind.Personality])),
                 Pref.Group("حضورها"),
                 Pref.Among("النشاط", new[] { "نشيطة", "متوسطة", "هادئة" }, () => pace, k => { SetPace(k, clock.ElapsedMilliseconds); Changed(); }).With("كم مرة تفعل شيئاً من نفسها"),
                 Pref.Toggle("تتصرّف من نفسها", "قصص قصيرة حسب مزاجها حين لا يحدث شيء: فراشة، كتاب، مرآة، رقصة النصر…", () => auto, v => { auto = v; Changed(); }),
@@ -264,7 +270,8 @@ sealed partial class Azusa {
                 Pref.Toggle("League of Legends", "القتل والموت والأهداف، ورقصة النصر عند الفوز، والحزن عند الخسارة", () => evGame, v => { evGame = v; SetEvents(events); Changed(); }).When(reacting),
                 Pref.Group("مناسبات"),
                 Pref.Do("عيد ميلادي…", "اليوم الذي تهنّئك فيه", delegate { AskBirthday(); Occasion(); })),
-            new PrefPage("النظام", PrefPage.Gear, "التشغيل والإيقاف.",
+            new PrefPage("النظام", PrefPage.Gear, "اللغة والتشغيل والإيقاف.",
+                Pref.Among("اللغة", new[] { "العربية", "English" }, () => Tongue.English ? 1 : 0, k => SetLanguage(k == 1)).With("لغة القائمة والإعدادات ولوحة المزاج. كلامها في الفقاعات بالإنجليزية دائماً."),
                 Pref.Toggle("تشتغل مع ويندوز", "تظهر تلقائياً بعد تسجيل الدخول", Autostart, v => { SetAutostart(v); }),
                 Pref.Toggle("إيقاف مؤقت", "تقف مكانها دون حركة ولا تفاعل", () => paused, v => { paused = v; if (pacer != null) pacer.Now(); }),
                 Pref.Do("مجلد البرنامج", "الإعدادات وملف السجل azusa.log", delegate {
@@ -283,7 +290,7 @@ sealed partial class Azusa {
                 Pref.Group("الإنترنت"),
                 Pref.Say("لا ترسل أزوسا شيئاً إلى الإنترنت. الاتصال الوحيد محلي على جهازك نفسه: مع League of Legends أثناء المباراة لمعرفة أحداثها."),
                 Pref.Group("ما يُحفظ"),
-                Pref.Say("بجانب البرنامج: ملف الإعدادات (خياراتك، مكانها، مزاجها، عدد أيامكما معاً، عيد ميلادك إن كتبته)، وملف سجل للأخطاء التقنية، وملف إشارة صغير من Claude Code حين يطلب موافقتك. لا عناوين نوافذ ولا مفاتيح ولا محتوى حافظة في أيٍّ منها.")) };
+                Pref.Say("بجانب البرنامج: ملف الإعدادات (خياراتك، مكانها، اسمها، مزاجها، عدد أيامكما معاً، عيد ميلادك إن كتبته)، وملف سجل للأخطاء التقنية، وملف إشارة صغير من Claude Code حين يطلب موافقتك. لا عناوين نوافذ ولا مفاتيح ولا محتوى حافظة في أيٍّ منها.")) };
     }
 
     int SizeStep() {
@@ -295,7 +302,7 @@ sealed partial class Azusa {
     SettingsWindow MakeSettings() {
         if (faceArt == null) faceArt = SettingsWindow.Portrait(clips[Act.Greet], 256, scratch);
         return new SettingsWindow(SettingsPages(), faceArt,
-            () => Mind.Personalities[mind.Personality] + "، " + Mind.Together(days),
+            () => Tongue.T(Mind.Personalities[mind.Personality]) + (Tongue.English ? ", " : "، ") + Mind.Together(days),
             () => MoodPanel.Word(mind, Working, asleep), tray != null ? tray.Icon : null);
     }
 
@@ -349,7 +356,7 @@ sealed partial class Azusa {
                         }
                 }
                 IntPtr handle = face.GetHicon();
-                tray = new NotifyIcon { Icon = (Icon)Icon.FromHandle(handle).Clone(), Text = "Azusa", Visible = true, ContextMenuStrip = menu };
+                tray = new NotifyIcon { Icon = (Icon)Icon.FromHandle(handle).Clone(), Text = Tongue.Name, Visible = true, ContextMenuStrip = menu };
                 Native.DestroyIcon(handle);
             }
             // A double click brings her back to the corner of the main screen, wherever she was left.
@@ -361,6 +368,62 @@ sealed partial class Azusa {
                 Play(Act.Greet, null);
             };
         } catch (Exception error) { Log.Write("tray", error); }
+    }
+
+    // ------------------------------------------------------------------ her language and her name
+
+    void SetLanguage(bool english) {
+        if (Tongue.English == english) return;
+        settings.Set("language", english ? "en" : "ar");
+        Tongue.English = english;
+        settings.Save();
+        Reworded();
+    }
+
+    /// <summary>The menu and the windows are made anew with the words of now: after another language or another name.</summary>
+    void Reworded() {
+        Text = Tongue.Name;
+        // Not at once: this is asked for from inside the very menu or window that is to go.
+        BeginInvoke((Action)delegate {
+            try {
+                ContextMenuStrip old = menu;
+                BuildMenu();
+                if (tray != null) { tray.ContextMenuStrip = menu; tray.Text = Tongue.Name; }
+                if (panel != null && !panel.IsDisposed) { panel.Close(); TogglePanel((ToolStripMenuItem)menu.Items[0]); }
+                if (prefs != null && !prefs.IsDisposed) {
+                    int page = prefs.Page; Point at = prefs.Location;
+                    prefs.Close();
+                    ShowSettings();
+                    if (prefs != null && !prefs.IsDisposed) { prefs.Location = at; prefs.Page = page; prefs.Invalidate(); }
+                }
+                if (old != null) old.Dispose();          // last: the open panel still knew its own line in it
+            } catch (Exception error) { Log.Write("reworded", error); }
+        });
+    }
+
+    /// <summary>A small window for the name the user wants to call her by.</summary>
+    void AskName() {
+        using (var form = new Form {
+            Text = Tongue.T("اسمها"), FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false, StartPosition = FormStartPosition.CenterScreen, TopMost = true,
+            AutoScaleMode = AutoScaleMode.Dpi, AutoScaleDimensions = new SizeF(96, 96), ClientSize = new Size(320, 110), RightToLeft = Tongue.Side, RightToLeftLayout = !Tongue.English, Font = new Font("Segoe UI", 10f) }) {
+            var box = new TextBox { Text = Tongue.Name, MaxLength = Tongue.LongestName, Location = new Point(20, 18), Width = 280 };
+            var save = new Button { Text = Tongue.T("حفظ"), DialogResult = DialogResult.OK, Location = new Point(20, 62), Size = new Size(130, 32) };
+            var first = new Button { Text = Tongue.T("الاسم الأصلي"), DialogResult = DialogResult.Abort, Location = new Point(170, 62), Size = new Size(130, 32) };
+            form.Controls.Add(box); form.Controls.Add(save); form.Controls.Add(first);
+            form.AcceptButton = save;
+            DialogResult answer = form.ShowDialog();
+            if (answer == DialogResult.OK) Rename(box.Text); else if (answer == DialogResult.Abort) Rename(null);
+        }
+    }
+
+    internal void Rename(string name) {
+        string was = Tongue.Name;
+        Tongue.Call(name);
+        settings.Set("name", Tongue.Renamed ? Tongue.Name : "");
+        settings.Save();
+        if (Tongue.Name == was) return;
+        Reworded();
+        Tell("renamed");
     }
 
     // ------------------------------------------------------------------ start with Windows

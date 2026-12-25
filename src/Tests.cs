@@ -204,12 +204,12 @@ static class Tests {
     public static bool Run(string[] args) {
         try {
             switch (args[0]) {
-                case "test": Clips(); Pieces(); Blending(); Moods(); Answers(); Stories(); Words(); Pulls(); Helpers(); Things(); Copying(); League(); SettingsFile(); Decoder(); Say("ALL OK"); break;
+                case "test": Clips(); Pieces(); Blending(); Moods(); Answers(); Stories(); Words(); Pulls(); Helpers(); Things(); Copying(); League(); SettingsFile(); Tongues(); Decoder(); Say("ALL OK"); break;
                 case "part":        // AzusaTest.exe part 1..4 : the same checks in four independent parts, to be run side by side
                     if (args[1] == "1") { Clips(); Pieces(); Blending(); }
                     else if (args[1] == "2") Moods();
                     else if (args[1] == "3") { Answers(); Stories(); Words(); }
-                    else { Pulls(); Helpers(); Things(); Copying(); League(); SettingsFile(); Decoder(); }
+                    else { Pulls(); Helpers(); Things(); Copying(); League(); SettingsFile(); Tongues(); Decoder(); }
                     Say("PART " + args[1] + " OK"); break;
                 case "hook": {      // AzusaTest.exe hook on|off|check : the Claude Code hook that points at Azusa.exe
                     if (args[1] == "check") {
@@ -473,7 +473,7 @@ static class Tests {
             bool plain = key.IndexOf('.') < 0;
             Check(set.Length >= (Array.IndexOf(often, key) >= 0 ? 6 : plain ? 2 : 1), "enough lines for " + key + " (" + set.Length + ")");
             foreach (string line in set) {
-                string shown = string.Format(line, 12);
+                string shown = string.Format(line.Replace("{name}", new string('N', Tongue.LongestName)), 12);
                 Check(shown.Length > 0 && shown.Length <= 45, "a line fits its bubble: " + key + " \"" + line + "\" (" + shown.Length + ")");
                 foreach (char c in line) Check((c >= ' ' && c < 127) || c == '\u2661' || c == '\u266A', "plain characters only: " + key + " \"" + line + "\"");
                 string lower = " " + line.ToLowerInvariant() + " ";
@@ -507,7 +507,9 @@ static class Tests {
         }
         Lines.Forget();
         bool toned;
-        string first = Lines.Pick("back", "lonely", dice, out toned), second = Lines.Pick("back", "lonely", dice, out toned);
+        string first, second;
+        bool usual = Lines.AlwaysToned; Lines.AlwaysToned = true;          // otherwise a plain hello may come in between
+        try { first = Lines.Pick("back", "lonely", dice, out toned); second = Lines.Pick("back", "lonely", dice, out toned); } finally { Lines.AlwaysToned = usual; }
         Check(toned && first != second, "the lines in a tone do not repeat either");
         Lines.Forget();
         // Every answer to a tap has its words.
@@ -592,6 +594,77 @@ static class Tests {
         ear.Sample(at += 450, 0, false);
         Check(!ear.Video && !ear.Music && !ear.Steady, "not listening: nothing is heard");
         Say("words ok: " + keys + " keys, " + lines + " lines");
+    }
+
+    /// <summary>The two languages of the windows, and the name the user gives her.</summary>
+    static void Tongues() {
+        Func<string, bool> arabic = text => { foreach (char c in text) if (c >= '\u0600' && c <= '\u06FF') return true; return false; };
+        // Every label the program can show has its English.
+        var shown = new System.Collections.Generic.List<string>();
+        shown.AddRange(Mind.LevelNames); shown.AddRange(Mind.Personalities); shown.AddRange(Mind.Doing.Names); shown.AddRange(Mind.Band.Names); shown.AddRange(Mind.Family.Names); shown.AddRange(Mind.Ev.Names);
+        foreach (string name in Mind.Shade.Names) if (name != null) shown.Add(name);
+        foreach (Mind.Moment m in Mind.Moments) shown.Add(m.Name);
+        for (int k = 1; k <= Act.Count; k++) shown.Add(Act.Names[k]);
+        foreach (Scene s in Scenes.All) shown.Add(s.Arabic);
+        foreach (string text in shown) Check(Tongue.Knows(text), "there is English for \"" + text + "\"");
+        foreach (var pair in Tongue.Words) Check(pair.Value.Length > 0 && (pair.Key == pair.Value || !arabic(pair.Value)) && pair.Key.Trim() == pair.Key && pair.Value.Trim() == pair.Value, "a clean entry: " + pair.Key);
+        // And so has every Arabic text in the source, where the source is at hand.
+        string source = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "src"); int found = 0;
+        if (Directory.Exists(source))
+            foreach (string file in Directory.GetFiles(source, "*.cs")) {
+                string only = Path.GetFileName(file);
+                if (only == "Tongue.cs" || only == "Tests.cs" || only == "Trial.cs") continue;
+                foreach (string line in File.ReadAllLines(file)) {
+                    if (line.TrimStart().StartsWith("//", StringComparison.Ordinal) || line.IndexOf("Tongue.English ?", StringComparison.Ordinal) >= 0 || line.IndexOf("Named(\"|", StringComparison.Ordinal) >= 0) continue;      // both languages stand there, or a list checked above
+                    foreach (System.Text.RegularExpressions.Match hit in System.Text.RegularExpressions.Regex.Matches(line, "\"((?:[^\"\\\\]|\\\\.)*)\"")) {
+                        string text = hit.Groups[1].Value;
+                        if (!arabic(text) || text.IndexOf('|') >= 0) continue;
+                        found++; Check(Tongue.Knows(text), "there is English for this text in " + only + ": " + text);
+                    }
+                }
+            }
+        // The panel's sentences in English: no Arabic is left in them, they fit, and Arabic comes back unchanged.
+        var rnd = new Random(5); var time = new[] { new DateTime(2026, 3, 2, 9, 0, 0) };
+        string before = null;
+        try {
+            for (int k = 0; k < Mind.Personalities.Length; k++) {
+                Mind m = NewMind(k, time);
+                for (int i = 0; i < 3000; i++) {
+                    if (rnd.Next(4) == 0) m.Feel(rnd.Next(Mind.Ev.Names.Length)); else m.Advance(rnd.Next(1, 900), rnd.Next(Mind.Doing.Names.Length));
+                    time[0] = time[0].AddSeconds(rnd.Next(1, 900));
+                    Tongue.English = false; before = m.Why() + m.Help() + m.EnergyNote() + MoodPanel.Word(m, false, false);
+                    Tongue.English = true;
+                    foreach (string text in new[] { m.Why(), m.Help(), m.EnergyNote(), MoodPanel.Word(m, true, false), MoodPanel.Word(m, false, true), m.CauseCount > 0 ? m.CauseText(0) : "-", Mind.Together(i) })
+                        Check(!string.IsNullOrEmpty(text) && !arabic(text) && text.Length <= 64, "English, and short enough: " + text);
+                    Tongue.English = false; Check(before == m.Why() + m.Help() + m.EnergyNote() + MoodPanel.Word(m, false, false), "the Arabic is as it was");
+                }
+            }
+            // The name.
+            Check(Tongue.Name == Tongue.Arabic && !Tongue.Renamed, "she comes with a name");
+            Tongue.Call("  Mimi\r\n\u202E "); Check(Tongue.Name == "Mimi" && Tongue.Renamed, "a name is one clean line");
+            string hello = "\u0623\u0647\u0644\u0627\u064B\u060C \u0623\u0646\u0627 \u0623\u0632\u0648\u0633\u0627";
+            Check(Tongue.T(hello).EndsWith(" Mimi", StringComparison.Ordinal), "her name in Arabic texts"); Tongue.English = true;
+            Check(Tongue.T(hello) == "Hi, I'm Mimi", "her name in English texts");
+            foreach (var pair in Tongue.Words) if (pair.Value.IndexOf("Azusa.exe", StringComparison.Ordinal) >= 0) Check(Tongue.T(pair.Key).IndexOf("Azusa.exe", StringComparison.Ordinal) >= 0 && Tongue.T(pair.Key).StartsWith("Mimi ", StringComparison.Ordinal), "a file keeps its name");
+            Tongue.Call(new string('x', 80)); Check(Tongue.Name.Length == Tongue.LongestName, "a long name is cut");
+            Tongue.Call(new string('x', 19) + "\U0001F338\U0001F338"); Check(Tongue.Name.Length == 19, "never inside a letter");
+            Tongue.Call(" \t "); Check(!Tongue.Renamed && Tongue.Name == "Azusa", "nothing is no name"); Tongue.Call("Azusa"); Check(!Tongue.Renamed, "her own name is not a new one");
+            foreach (string key in new[] { "meet", "renamed" }) foreach (string line in Lines.All(key)) Check(line.IndexOf("{name}", StringComparison.Ordinal) >= 0, "she says her name: " + line);
+            // What the installer asked for is taken over once; a choice made before stays; an older user keeps the Arabic windows.
+            string root = Path.Combine(Path.GetTempPath(), "azusa-tongue-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root);
+            try {
+                string file = Path.Combine(root, "settings.txt"), left = Path.Combine(root, "setup.txt");
+                File.WriteAllText(file, "days=3\r\n"); Tongue.English = true; Tongue.Load(new Settings(file), root);
+                Check(!Tongue.English && !Tongue.Renamed, "somebody who had her before: Arabic, as it was");
+                File.WriteAllText(left, "language=en\r\nname=\u0645\u0631\u064A\u0645\r\n", new System.Text.UTF8Encoding(true)); Tongue.Load(new Settings(file) { Frozen = true }, root);
+                Check(Tongue.English && Tongue.Name == "\u0645\u0631\u064A\u0645" && File.Exists(left), "a look that writes nothing leaves the installer's note");
+                Tongue.Load(new Settings(file), root);
+                Check(Tongue.English && !File.Exists(left) && File.ReadAllText(file).IndexOf("days=3", StringComparison.Ordinal) >= 0, "taken over, and the note is gone");
+                Tongue.English = false; Tongue.Call(null); Tongue.Load(new Settings(file), root);
+                Check(Tongue.English && Tongue.Name == "\u0645\u0631\u064A\u0645", "and kept");
+            } finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+        } finally { Tongue.English = false; Tongue.Call(null); }
+        Say("languages ok: " + shown.Count + " labels and " + found + " texts in the source");
     }
 
     static int Frames(int clip) {

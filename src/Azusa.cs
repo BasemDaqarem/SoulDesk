@@ -43,7 +43,7 @@ sealed partial class Azusa : Form {
     int anchorTop, anchorX;     // where the speech bubble points
 
     public Azusa() {
-        Text = "Azusa"; FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.Manual;
+        Text = Tongue.Latin; FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.Manual;
         ShowInTaskbar = false; TopMost = true;
         for (int i = 1; i <= Act.Count; i++) clips[i] = i > Act.Files ? clips[Act.Source(i)]       // a short movement is played from the file it is a piece of
             : new Clip(Path.Combine(dir, "assets", i.ToString("00") + ".az"), Path.Combine(dir, "layout.txt"));
@@ -71,16 +71,30 @@ sealed partial class Azusa : Form {
         ApplySize();
         MakeTrayIcon();
         string prefsDir = Environment.GetEnvironmentVariable("AZUSA_PREFS");     // a folder: draw the settings pages into it and leave
-        if (prefsDir != null) BeginInvoke((Action)delegate { try { using (SettingsWindow w = MakeSettings()) w.SaveTo(prefsDir); } catch (Exception error) { Log.Write("settings", error); } Close(); });
+        if (prefsDir != null) BeginInvoke((Action)delegate { try { DrawWindows(prefsDir); } catch (Exception error) { Log.Write("settings", error); } Close(); });
         Play(Act.Greet, null);
         // Starting the program is the user coming back: without this she went on missing them for most of an hour after every night.
         bool missed = trialDir == null && mind.ClosedSeconds >= 600 && mind.Feeling == Mind.Band.Lonely;
         if (trialDir == null && mind.ClosedSeconds >= 600) mind.Feel(Mind.Ev.Back);
         bool toned;
-        if (missed) Say(Lines.Pick("back", "lonely", random, out toned)); else Say(Lines.Greeting(random));
+        if (trialDir == null && days <= 1 && settings.Text("met", "") == "") { settings.Set("met", 1); Say(Lines.Pick("meet", random)); }          // the very first time she says who she is
+        else if (missed) Say(Lines.Pick("back", "lonely", random, out toned)); else Say(Lines.Greeting(random));
         greetingUntil = clock.ElapsedMilliseconds + 5000;
         SetEvents(events);
         StartTrial();
+    }
+
+    /// <summary>The settings pages and the mood panel in both languages, as pictures: "ar" and "en" in this folder.</summary>
+    void DrawWindows(string folder) {
+        bool was = Tongue.English;
+        foreach (bool english in new[] { false, true }) {
+            Tongue.English = english;
+            string place = Path.Combine(folder, english ? "en" : "ar"); Directory.CreateDirectory(place);
+            using (SettingsWindow w = MakeSettings()) w.SaveTo(place);
+            using (var small = new MoodPanel(mind, days) { Leaning = mind.Best(false), Story = Scenes.All[0].Arabic })
+            using (var shot = new Bitmap(small.Width, small.Height)) { small.CreateControl(); small.DrawToBitmap(shot, new Rectangle(Point.Empty, shot.Size)); shot.Save(Path.Combine(place, "panel.png")); }
+        }
+        Tongue.English = was;
     }
 
     bool displayOff;                    // Windows turned the display off: nobody sees her, so nothing is drawn
@@ -300,6 +314,7 @@ sealed partial class Azusa : Form {
 
     void Say(string text) {
         if (!speech || text == null || hiddenByQuiet) return;
+        text = text.Replace("{name}", Tongue.Name);
         long now = clock.ElapsedMilliseconds;
         shownEnd = now + 1700 + 60 * text.Length; shownNews = true;
         bubble.Say(text, now);
@@ -513,6 +528,8 @@ sealed partial class Azusa : Form {
     void LoadState() {
         // A trial and the runs that only draw or demonstrate leave the user's settings, days and mood as they were.
         if (trialDir != null || demoStep >= 0 || Environment.GetEnvironmentVariable("AZUSA_PREFS") != null) settings.Frozen = true;
+        Tongue.Load(settings, dir);
+        Text = Tongue.Name;
         Rectangle area = Screen.PrimaryScreen.WorkingArea;
         int height = Math.Min(settings.Int("height", DefaultHeight, MinHeight, MaxHeight), area.Height), width = height * 2 / 3;
         Bounds = Keep(new Rectangle(settings.Int("left", area.Right - width - 24, -100000, 100000), settings.Int("top", area.Bottom - height, -100000, 100000), width, height));
@@ -589,9 +606,11 @@ sealed partial class Azusa : Form {
         using (var only = new Mutex(true, "AzusaFableDesktop", out first)) {
             if (!first) {
                 // Two of her at once would answer everything twice. Said aloud: after installing the other edition nothing would seem to happen.
-                if (Environment.GetEnvironmentVariable("AZUSA_TRIAL") == null)
-                    MessageBox.Show("أزوسا تعمل الآن. إن أردت تشغيل نسخة أخرى منها فأغلق الأولى من قائمتها (زر الفأرة اليمين).", "Azusa",
-                        MessageBoxButtons.OK, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1, MessageBoxOptions.RightAlign | MessageBoxOptions.RtlReading);
+                if (Environment.GetEnvironmentVariable("AZUSA_TRIAL") == null) {
+                    Tongue.Load(new Settings(Path.Combine(dir, "settings.txt")) { Frozen = true }, dir);
+                    MessageBox.Show(Tongue.T("أزوسا تعمل الآن. إن أردت تشغيل نسخة أخرى منها فأغلق الأولى من قائمتها (زر الفأرة اليمين)."), Tongue.Name,
+                        MessageBoxButtons.OK, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1, Tongue.Box);
+                }
                 return;
             }
             Native.SetProcessDPIAware();
@@ -601,8 +620,8 @@ sealed partial class Azusa : Form {
             try { Application.Run(new Azusa()); }
             catch (Exception error) {
                 Log.Write("start", error);
-                MessageBox.Show("تعذّر تشغيل أزوسا. تأكد أن مجلد assets وملف layout.txt بجانب Azusa.exe.\n\n" + error.Message, "Azusa",
-                    MessageBoxButtons.OK, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button1, MessageBoxOptions.RightAlign | MessageBoxOptions.RtlReading);
+                MessageBox.Show(Tongue.T("تعذّر تشغيل أزوسا. تأكد أن مجلد assets وملف layout.txt بجانب Azusa.exe.") + "\n\n" + error.Message, Tongue.Name,
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button1, Tongue.Box);
             }
         }
     }

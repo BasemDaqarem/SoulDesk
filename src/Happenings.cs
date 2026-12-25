@@ -41,7 +41,6 @@ sealed class Happenings : IDisposable {
                 downloads = new FileSystemWatcher(folder) { NotifyFilter = NotifyFilters.FileName };
                 // Browsers write to a temporary name and give the file its real name when it is complete.
                 downloads.Renamed += (s, e) => { if (IsPartial(e.OldName) && !IsPartial(e.Name)) Post(Downloaded); };
-                downloads.EnableRaisingEvents = true;
             }
         } catch (IOException) { } catch (UnauthorizedAccessException) { } catch (ArgumentException) { }
     }
@@ -85,10 +84,26 @@ sealed class Happenings : IDisposable {
     }
 
     /// <summary>The next thing that happened, or 0. Called about twice a second.</summary>
-    public int Take(long now) {
+    /// <param name="devices">Look at drives, the connection, the sound output and finished downloads.</param>
+    /// <param name="reading">Look whether a document is in front.</param>
+    public int Take(long now, bool devices = true, bool reading = true) {
         ReadSignals();
-        if (now >= nextLook) { nextLook = now + LookMs; Look(); Reading(now); }
+        Watch(devices);
+        if (now >= nextLook) {
+            nextLook = now + LookMs;
+            if (devices) Look();
+            if (reading) Reading(now); else { pdfSince = pdfSeen = -1; PdfOpen = false; }
+        }
         lock (queue) return queue.Count > 0 ? queue.Dequeue() : 0;
+    }
+
+    bool watched;
+    /// <summary>What the user turned off is not looked at. Turned on again, she starts from how things are then: that is no news.</summary>
+    void Watch(bool on) {
+        if (on == watched) return;
+        watched = on;
+        try { if (downloads != null) downloads.EnableRaisingEvents = on; } catch (IOException) { } catch (ArgumentException) { }
+        drives = Environment.GetLogicalDrives(); online = -1; onlineVotes = 0; soundKnown = false;
     }
 
     void Look() {

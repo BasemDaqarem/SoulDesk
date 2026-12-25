@@ -1,7 +1,7 @@
 # final clips: python write.py workers clips...
 import sys,render,hem;from run import *
 from multiprocessing import Pool
-OUT=os.environ.get('TIGHTS_OUT','D:/Aftar pets/azusa-avatar-assets/AzusaModest/assets')+'/%02d.az'
+OUT=os.environ.get('TIGHTS_OUT','out')+'/%02d.az'
 G={}
 def opaque(a,t,big):
     """tights hide everything: small see-through spots well inside the leg become solid; the outline stays"""

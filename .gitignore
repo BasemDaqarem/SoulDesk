@@ -8,3 +8,4 @@ azusa.log
 checked.txt
 *.tmp
 NewVid/
+__pycache__/

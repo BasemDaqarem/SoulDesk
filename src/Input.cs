@@ -41,12 +41,14 @@ sealed partial class Azusa {
     long walkMovedAt;
 
     // The last pointer positions of a drag, to measure the throw and to tell a level pull from a lift.
-    readonly long[] trailTime = new long[16];
-    readonly Point[] trail = new Point[16];
+    // (Room for a third of a second of a mouse that reports a thousand times a second.)
+    readonly long[] trailTime = new long[512];
+    readonly Point[] trail = new Point[512];
     int trailCount;
     double velocityX, velocityY, glideX, glideY;
     long glideAt, wallAt = -WallMs - 1;     // when the hand last swung her into the edge of the screen,
-    double wallX, wallY;                    // ... and how fast
+    double wallX, wallY;                    // ... how fast,
+    Point wallPlace;                        // ... and where she was then
     double rough, rushed;                   // reversals lately, and body lengths covered at great speed in this drag
     int roughLevel, turnX, turnY, runX, runY, bumps;
     long roughAt, roughHitAt, nextDizzy;
@@ -152,16 +154,21 @@ sealed partial class Azusa {
             if (Math.Abs(dy) > Math.Max(36, Height / 9)) { Lift(p, now, false, false); return; }
             int leftBefore = Left;
             Location = Keep(new Rectangle(anchor.X + dx, anchor.Y, Width, Height)).Location;
-            if (Left != anchor.X + dx) { SwungInto(now, anchor.X + dx - Left, 0); anchor.X = Left - dx; }        // at the edge of the screen: the pull counts from here, so turning back moves her at once
+            if (Left != anchor.X + dx && SameScreen(p)) { SwungInto(p, now, anchor.X + dx - Left, 0); anchor.X = Left - dx; }        // at the edge of the screen: the pull counts from here, so turning back moves her at once
             Step(p.X, Left - leftBefore, now);
             return;
         }
         Location = Keep(new Rectangle(anchor.X + dx, anchor.Y + dy, Width, Height)).Location;
-        SwungInto(now, anchor.X + dx - Left, anchor.Y + dy - Top);
-        if (Left != anchor.X + dx) anchor.X = Left - dx;
-        if (Top != anchor.Y + dy) anchor.Y = Top - dy;
+        if (SameScreen(p)) {
+            SwungInto(p, now, anchor.X + dx - Left, anchor.Y + dy - Top);
+            if (Left != anchor.X + dx) anchor.X = Left - dx;
+            if (Top != anchor.Y + dy) anchor.Y = Top - dy;
+        }
         if (roughLevel == 0 && RecentlyLevel(now) && PullSpeed(now) < RunSpeed * .7) { Lead(p, now); return; }       // carried along sideways: put her down to walk (not while she is being shaken)
     }
+
+    /// <summary>Is the pointer on the screen she is on? Where two screens meet there is no wall: there the pull goes on counting until she is across.</summary>
+    bool SameScreen(Point p) { return Screen.FromPoint(p).Bounds == Screen.FromPoint(new Point(Left + Width / 2, Top + Height / 2)).Bounds; }
 
     /// <summary>Starts leading her along the ground from where she is now.</summary>
     void Lead(Point p, long now) {
@@ -351,34 +358,38 @@ sealed partial class Azusa {
         int last = (count - 1) % times.Length, oldest = last;
         for (int i = 1; i < Math.Min(count, times.Length); i++) {
             int k = (count - 1 - i) % times.Length;
-            if (now - times[k] > (i == 1 ? 300 : 110)) break;
+            if (now - times[k] > (times[last] - times[oldest] < 30 ? 300 : 110)) break;      // two moves a moment apart say little
             oldest = k;
         }
         long dt = times[last] - times[oldest];
-        if (dt <= 0 || now - times[last] > 120) return false;
+        if (dt <= 0 || now - times[last] > 80) return false;
         x = (points[last].X - points[oldest].X) / (double)dt;
         y = (points[last].Y - points[oldest].Y) / (double)dt;
         return true;
     }
 
     /// <summary>
-    /// The hand pulls her "overX", "overY" pixels past the edge of the screen. If it does so at speed, that is kept for a
-    /// moment: the pointer stops at the edge as well, so a throw at the wall is mostly let go of when nothing moves any more.
+    /// The hand pulls her "overX", "overY" pixels past the edge of the screen. If the pointer itself runs into the edge at
+    /// speed, that is kept for a moment: it can go no further, so such a throw is let go of when nothing moves any more.
+    /// (A hand that stops by itself short of the edge has set her down: brisk or not, that is no throw.)
     /// </summary>
-    void SwungInto(long now, int overX, int overY) {
+    void SwungInto(Point p, long now, int overX, int overY) {
         double x, y;
+        Rectangle whole = Screen.FromPoint(p).Bounds;
+        if (p.X > whole.Left && p.X < whole.Right - 1) overX = 0;
+        if (p.Y > whole.Top && p.Y < whole.Bottom - 1) overY = 0;
         if ((overX == 0 && overY == 0) || !Swing(trailTime, trail, trailCount, now, out x, out y)) return;
         double into = Math.Max(overX != 0 ? x * Math.Sign(overX) : 0, overY != 0 ? y * Math.Sign(overY) : 0);
-        if (into < FlingSpeed * Sized) return;
-        wallAt = now; wallX = x; wallY = y;
+        if (into < FlingSpeed * Math.Max(1, Sized)) return;
+        wallAt = now; wallPlace = Location; wallX = x; wallY = y;
     }
 
     /// <summary>Lets her slide on when she is released while moving fast. False if she was simply put down, or led to where she is.</summary>
     bool Throw(long now, bool led) {
         double x, y;
-        bool swung = Swing(trailTime, trail, trailCount, now, out x, out y) && Math.Sqrt(x * x + y * y) >= (led ? FlingSpeed * Sized : ThrowSpeed);
+        bool swung = Swing(trailTime, trail, trailCount, now, out x, out y) && Math.Sqrt(x * x + y * y) >= (led ? FlingSpeed * Math.Max(1, Sized) : ThrowSpeed);
         if (!swung) {
-            if (now - wallAt > WallMs) return false;
+            if (now - wallAt > WallMs || Location != wallPlace) return false;
             x = wallX; y = wallY;
         }
         velocityX = x; velocityY = y;

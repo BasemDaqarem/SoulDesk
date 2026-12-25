@@ -41,7 +41,7 @@ static class Scenes {
     public const int MaxMs = 40000, MaxPauseMs = 4000;
     public const int MaxLowMs = 50000, MaxHoldMs = 24000;      // the low kinds end in a seat she stays in for a while
     /// <summary>Told once, a story rests this long (ms). When nothing else is left to tell it comes round sooner, but never before the second number.</summary>
-    public const long AgainMs = 20 * 60000, SoonestMs = 10 * 60000;
+    public const long AgainMs = 20 * 60000, SoonestMs = 15 * 60000;
     const int F = Mind.Family.Calm, P = Mind.Family.Playful, A = Mind.Family.Affectionate, R = Mind.Family.Restless,
         T = Mind.Family.Tired, S = Mind.Family.Sulky, W = Mind.Family.Focused, B = Mind.Family.Blues, X = Mind.Family.Spirits;
     const int Timid = 1 << Mind.Timid, Gentle = Timid | 1 << Mind.Caring, Sleepy = 1 << Mind.Sleepy, Diligent = 1 << Mind.Diligent;
@@ -189,6 +189,7 @@ static class Scenes {
         switch (clip) {
             case Act.Heart: case Act.Mirror: case Act.Work: case Act.ReadAmused: return 10 * 60000;
             case Walk: case Act.Cheer: return 6 * 60000;
+            case Act.Joke: return 4 * 60000;
             case Act.Dance: case Act.Victory: case Act.Read: case Act.Coffee: return 5 * 60000;
             case Act.Curious: case Act.Butterfly: case Act.Laugh: case Act.ReadQuiet: case Act.CoffeeQuiet: return 3 * 60000;
         }

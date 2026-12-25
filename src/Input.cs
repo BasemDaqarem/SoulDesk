@@ -62,13 +62,13 @@ sealed partial class Azusa {
         // During a trial the input is scripted; the real mouse is ignored so it cannot disturb the run.
         MouseDown += (s, e) => { if (trialDir == null && e.Button == MouseButtons.Left) Press(e.Location, Cursor.Position); };
         MouseMove += (s, e) => { if (trialDir != null) return; if (down) Drag(Cursor.Position); else Hover(e.Location); };
-        MouseUp += (s, e) => { if (trialDir != null) return; if (e.Button == MouseButtons.Left) Release(); else if (e.Button == MouseButtons.Right) ShowMenu(); };
-        MouseWheel += (s, e) => { if (!down && trialDir == null) SetHeight((int)Math.Round(Height * Math.Pow(1.08, e.Delta / 120.0))); };
+        MouseUp += (s, e) => { if (trialDir != null) return; if (e.Button == MouseButtons.Left) { Release(); SaveSoon(); } else if (e.Button == MouseButtons.Right) ShowMenu(); };
+        MouseWheel += (s, e) => { if (!down && trialDir == null) { SetHeight((int)Math.Round(Height * Math.Pow(1.08, e.Delta / 120.0))); SaveSoon(); } };
         MouseEnter += delegate {
             long now = clock.ElapsedMilliseconds;
             if (trialDir == null && auto && !down && tapDue == 0 && clip == Act.Idle && now > nextLook && !Working && !Playing) {
                 nextLook = now + 45000;
-                if (random.Next(3) == 0) Play(Act.Curious, "curious");
+                if (random.Next(3) == 0 && mind.Taking <= Mind.Side.Calm) Play(Act.Curious, "curious");      // it smiles
             }
         };
     }

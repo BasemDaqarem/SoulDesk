@@ -153,6 +153,9 @@ static class Native {
         return name;
     }
 
+    /// <summary>One of her own windows (her menu, the mood panel, the settings) is in front. Nothing else is asked about it.</summary>
+    public static bool OwnFront() { uint id; GetWindowThreadProcessId(GetForegroundWindow(), out id); return id == OwnProcess; }
+
     /// <summary>The same, with the window itself. "self": it is one of her own windows (her menu, the mood panel).</summary>
     public static IntPtr Foreground(out string process, out string title, out bool self) {
         process = ""; title = ""; self = false;

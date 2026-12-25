@@ -257,7 +257,7 @@ sealed partial class Azusa {
     /// </summary>
     void Tell(string key) {
         string tone = toneTaken ? takenTone : mind.Tone; bool toned;
-        if (mind.Gentle && (tone == "cross" || key == "annoyed") && Lines.Has(key + ".gentle")) tone = "gentle";      // she asks, she does not scold
+        if (mind.Gentle && (tone == "cross" || key == "annoyed" || key == "thrown_hard") && Lines.Has(key + ".gentle")) tone = "gentle";      // she asks, she does not scold
         string text = Lines.Pick(key, tone, random, out toned);
         said = key; saidTone = toned ? tone : null;
         Say(text);
@@ -274,7 +274,7 @@ sealed partial class Azusa {
     /// </summary>
     void HelperNews(int evt, long now, uint idle) {
         if ((Playing && focus != FocusHelper) || asleep) return;
-        if ((Free || clip == Act.Think) && tapDue == 0 && !menu.Visible) Play(Act.Work, null);
+        if ((Free || clip == Act.Think || clip == Act.Puzzled) && tapDue == 0 && !menu.Visible) Play(Act.Work, null);
         string key = evt == Agents.Handed ? "team_on" : "team_one";
         if (evt == Agents.Progress && agents.Helpers == 0) return;
         if (idle >= PresentMs || now < nextTeamNews) return;
@@ -463,6 +463,7 @@ sealed partial class Azusa {
     }
 
     void Sense(long now) {
+        if (screenChanged && !wasBusy && !filming && !InHand && !locked) { screenChanged = false; Refit(); }
         uint idle = Idle();
         ambient.Sample(now, idle, music || film);         // the film option also needs to hear whether a video is running
         player.MinStep = saver && ambient.OnBattery ? 2 : 1;       // on battery the CPU is throttled: prepare half as many new frames
@@ -502,7 +503,9 @@ sealed partial class Azusa {
         int screen = trialDir == null ? Native.ScreenState() : trialScreen ? trialState : 0;
         bool busyNow = screen >= 2 && screen <= 4;
         string front = "", title = ""; bool self = false; IntPtr frontWindow = IntPtr.Zero;
-        if (busyNow || filming) { if (trialDir == null) frontWindow = Native.Foreground(out front, out title, out self); else front = trialFront ?? ""; }
+        // Only when something depends on it: with films and events both turned off she does not look what the program is.
+        if (busyNow && !film && !events && !filming) self = trialDir == null && Native.OwnFront();
+        else if (busyNow || filming) { if (trialDir == null) frontWindow = Native.Foreground(out front, out title, out self); else front = trialFront ?? ""; }
         int kind = Native.Kind(front, title);
         // The window in front is not always the one that has the screen: a player opened from elsewhere may not have the focus.
         if (busyNow && !self && film && kind != Native.KindPlayer && trialDir == null) {       // also behind a program she does not know: players are often started from one
@@ -673,17 +676,18 @@ sealed partial class Azusa {
         if (was > AwayGreetMs && idle < 1500 && !asleep && link && agents.Busy) mind.Feel(Mind.Ev.Back);
         // During a match: after a short stand she takes up the sword again.
         if (Playing && Lead() == FocusGame && clip == Act.Idle && now >= fightRestUntil && !asleep && !down && tapDue == 0 && !menu.Visible) { Play(Act.Fight, null); return; }
-        if (!auto || tapDue != 0 || menu.Visible || (link && agents.Busy) || Watching || filming || readPhase) return;      // nor does she get bored or sleepy during a film, or over her book
+        if (!auto || tapDue != 0 || menu.Visible) return;
 
         uint away = (uint)Math.Min(Math.Min((long)idle, now - taskEnd), now - presentAt);
         if (asleep) {
             if (away < 1500) {      // the user is back
                 mind.IdleAction(0, now);
                 greetAfterWake = now - sleptAt > AwayGreetMs || missed > 0;
-                Play(Act.Wake, "wake");
+                Play(Act.Wake, greetAfterWake ? "wake_up" : "wake");        // the welcome that follows speaks of the return, this only of the nap
             }
             return;
         }
+        if ((link && agents.Busy) || Watching || filming || readPhase) return;      // nor does she get bored or sleepy during a film, or over her book
         if (Playing) return;                    // no boredom, sleep or mirror while the player is in a match
         int bored = (scene != null || glancing) && clip != Act.Idle ? 0 : mind.IdleAction(away, now);       // a step on screen plays out first
         if (bored != 0) {
@@ -696,7 +700,7 @@ sealed partial class Azusa {
         }
         if (Free && was > AwayGreetMs && idle < 1500) Answer(mind.Welcome(now), BackLine());
         // Back after a minute or a few: caught fixing her hair.
-        else if (was > 60000 && was <= AwayGreetMs && idle < 1500 && now >= nextMirror && !Telling && !Working && clip != Act.Mirror && trialDir == null) {
+        else if (was > 60000 && was <= AwayGreetMs && idle < 1500 && now >= nextMirror && mind.Taking <= Mind.Side.Calm && !Telling && !Working && clip != Act.Mirror && trialDir == null) {
             nextMirror = now + MirrorGapMs;
             mind.IdleAction(0, now);
             Play(Act.Mirror, "caught");
@@ -858,9 +862,11 @@ sealed partial class Azusa {
     bool ClipLine(int kind, string key, long now) {
         if (now < nextClipLine[kind] || now < nextAnyClipLine || bubble.Active) return false;
         nextClipLine[kind] = now + ClipLineGapMs; nextAnyClipLine = now + AnyClipLineGapMs;
-        said = key; Say(Lines.Pick(key, random));
+        said = key; Say(Lines.Pick(key, mind.Tone, random));
         return true;
     }
+
+    bool stuck;                             // what was copied last has been pasted since
 
     /// <summary>Answers a copy, a cut, a paste or a screenshot: with a clip (act), with a line, or not at all.</summary>
     void Clipboard(long now, ClipWatch.News n, out int act, out string line) {
@@ -873,7 +879,7 @@ sealed partial class Azusa {
         // Beside a film she answers with a word at most: neither the pen nor the mirror takes her from her seat.
         // At her laptop she does look up for a copy and its paste, and goes back to work after them.
         bool seated = clip == Act.Watch || clip == Act.Dance || Watching;
-        if (n.ShotAt >= 0 && !copied && !not && !seated && now >= burstUntil && now >= nextShot) { nextShot = now + ShotGapMs; act = Act.Mirror; line = "shot"; return; }
+        if (n.ShotAt >= 0 && !copied && !not && !seated && now >= burstUntil && now >= nextShot) { nextShot = now + ShotGapMs; act = mind.Taking <= Mind.Side.Calm ? Act.Mirror : Act.Glance; line = "shot"; return; }       // she smiles at her mirror only when she feels like it
         if (!copied && !pasted) return;
         // Six copies in a minute: she stops answering each one for a while. Copies made while she is out of it altogether
         // (hidden, asleep, beside a match) are not counted; those made while she was only busy with an answer are.
@@ -886,8 +892,10 @@ sealed partial class Azusa {
                 if (now >= nextBurstLine) { nextBurstLine = now + BurstLineGapMs; said = "burst"; Say(Lines.Pick("burst", random)); }
             }
         }
+        bool after = pasted && (!copied || n.PasteAt >= n.CopyAt), again = stuck && !copied;      // the same thing pasted once more
+        if (copied) stuck = false;
+        if (after) stuck = true;
         if (not) { if (copied) storyAt = -1; return; }
-        bool after = pasted && (!copied || n.PasteAt >= n.CopyAt);
         if (clip == Act.Copy) { if (after) pasteNext = true; return; }      // still writing: the paste waits for the pen
         if (now < burstUntil) return;
 
@@ -905,9 +913,9 @@ sealed partial class Azusa {
         bool open = storyAt >= 0 && now - storyAt <= StoryOpenMs;
         int level = storyLevel;
         storyAt = -1;
-        if (!open) { ClipLine(2, "paste_line", now); return; }                // a paste on its own never gets the clip
+        if (!open) { ClipLine(2, again ? "paste_line" : "paste_pair", now); return; }                // a paste on its own never gets the clip
         if (level == 2 && !seated) { act = Act.Paste; line = storyCut ? "moved" : "paste"; }
-        else if (level >= 1 && !copied) { said = storyCut ? "moved" : "paste_pair"; Say(Lines.Pick(said, random)); }
+        else if (level >= 1 && !copied) { said = storyCut ? "moved" : "paste_pair"; Say(Lines.Pick(said, mind.Tone, random)); }
     }
 
     // ------------------------------------------------------------------ walking

@@ -97,8 +97,9 @@ static class Act {
         // These stand still before they begin: they start a quarter of a second before the first movement.
         else if (clip == Celebrate || clip == Heart) first = 22;
         // These two smile before the bad news or the anger reaches her face: they start where the smile is gone.
-        else if (clip == Error) first = 48;
-        else if (clip == Scold) first = 104;
+        // And both turn into a smile again: they end before it.
+        else if (clip == Error) { first = 48; end = Math.Min(187, count); }
+        else if (clip == Scold) { first = 104; end = Math.Min(147, count); }
         else if (clip == Pat) first = 8;
         else if (clip == Fight) end = Math.Min(238, count);
         // The reading clip opens and closes with a stray mark beside her hand: those frames are left out.
@@ -122,6 +123,7 @@ static class Act {
         switch (clip) {
             case Sleep: from = 93; to = 145; break;
             case Drag: from = 40; to = 152; break;
+            case Scold: from = 135; to = 146; break;      // the pout itself, for as long as she protests (Linger)
             case Sit: from = 21; to = count - 1; break;   // on the shelf, legs swinging, for as long as she waits for an answer
             default: return false;
         }
@@ -142,7 +144,7 @@ static class Act {
     public static bool CanHold(int clip) { int from, to; return Swing(clip, int.MaxValue, out from, out to) || Loop(clip, int.MaxValue, out from, out to); }
 
     /// <summary>How long (ms) a clip lasts when nobody says otherwise. 0: just once through.</summary>
-    public static int Linger(int clip) { Piece p = Of(clip); return p == null ? 0 : p.Linger; }
+    public static int Linger(int clip) { Piece p = Of(clip); return p == null ? clip == Scold ? 3800 : 0 : p.Linger; }
 
     /// <summary>
     /// Standing begins at one of these frames, so that what she does while she stands is not always the same: arms down,

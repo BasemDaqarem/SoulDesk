@@ -123,7 +123,7 @@ sealed class MoodPanel : Form {
 
     public MoodPanel(Mind mind, int days) {
         this.mind = mind; this.days = days;
-        Text = "مزاج أزوسا"; ShowInTaskbar = false; TopMost = true; DoubleBuffered = true;
+        Text = Tongue.T("مزاج أزوسا"); ShowInTaskbar = false; TopMost = true; DoubleBuffered = true;
         StartPosition = FormStartPosition.Manual; FormBorderStyle = FormBorderStyle.FixedToolWindow;
         BackColor = Look.Night;
         ClientSize = new Size((int)(304 * scale), (int)(520 * scale));
@@ -132,10 +132,10 @@ sealed class MoodPanel : Form {
 
     /// <summary>The feeling as the panel words it.</summary>
     public static string Word(Mind mind, bool working, bool asleep) {
-        if (asleep) return "نائمة";
+        if (asleep) return Tongue.T("نائمة");
         int feeling = mind.Feeling, mild = mind.Mild;
-        string word = Mind.Band.Names[feeling] + (mild != Mind.Shade.Plain ? " · " + Mind.Shade.Names[mild] : "");
-        return working ? "مركّزة · " + word : word;
+        string word = Tongue.T(Mind.Band.Names[feeling]) + (mild != Mind.Shade.Plain ? " · " + Tongue.T(Mind.Shade.Names[mild]) : "");
+        return working ? Tongue.T("مركّزة") + " · " + word : word;
     }
 
     protected override void OnPaint(PaintEventArgs e) {
@@ -143,35 +143,37 @@ sealed class MoodPanel : Form {
         Graphics g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
         float s = scale, left = 14 * s, width = ClientSize.Width - 28 * s;
+        var m = new Flip(new RectangleF(0, 0, ClientSize.Width, ClientSize.Height));
         using (var title = new Font("Segoe UI", 15 * s, FontStyle.Bold, GraphicsUnit.Pixel))
         using (var small = new Font("Segoe UI", 12.5f * s, FontStyle.Regular, GraphicsUnit.Pixel))
         using (var tiny = new Font("Segoe UI", 11.5f * s, FontStyle.Regular, GraphicsUnit.Pixel))
-        using (var rtl = new StringFormat(StringFormatFlags.DirectionRightToLeft | StringFormatFlags.NoWrap) { Trimming = StringTrimming.EllipsisCharacter })
+        using (var rtl = new StringFormat(Tongue.Flow | StringFormatFlags.NoWrap) { Trimming = StringTrimming.EllipsisCharacter })
+        using (var far = new StringFormat(StringFormatFlags.NoWrap) { Alignment = Tongue.English ? StringAlignment.Far : StringAlignment.Near })
         using (var white = new SolidBrush(Color.White)) using (var dim = new SolidBrush(Color.FromArgb(190, 180, 200))) {
-            g.DrawString(Mind.Personalities[mind.Personality] + " · " + Mind.Together(days), small, dim, new RectangleF(left, 10 * s, width, 18 * s), rtl);
-            g.DrawString((Working && !Asleep ? "" : "تشعر الآن: ") + Word(mind, Working, Asleep), title, white, new RectangleF(left, 30 * s, width, 24 * s), rtl);
-            g.DrawString("لماذا: " + mind.Why(), small, dim, new RectangleF(left, 56 * s, width, 18 * s), rtl);
-            using (var rose = new SolidBrush(Look.Levels[0])) g.DrawString("ما يساعدها: " + mind.Help(), small, rose, new RectangleF(left, 76 * s, width, 18 * s), rtl);
+            g.DrawString(Tongue.T(Mind.Personalities[mind.Personality]) + " · " + Mind.Together(days), small, dim, m.Of(new RectangleF(left, 10 * s, width, 18 * s)), rtl);
+            g.DrawString((Working && !Asleep ? "" : Tongue.T("تشعر الآن:") + " ") + Word(mind, Working, Asleep), title, white, m.Of(new RectangleF(left, 30 * s, width, 24 * s)), rtl);
+            g.DrawString(Tongue.T("لماذا:") + " " + mind.Why(), small, dim, m.Of(new RectangleF(left, 56 * s, width, 18 * s)), rtl);
+            using (var rose = new SolidBrush(Look.Levels[0])) g.DrawString(Tongue.T("ما يساعدها:") + " " + mind.Help(), small, rose, m.Of(new RectangleF(left, 76 * s, width, 18 * s)), rtl);
             for (int i = 0; i < Mind.Levels; i++) {
                 float y = (106 + i * 38) * s; int value = mind.Get(i), trend = mind.Trend(i);
-                g.DrawString(Mind.LevelNames[i], small, white, new RectangleF(left, y, width, 18 * s), rtl);
+                g.DrawString(Tongue.T(Mind.LevelNames[i]), small, white, m.Of(new RectangleF(left, y, width, 18 * s)), rtl);
                 using (var tint = new SolidBrush(Look.Levels[i])) {
-                    g.DrawString(value + "%" + (trend > 0 ? " ↑" : trend < 0 ? " ↓" : ""), small, tint, left, y);
+                    g.DrawString(value + "%" + (trend > 0 ? " ↑" : trend < 0 ? " ↓" : ""), small, tint, m.Of(new RectangleF(left, y, width, 18 * s)), far);
                     var track = new RectangleF(left, y + 21 * s, width, 6 * s);
-                    using (var back = new SolidBrush(Look.Mist)) using (var path = Look.Rounded(track, 3 * s)) g.FillPath(back, path);
+                    using (var back = new SolidBrush(Look.Mist)) using (var path = Look.Rounded(m.Of(track), 3 * s)) g.FillPath(back, path);
                     float fill = Math.Max(6 * s, width * value / 100f);
-                    if (value > 0) using (var path = Look.Rounded(new RectangleF(track.Right - fill, track.Y, fill, track.Height), 3 * s)) g.FillPath(tint, path);
+                    if (value > 0) using (var path = Look.Rounded(m.Of(new RectangleF(track.Right - fill, track.Y, fill, track.Height)), 3 * s)) g.FillPath(tint, path);
                 }
-                if (i == Mind.Energy && !Asleep) g.DrawString(mind.EnergyNote(), tiny, dim, new RectangleF(left + 56 * s, y + 1 * s, width - 106 * s, 16 * s), rtl);
+                if (i == Mind.Energy && !Asleep) g.DrawString(mind.EnergyNote(), tiny, dim, m.Of(new RectangleF(left + 56 * s, y + 1 * s, width - 106 * s, 16 * s)), rtl);
             }
             float top = (106 + Mind.Levels * 38 + 4) * s;
-            g.DrawString("آخر ما أثّر فيها", small, white, new RectangleF(left, top, width, 18 * s), rtl);
+            g.DrawString(Tongue.T("آخر ما أثّر فيها"), small, white, m.Of(new RectangleF(left, top, width, 18 * s)), rtl);
             for (int i = 0; i < Math.Min(4, mind.CauseCount); i++)
-                g.DrawString(mind.CauseText(i), tiny, dim, new RectangleF(left, top + (22 + i * 19) * s, width, 17 * s), rtl);
-            if (mind.CauseCount == 0) g.DrawString("لا شيء بعد", tiny, dim, new RectangleF(left, top + 22 * s, width, 17 * s), rtl);
+                g.DrawString(mind.CauseText(i), tiny, dim, m.Of(new RectangleF(left, top + (22 + i * 19) * s, width, 17 * s)), rtl);
+            if (mind.CauseCount == 0) g.DrawString(Tongue.T("لا شيء بعد"), tiny, dim, m.Of(new RectangleF(left, top + 22 * s, width, 17 * s)), rtl);
             double echo = mind.Echo;
-            if (Math.Abs(echo) >= 1) g.DrawString("أثر أمس: " + (echo > 0 ? "يوم جميل (+" : "يوم صعب (−") + Math.Round(Math.Abs(echo)) + ")", tiny, dim, new RectangleF(left, top + 102 * s, width, 17 * s), rtl);
-            g.DrawString("تميل الآن إلى: " + Mind.Family.Names[Leaning] + (Story != null ? " · " + Story : ""), small, white, new RectangleF(left, top + 124 * s, width, 18 * s), rtl);
+            if (Math.Abs(echo) >= 1) g.DrawString(Tongue.T("أثر أمس:") + " " + Tongue.T(echo > 0 ? "يوم جميل" : "يوم صعب") + (echo > 0 ? " (+" : " (\u2212") + Math.Round(Math.Abs(echo)) + ")", tiny, dim, m.Of(new RectangleF(left, top + 102 * s, width, 17 * s)), rtl);
+            g.DrawString(Tongue.T("تميل الآن إلى:") + " " + Tongue.T(Mind.Family.Names[Leaning]) + (Story != null ? " · " + Tongue.T(Story) : ""), small, white, m.Of(new RectangleF(left, top + 124 * s, width, 18 * s)), rtl);
         }
     }
 }

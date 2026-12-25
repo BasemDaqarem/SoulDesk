@@ -204,12 +204,12 @@ static class Tests {
     public static bool Run(string[] args) {
         try {
             switch (args[0]) {
-                case "test": Clips(); Pieces(); Blending(); Moods(); Answers(); Stories(); Words(); Pulls(); Helpers(); Things(); Copying(); League(); SettingsFile(); Decoder(); Say("ALL OK"); break;
+                case "test": Clips(); Pieces(); Blending(); Moods(); Answers(); Stories(); Words(); Pulls(); Helpers(); Things(); Copying(); League(); SettingsFile(); Tongues(); Decoder(); Say("ALL OK"); break;
                 case "part":        // AzusaTest.exe part 1..4 : the same checks in four independent parts, to be run side by side
                     if (args[1] == "1") { Clips(); Pieces(); Blending(); }
                     else if (args[1] == "2") Moods();
                     else if (args[1] == "3") { Answers(); Stories(); Words(); }
-                    else { Pulls(); Helpers(); Things(); Copying(); League(); SettingsFile(); Decoder(); }
+                    else { Pulls(); Helpers(); Things(); Copying(); League(); SettingsFile(); Tongues(); Decoder(); }
                     Say("PART " + args[1] + " OK"); break;
                 case "hook": {      // AzusaTest.exe hook on|off|check : the Claude Code hook that points at Azusa.exe
                     if (args[1] == "check") {
@@ -378,7 +378,7 @@ static class Tests {
             int source = Act.Source(k), first, end, from, to, count;
             using (Clip c = Open(k)) { count = c.Count; Check(c.Id == source, "it is played from its file: " + k); }
             string n = Act.Names[k] + " (" + k + "): ";
-            if (k <= Act.Files) { Check(source == k && Act.Linger(k) == 0, n + "a file is played from itself"); continue; }
+            if (k <= Act.Files) { Check(source == k && (Act.Linger(k) == 0 || k == Act.Scold), n + "a file is played from itself"); continue; }
             Act.Range(k, count, out first, out end);
             Check(source >= 1 && source <= Act.Files && first >= 0 && first < end && end <= count, n + "lies inside its file");
             bool swings = Act.Swing(k, count, out from, out to);
@@ -413,7 +413,8 @@ static class Tests {
         // She does not smile before bad news or anger.
         {
             int first, end; Act.Range(Act.Error, 240, out first, out end); int second; Act.Range(Act.Scold, 240, out second, out end);
-            Check(first == 48 && second == 104, "sorry or cross, she does not begin with a smile");
+            Check(first == 48 && second == 104 && end == 147, "sorry or cross, she does not begin with a smile, nor end with one");
+            int ms = Act.Shown(Act.Scold, 240) * 1000 / Clip.Fps; Check(ms >= 3000 && ms <= 5000, "she protests for a few seconds (" + ms + " ms)");
         }
         // Standing begins in the same pose wherever it begins.
         using (Clip c = Open(Act.Idle)) using (var scratch = new Scratch()) {
@@ -473,7 +474,7 @@ static class Tests {
             bool plain = key.IndexOf('.') < 0;
             Check(set.Length >= (Array.IndexOf(often, key) >= 0 ? 6 : plain ? 2 : 1), "enough lines for " + key + " (" + set.Length + ")");
             foreach (string line in set) {
-                string shown = string.Format(line, 12);
+                string shown = string.Format(line.Replace("{name}", new string('N', Tongue.LongestName)), 12);
                 Check(shown.Length > 0 && shown.Length <= 45, "a line fits its bubble: " + key + " \"" + line + "\" (" + shown.Length + ")");
                 foreach (char c in line) Check((c >= ' ' && c < 127) || c == '\u2661' || c == '\u266A', "plain characters only: " + key + " \"" + line + "\"");
                 string lower = " " + line.ToLowerInvariant() + " ";
@@ -507,7 +508,9 @@ static class Tests {
         }
         Lines.Forget();
         bool toned;
-        string first = Lines.Pick("back", "lonely", dice, out toned), second = Lines.Pick("back", "lonely", dice, out toned);
+        string first, second;
+        bool usual = Lines.AlwaysToned; Lines.AlwaysToned = true;          // otherwise a plain hello may come in between
+        try { first = Lines.Pick("back", "lonely", dice, out toned); second = Lines.Pick("back", "lonely", dice, out toned); } finally { Lines.AlwaysToned = usual; }
         Check(toned && first != second, "the lines in a tone do not repeat either");
         Lines.Forget();
         // Every answer to a tap has its words.
@@ -594,6 +597,77 @@ static class Tests {
         Say("words ok: " + keys + " keys, " + lines + " lines");
     }
 
+    /// <summary>The two languages of the windows, and the name the user gives her.</summary>
+    static void Tongues() {
+        Func<string, bool> arabic = text => { foreach (char c in text) if (c >= '\u0600' && c <= '\u06FF') return true; return false; };
+        // Every label the program can show has its English.
+        var shown = new System.Collections.Generic.List<string>();
+        shown.AddRange(Mind.LevelNames); shown.AddRange(Mind.Personalities); shown.AddRange(Mind.Doing.Names); shown.AddRange(Mind.Band.Names); shown.AddRange(Mind.Family.Names); shown.AddRange(Mind.Ev.Names);
+        foreach (string name in Mind.Shade.Names) if (name != null) shown.Add(name);
+        foreach (Mind.Moment m in Mind.Moments) shown.Add(m.Name);
+        for (int k = 1; k <= Act.Count; k++) shown.Add(Act.Names[k]);
+        foreach (Scene s in Scenes.All) shown.Add(s.Arabic);
+        foreach (string text in shown) Check(Tongue.Knows(text), "there is English for \"" + text + "\"");
+        foreach (var pair in Tongue.Words) Check(pair.Value.Length > 0 && (pair.Key == pair.Value || !arabic(pair.Value)) && pair.Key.Trim() == pair.Key && pair.Value.Trim() == pair.Value, "a clean entry: " + pair.Key);
+        // And so has every Arabic text in the source, where the source is at hand.
+        string source = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "src"); int found = 0;
+        if (Directory.Exists(source))
+            foreach (string file in Directory.GetFiles(source, "*.cs")) {
+                string only = Path.GetFileName(file);
+                if (only == "Tongue.cs" || only == "Tests.cs" || only == "Trial.cs") continue;
+                foreach (string line in File.ReadAllLines(file)) {
+                    if (line.TrimStart().StartsWith("//", StringComparison.Ordinal) || line.IndexOf("Tongue.English ?", StringComparison.Ordinal) >= 0 || line.IndexOf("Named(\"|", StringComparison.Ordinal) >= 0) continue;      // both languages stand there, or a list checked above
+                    foreach (System.Text.RegularExpressions.Match hit in System.Text.RegularExpressions.Regex.Matches(line, "\"((?:[^\"\\\\]|\\\\.)*)\"")) {
+                        string text = hit.Groups[1].Value;
+                        if (!arabic(text) || text.IndexOf('|') >= 0) continue;
+                        found++; Check(Tongue.Knows(text), "there is English for this text in " + only + ": " + text);
+                    }
+                }
+            }
+        // The panel's sentences in English: no Arabic is left in them, they fit, and Arabic comes back unchanged.
+        var rnd = new Random(5); var time = new[] { new DateTime(2026, 3, 2, 9, 0, 0) };
+        string before = null;
+        try {
+            for (int k = 0; k < Mind.Personalities.Length; k++) {
+                Mind m = NewMind(k, time);
+                for (int i = 0; i < 3000; i++) {
+                    if (rnd.Next(4) == 0) m.Feel(rnd.Next(Mind.Ev.Names.Length)); else m.Advance(rnd.Next(1, 900), rnd.Next(Mind.Doing.Names.Length));
+                    time[0] = time[0].AddSeconds(rnd.Next(1, 900));
+                    Tongue.English = false; before = m.Why() + m.Help() + m.EnergyNote() + MoodPanel.Word(m, false, false);
+                    Tongue.English = true;
+                    foreach (string text in new[] { m.Why(), m.Help(), m.EnergyNote(), MoodPanel.Word(m, true, false), MoodPanel.Word(m, false, true), m.CauseCount > 0 ? m.CauseText(0) : "-", Mind.Together(i) })
+                        Check(!string.IsNullOrEmpty(text) && !arabic(text) && text.Length <= 64, "English, and short enough: " + text);
+                    Tongue.English = false; Check(before == m.Why() + m.Help() + m.EnergyNote() + MoodPanel.Word(m, false, false), "the Arabic is as it was");
+                }
+            }
+            // The name.
+            Check(Tongue.Name == Tongue.Arabic && !Tongue.Renamed, "she comes with a name");
+            Tongue.Call("  Mimi\r\n\u202E "); Check(Tongue.Name == "Mimi" && Tongue.Renamed, "a name is one clean line");
+            string hello = "\u0623\u0647\u0644\u0627\u064B\u060C \u0623\u0646\u0627 \u0623\u0632\u0648\u0633\u0627";
+            Check(Tongue.T(hello).EndsWith(" Mimi", StringComparison.Ordinal), "her name in Arabic texts"); Tongue.English = true;
+            Check(Tongue.T(hello) == "Hi, I'm Mimi", "her name in English texts");
+            foreach (var pair in Tongue.Words) if (pair.Value.IndexOf("Azusa.exe", StringComparison.Ordinal) >= 0) Check(Tongue.T(pair.Key).IndexOf("Azusa.exe", StringComparison.Ordinal) >= 0 && Tongue.T(pair.Key).StartsWith("Mimi ", StringComparison.Ordinal), "a file keeps its name");
+            Tongue.Call(new string('x', 80)); Check(Tongue.Name.Length == Tongue.LongestName, "a long name is cut");
+            Tongue.Call(new string('x', 19) + "\U0001F338\U0001F338"); Check(Tongue.Name.Length == 19, "never inside a letter");
+            Tongue.Call(" \t "); Check(!Tongue.Renamed && Tongue.Name == "Azusa", "nothing is no name"); Tongue.Call("Azusa"); Check(!Tongue.Renamed, "her own name is not a new one");
+            foreach (string key in new[] { "meet", "renamed" }) foreach (string line in Lines.All(key)) Check(line.IndexOf("{name}", StringComparison.Ordinal) >= 0, "she says her name: " + line);
+            // What the installer asked for is taken over once; a choice made before stays; an older user keeps the Arabic windows.
+            string root = Path.Combine(Path.GetTempPath(), "azusa-tongue-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root);
+            try {
+                string file = Path.Combine(root, "settings.txt"), left = Path.Combine(root, "setup.txt");
+                File.WriteAllText(file, "days=3\r\n"); Tongue.English = true; Tongue.Load(new Settings(file), root);
+                Check(!Tongue.English && !Tongue.Renamed, "somebody who had her before: Arabic, as it was");
+                File.WriteAllText(left, "language=en\r\nname=\u0645\u0631\u064A\u0645\r\n", new System.Text.UTF8Encoding(true)); Tongue.Load(new Settings(file) { Frozen = true }, root);
+                Check(Tongue.English && Tongue.Name == "\u0645\u0631\u064A\u0645" && File.Exists(left), "a look that writes nothing leaves the installer's note");
+                Tongue.Load(new Settings(file), root);
+                Check(Tongue.English && !File.Exists(left) && File.ReadAllText(file).IndexOf("days=3", StringComparison.Ordinal) >= 0, "taken over, and the note is gone");
+                Tongue.English = false; Tongue.Call(null); Tongue.Load(new Settings(file), root);
+                Check(Tongue.English && Tongue.Name == "\u0645\u0631\u064A\u0645", "and kept");
+            } finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+        } finally { Tongue.English = false; Tongue.Call(null); }
+        Say("languages ok: " + shown.Count + " labels and " + found + " texts in the source");
+    }
+
     static int Frames(int clip) {
         using (Clip c = Open(clip == Scenes.Walk ? Act.WalkRight : clip)) { return Act.Shown(clip == Scenes.Walk ? Act.WalkRight : clip, c.Count); }
     }
@@ -620,6 +694,7 @@ static class Tests {
                     foreach (int k in pool) {
                         Check(k >= 1 && k <= Act.Count && k != Act.Stare && k != Act.Perch && k != Act.Idle, n + "a clip that answers");
                         if (col >= Mind.Side.Low) Check(Array.IndexOf(party, k) < 0, n + "no party when she is low, worn out or cross (" + Act.Names[k] + ")");
+                        Check(k != Act.Shy && k != Act.Bashful, n + "the shy clip answers the long press alone");
                         if (gentle && col == Mind.Side.Cross) Check(k != Act.Scold && k != Act.Pout && k != Act.Away, n + "the gentle ones never scold");
                         if (on == Mind.On.Two || on == Mind.On.Three || on == Mind.On.One) Check(k == Act.Error || Azusa.TapLine(on == Mind.On.Two ? 2 : on == Mind.On.Three ? 3 : 1, k, false) != null, n + "has its words (" + Act.Names[k] + ")");
                     }
@@ -775,7 +850,7 @@ static class Tests {
                 m = fresh(k);
                 if (state == 1) m.Put(Mind.Joy, 80); else if (state == 2) m.Put(Mind.Boredom, 80); else if (state == 3) m.Put(Mind.Energy, 95); else if (state == 4) m.Put(Mind.Irk, 70); else if (state == 5) m.Put(Mind.Joy, 15);
                 m.Put(Mind.Bond, state == 1 ? 70 : 20);
-                int previous = -1, told = 0; var at = new long[Scenes.All.Length]; var free = new System.Collections.Generic.Dictionary<int, long>();
+                int previous = -1, told = 0, shownLast = 0; var at = new long[Scenes.All.Length]; var free = new System.Collections.Generic.Dictionary<int, long>();
                 var count = new int[Scenes.All.Length]; var kinds = new System.Collections.Generic.HashSet<int>();
                 for (int i = 0; i < at.Length; i++) at[i] = long.MinValue / 2;
                 for (int i = 0; i < 300; i++) {
@@ -784,7 +859,8 @@ static class Tests {
                     Check((a < 0) == (leaning < 0), "she leans to nothing exactly when there is no story to tell");
                     if (a < 0) continue;
                     Scene s = Scenes.All[a];
-                    Check(a != previous && now - at[a] >= Scenes.SoonestMs, "never the same story twice in a row, nor within ten minutes");
+                    Check(a != previous && now - at[a] >= Scenes.SoonestMs, "never the same story twice in a row, nor within a quarter of an hour");
+                    Check(shownLast != s.Steps[0].Clip, "a story does not open with the clip that was just on (" + s.Name + ")");
                     if (state >= 3) foreach (Step step in s.Steps) Check(Array.IndexOf(merry, step.Clip) < 0, "worn out, cross or sad, nothing merry is told, whatever the kind (" + s.Name + ")");
                     Check(s.Suits(m.Feeling), "a story suits how she feels (" + s.Name + ")");
                     Check((s.Only == 0 || (s.Only & 1 << k) != 0) && (s.Never & 1 << k) == 0 && m.Get(Mind.Bond) >= s.MinBond, "a story suits who she is (" + s.Name + ", personality " + k + ")");
@@ -794,6 +870,7 @@ static class Tests {
                         if (Scenes.Rest(step.Clip) > 0) free[step.Clip] = now + Scenes.Rest(step.Clip);
                     }
                     m.Begin(a, now); m.Told(a, now);
+                    foreach (Step step in s.Steps) if (step.Clip > 0) { shownLast = step.Clip; m.Record(step.Clip, now, true); }
                     previous = a; at[a] = now; count[a]++; told++; kinds.Add(s.Family);
                 }
                 Check(told >= 60, "there is something to tell most of the time (personality " + k + ", state " + state + ": " + told + ")");
@@ -906,7 +983,7 @@ static class Tests {
         Check(m2.TaskEvent(Agents.Failed, 0, 0) == Act.Error, "one failure: she is sorry");
         Check(m2.TaskEvent(Agents.Finished, 1, 0) == Act.Glad && Array.IndexOf(new[] { Act.Celebrate, Act.Cheer, Act.Victory, Act.Dance }, m2.TaskEvent(Agents.Finished, 2, 0)) >= 0, "the success after a failure is relief; the next one a celebration again");
         for (int i = 0; i < 3; i++) { m2.Feel(Mind.Ev.Shaken); m2.Feel(Mind.Ev.TooMany); }
-        Check(m2.TaskEvent(Agents.Started, 0, 0) == Act.Think && Array.IndexOf(new[] { Act.Pleased, Act.Away }, m2.TaskEvent(Agents.Finished, 4, 0)) >= 0, "however cross, a start is thinking and a success is taken in quietly");
+        Check(m2.TaskEvent(Agents.Started, 0, 0) == Act.Puzzled && Array.IndexOf(new[] { Act.Pleased, Act.Away }, m2.TaskEvent(Agents.Finished, 4, 0)) >= 0, "however cross, a start is thinking and a success is taken in quietly");
         m2 = NewMind(0, time);
         Check(m2.TaskEvent(Agents.Finished, 6, 0) == Act.Victory && m2.TaskEvent(Agents.Finished, 15, 0) == Act.Dance, "every third finished task is her victory dance; every fifth stays the dance");
         // A day of work together lifts her; a day with nothing does not; and working beside the user is not loneliness.
@@ -1960,6 +2037,11 @@ static class Tests {
             piece[0] = Player.Key(Act.Idle, 60); piece[1] = Player.Key(Act.Idle, 61);
             player.Want(piece, 2); Thread.Sleep(60);
             Check(player.Paint(Player.Key(Act.Glance, 60), canvas, out top, out headX) && player.CachedFrames == kept && arrived == before, "a clip and a piece of it share their frames in memory");
+            player.Forget(); Thread.Sleep(150);
+            Check(player.CachedFrames == 0 && player.CachedBytes == 0, "unseen, she gives her frames back and prepares none");
+            player.Want(piece, 2);
+            for (int i = 0; i < 400 && player.CachedFrames < 2; i++) Thread.Sleep(10);
+            Check(player.Paint(piece[0], canvas, out top, out headX), "seen again, her frames are prepared again");
             player.Resize(200, 300);
             Check(player.CachedFrames == 0, "resize empties the cache");
             Say("decoder ok: " + shown + "/96 frames shown in real time (" + player.DecodeMs.ToString("0") + " ms per frame, step " + player.Step(watch.ElapsedMilliseconds) + ")");

@@ -54,7 +54,8 @@ static class ClaudeHook {
 
     /// <summary>She is being removed: her line goes, and with it the copy of the settings that was made before each change.</summary>
     public static void Leave(string exe) {
-        if (Set(false, exe) != null) return;
+        if (PointsAt(exe)) { if (Set(false, exe) != null) return; }
+        else if (Installed()) return;         // another copy of her still has its line there: the file is that one's
         try { File.Delete(SettingsPath + ".azusa-backup"); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 

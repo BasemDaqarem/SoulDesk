@@ -61,7 +61,7 @@ sealed class Mind {
             "بدأت مهمة", "انتهت مهمة", "فشلت مهمة", "المساعد ينتظرك", "نقرة", "نقرتان", "لعب معها", "نقرات كثيرة", "مسح على رأسها", "ضغطة طويلة",
             "هزّة", "أُوقظت من نومها", "عودتك", "موسيقى", "فيديو", "شيء جديد على الجهاز", "خبر جيد", "خبر سيئ", "البطارية ضعيفة", "بدأت مباراة", "قتلت خصماً",
             "زميلك قتل خصماً", "لحظة كبيرة في المباراة", "متّ في المباراة", "متّ مرة أخرى", "أُبيد فريقك", "فوز", "خسارة", "انتهت المباراة", "يوم مميز", "يوم جديد معاً",
-            "رمية خفيفة", "رمية قوية", "ارتطمت بحافة الشاشة", "سحب سريع جداً" };
+            "رمية أو أرجحة خفيفة", "رمية قوية", "ارتطمت بحافة الشاشة", "سحب سريع جداً" };
     }
 
     /// <summary>
@@ -145,7 +145,7 @@ sealed class Mind {
     // How much of her time each personality would spend in each feeling if it were up to her (calm, happy, excited, bored,
     // lonely, sad, tired, cross). What she has had less of than this lately comes to her more easily (Choose).
     internal static readonly double[,] want = {
-        { .12, .10, .34, .27, .03, .03, .06, .05 }, { .45, .09, .02, .02, .27, .10, .03, .02 }, { .08, .49, .20, .13, .03, .03, .02, .02 }, { .14, .46, .04, .02, .21, .08, .03, .02 },
+        { .12, .10, .34, .27, .03, .03, .06, .05 }, { .45, .09, .02, .02, .27, .10, .03, .02 }, { .12, .45, .10, .09, .10, .08, .03, .03 }, { .14, .46, .04, .02, .21, .08, .03, .02 },
         { .31, .08, .12, .05, .02, .12, .03, .27 }, { .54, .05, .01, .03, .04, .05, .05, .23 }, { .46, .09, .02, .11, .05, .03, .22, .02 } };
     // Minutes of her time from one moment to the next, by personality: at least, at most.
     static readonly double[,] between = { { 7, 12 }, { 8, 14 }, { 7, 13 }, { 8, 14 }, { 7, 11 }, { 9, 14 }, { 9, 14 } };
@@ -153,8 +153,8 @@ sealed class Mind {
     const double AgainAfter = 90;                                   // the same moment not twice within so many minutes
     const double HeldOnce = 35, KeptOnce = 180;                     // what an entry written by the version before this one may hold in their place
     const double AfterEvent = 3, AfterHello = 3;                    // minutes without a moment after something strong, and after a hello
-    // After good news no low moment for so long (at least, at most: not by the clock), however small the news has become by
-    // repetition: "finished!" and then lonely would look like an answer to it.
+    // After good news no low moment for so long (at least, at most: not by the clock): "finished!" and then lonely would look
+    // like an answer to it. One short task after another bars them only for a moment each.
     const double AfterGood = 5, AfterGoodMost = 9;
     const double AfterBad = 8;                                      // and after a loss, a failure or rough handling nothing merry comes to her by itself for so long
     const double Swing = 2;                                         // minutes in which a moment, or an answer, has gone half of its way, and half of its way back
@@ -199,7 +199,7 @@ sealed class Mind {
     static readonly double[,] trait = {
         { 55, 1.00, 1.00, 1.00, 5.0, 1.00, 0, 1.9, 4, 1.00, 1.00, 50, 0 },
         { 50, 0.87, 1.40, 0.52, 2.6, 1.05, -.3, 3.3, 3, 1.20, 0.30, 68, 0 },
-        { 68, 1.40, 0.52, 0.52, 1.7, 0.87, .7, 1.0, 6, 0.74, 0.75, 66, 0 },
+        { 57, 1.30, 0.60, 0.52, 1.7, 0.87, .7, 1.0, 6, 0.74, 0.75, 66, 0 },
         { 60, 1.13, 1.05, 0.42, 2.6, 1.00, 0, 3.3, 5, 1.00, 0.20, 66, 0 },
         { 43, 0.75, 1.45, 1.70, 16, 1.05, .3, 2.2, 2, 1.07, 1.70, 38, 0 },
         { 52, 1.00, 0.95, 1.00, 6.5, 0.80, -1.3, 4.8, 4, 1.47, 1.25, 50, 0 },
@@ -246,6 +246,7 @@ sealed class Mind {
     double echo, ledger, ledgerDone, ledgerTouch;      // what yesterday left in her mood, and what today will leave
     readonly double[] novelty = new double[Ev.Count];  // how often each thing happened in the last twenty minutes or so
     double alive, bandSince, restRun, loadMin, quietMin, touchMin, trendAt;     // in seconds and minutes of time that passed for her (never the clock: tests freeze it)
+    double liftedBy;               // whether that was good (above 0) or bad (below 0)
     double liftedAt;                // when something last happened to her that may change the word at once, on the scale of "alive"
     bool rested;                    // a long rest was had in the last two hours
     bool laid;                      // the rest going on has already laid yesterday's trace down
@@ -520,7 +521,7 @@ sealed class Mind {
             if ((b == Band.Happy || b == Band.Excited) && alive - badAt < AfterBad * 60) w *= .02;
             // A moment that could not take her there is hardly worth having: no high spirits when worn out, no yawns when wide awake.
             if (b == Band.Excited && energy + Moments[i].Lift < 47) w *= .1;
-            if (b == Band.Tired && energy > 60) w *= .1;
+            if (b == Band.Tired && energy > 60) w = 0;             // from there nothing takes her to her yawns
             sum += fits[i] = fits[i] / perBand[b] * w;
         }
         double at = Chance() * sum;
@@ -634,7 +635,7 @@ sealed class Mind {
         if (touch) damp = 1 / (1 + .35 * Math.Max(0, novelty[Ev.Tap] + novelty[Ev.DoubleTap] + novelty[Ev.TapPlay] + novelty[Ev.Stroke] - 1));     // one touch after another, of whatever kind
         if (ev == Ev.Stroke || ev == Ev.Died) damp *= damp;               // stroking on and on within minutes counts for less and less; and to deaths in a match she gets used
         novelty[ev]++;
-        look = true; if (ev != Ev.Small && ev != Ev.TaskStart) { quietMin = 0; liftedAt = alive; }
+        look = true; if (ev != Ev.Small && ev != Ev.TaskStart) { quietMin = 0; liftedAt = alive; liftedBy = effect[ev, 0] + effect[ev, 1]; }
         switch (ev) {
             case Ev.TaskStart: stage = 0; break;
             case Ev.TaskDone: stage = 0; j /= 1 + .3 * wins; wins++; failedLately = false; break;         // the tenth success of the hour is less of a thrill than the first
@@ -667,7 +668,7 @@ sealed class Mind {
         boredom = Clamp(boredom + b, 0, 100);
         Grow(g);
         if (Math.Abs(j) >= 5 || i >= 5) strongAt = alive;
-        if (j > 0 && effect[ev, 0] >= 3 && (!touch || damp >= .4)) goodUntil = Math.Max(goodUntil, alive + 60 * Chance(AfterGood, AfterGoodMost));
+        if (j > 0 && effect[ev, 0] >= 3 && (!touch || damp >= .4)) goodUntil = Math.Max(goodUntil, alive + 60 * (damp >= .4 || ev != Ev.TaskDone ? Chance(AfterGood, AfterGoodMost) : Chance(1.5, 2.5)));
         Turn(ev, j, i);
         Stir(ev, was, damp, i);
         // Why she feels as she does: the strongest of the effects, remembered for the panel.
@@ -698,7 +699,8 @@ sealed class Mind {
         Cause c = causes[i];
         int minutes = (int)Math.Max(0, (Clock() - c.At).TotalMinutes);
         string size = (c.Delta > 0 ? "+" : "\u2212") + Math.Abs(c.Delta).ToString(Math.Abs(c.Delta) < 1 ? "0.#" : "0", CultureInfo.InvariantCulture);
-        return (c.Ev < 0 ? Moments[c.Own].Name : Ev.Names[c.Ev]) + (c.Count > 1 ? " ×" + c.Count : "") + " · " + effectNames[c.Field] + " " + size + " · " + (minutes < 1 ? "الآن" : minutes < 60 ? "منذ " + minutes + " د" : "منذ " + minutes / 60 + " س");
+        string when = minutes < 1 ? Tongue.T("الآن") : Tongue.English ? (minutes < 60 ? minutes + " min ago" : minutes / 60 + " h ago") : minutes < 60 ? "منذ " + minutes + " د" : "منذ " + minutes / 60 + " س";
+        return Tongue.Cap(c.Ev < 0 ? Moments[c.Own].Name : Ev.Names[c.Ev]) + (c.Count > 1 ? " ×" + c.Count : "") + " · " + Tongue.T(effectNames[c.Field]) + " " + size + " · " + when;
     }
 
     // ------------------------------------------------------------------ how it shows
@@ -781,6 +783,7 @@ sealed class Mind {
             if (stirred == Band.Happy && Level(Energy) >= 45 && Level(Joy) >= ExcitedAt - (band == Band.Excited ? 8 : 0) && (!wasLow || stirredBy == Ev.Won || stirredBy == Ev.Special)) found = Band.Excited;
         }
         else if (found == Band.Excited && wasLow) found = moved ? Band.Happy : Band.Calm;        // nobody goes from sad to high spirits in one step
+        else if (moved && liftedBy > 0 && wasMerry && found >= Band.Bored && found != Band.Cross) found = band;         // good news does not turn her glad face into a yawn: she stays glad for as long as it is news
         else if (!moved && ((wasLow && found == Band.Happy) || (wasMerry && found >= Band.Bored))) found = Band.Calm;      // left to herself she comes by way of calm
         bool held = !moved && alive - bandSince < (found == leftBand ? NotBack : AtLeast);
         if (found != band && !held) { leftBand = band; band = found; bandSince = alive; liftedAt = -1e9; }
@@ -879,42 +882,40 @@ sealed class Mind {
         }
     }
 
-    static string Minutes(double minutes) { int n = (int)Math.Round(minutes); return n < 90 ? n + " د" : (n / 60) + " س" + (n % 60 >= 10 ? " و" + n % 60 + " د" : ""); }
-
     /// <summary>Why she feels as she does, in a line of the panel's language.</summary>
     public string Why() {
         string key = WhyKey;
-        if (key.EndsWith(".own", StringComparison.Ordinal)) return Moments[moment].Name;
+        if (key.EndsWith(".own", StringComparison.Ordinal)) return Tongue.Cap(Moments[moment].Name);
         switch (key) {
-            case "tired.load": return Minutes(loadMin) + " من العمل واللعب بلا استراحة";
-            case "tired.day": return "يوم طويل: تعب تراكم ولم يُعوَّض";
-            case "tired.night": return "الوقت متأخر والنعاس يغلبها";
-            case "tired.wave": return "هبوط عابر في طاقتها، وتعود بعده";
-            case "cross.fail": return heat > 1 ? "مهام فشلت في وقت قصير" : "فشلت المهمة";
-            case "cross.taps": return "نقرات كثيرة متتالية";
-            case "cross.shaken": return "هززتها وهي محمولة";
-            case "cross": return "شيء أزعجها";
-            case "sad.lost": return "خسرنا المباراة";
-            case "sad.fail": return "فشلت المهمة";
-            case "sad": return "يوم ثقيل عليها";
-            case "lonely": case "calm.missing": if (touchMin < 15) return "ما زال فيها شيء من الحنين"; return "تشتاق إلى تربيتة، آخرها قبل " + Minutes(touchMin);
-            case "bored": return "لا شيء يحدث منذ " + Minutes(Math.Max(quietMin, 1));
-            case "bored.small": return "أشياء صغيرة تحدث ولا تسلّيها";
-            case "up.done": return "المهام تنجح";
-            case "up.won": return "فزنا بالمباراة!";
-            case "up.touch": return "دلّلتها";
-            case "up.back": return "رجعت إليها";
-            case "up.together": return "تستمتع معك";
-            case "up.event": return Ev.Names[LastCause(true)];
-            case "sad.event": return Ev.Names[LastCause(false)];
-            case "cross.event": return Ev.Names[Angered];
-            case "up": return "يوم جميل";
-            case "calm.drowsy": return "طاقتها تنخفض (" + Get(Energy) + "%)";
-            case "calm.restless": return "الهدوء طال قليلاً";
-            case "calm.low": return "شيء عكّر خاطرها قبل قليل";
-            case "calm.content": return "كل شيء على ما يرام";
+            case "tired.load": return Tongue.Minutes(loadMin) + (Tongue.English ? " of work and play without a break" : " من العمل واللعب بلا استراحة");
+            case "tired.day": return Tongue.T("يوم طويل: تعب تراكم ولم يُعوَّض");
+            case "tired.night": return Tongue.T("الوقت متأخر والنعاس يغلبها");
+            case "tired.wave": return Tongue.T("هبوط عابر في طاقتها، وتعود بعده");
+            case "cross.fail": return heat > 1 ? Tongue.T("مهام فشلت في وقت قصير") : Tongue.T("فشلت المهمة");
+            case "cross.taps": return Tongue.T("نقرات كثيرة متتالية");
+            case "cross.shaken": return Tongue.T("هززتها وهي محمولة");
+            case "cross": return Tongue.T("شيء أزعجها");
+            case "sad.lost": return Tongue.T("خسرنا المباراة");
+            case "sad.fail": return Tongue.T("فشلت المهمة");
+            case "sad": return Tongue.T("يوم ثقيل عليها");
+            case "lonely": case "calm.missing": if (touchMin < 15) return Tongue.T("ما زال فيها شيء من الحنين"); return (Tongue.English ? "Longing for a pat; the last was " : "تشتاق إلى تربيتة، آخرها قبل ") + Tongue.Minutes(touchMin) + (Tongue.English ? " ago" : "");
+            case "bored": return (Tongue.English ? "Nothing has happened for " : "لا شيء يحدث منذ ") + Tongue.Minutes(Math.Max(quietMin, 1));
+            case "bored.small": return Tongue.T("أشياء صغيرة تحدث ولا تسلّيها");
+            case "up.done": return Tongue.T("المهام تنجح");
+            case "up.won": return Tongue.T("فزنا بالمباراة!");
+            case "up.touch": return Tongue.T("دلّلتها");
+            case "up.back": return Tongue.T("رجعت إليها");
+            case "up.together": return Tongue.T("تستمتع معك");
+            case "up.event": return Tongue.Cap(Ev.Names[LastCause(true)]);
+            case "sad.event": return Tongue.Cap(Ev.Names[LastCause(false)]);
+            case "cross.event": return Tongue.Cap(Ev.Names[Angered]);
+            case "up": return Tongue.Cap("يوم جميل");
+            case "calm.drowsy": return (Tongue.English ? "Her energy is getting low (" : "طاقتها تنخفض (") + Get(Energy) + "%)";
+            case "calm.restless": return Tongue.T("الهدوء طال قليلاً");
+            case "calm.low": return Tongue.T("شيء عكّر خاطرها قبل قليل");
+            case "calm.content": return Tongue.T("كل شيء على ما يرام");
         }
-        return "يوم هادئ";
+        return Tongue.T("يوم هادئ");
     }
 
     /// <summary>What the user can do about it.</summary>
@@ -923,18 +924,18 @@ sealed class Mind {
         if (key.EndsWith(".own", StringComparison.Ordinal)) key = key.Substring(0, key.Length - 4);
         int dot = key.IndexOf('.');
         switch (key.StartsWith("calm", StringComparison.Ordinal) ? key : dot < 0 ? key : key.Substring(0, dot)) {
-            case "tired": return "خذ استراحة حقيقية، أو دعها تنام";
-            case "cross": return "امسح على رأسها بهدوء، وتهدأ وحدها";
-            case "sad": return "مسحة على رأسها، أو 3 نقرات لتلعب";
-            case "lonely": return "ربّت على رأسها أو امسح عليه";
-            case "bored": return "3 نقرات للعب، احملها، أو موسيقى";
-            case "up": return "استمر هكذا";
-            case "calm.drowsy": return "استراحة قريبة تفيدها";
-            case "calm.missing": return "ربّتة صغيرة تكفي";
-            case "calm.restless": return "العب معها قليلاً";
-            case "calm.low": return "مسحة على رأسها تفيد";
+            case "tired": return Tongue.T("خذ استراحة حقيقية، أو دعها تنام");
+            case "cross": return Tongue.T("امسح على رأسها بهدوء، وتهدأ وحدها");
+            case "sad": return Tongue.T(TooMuch(3) ? "مسحة على رأسها تفيد" : "مسحة على رأسها، أو 3 نقرات لتلعب");        // three taps would annoy one with little patience
+            case "lonely": return Tongue.T("ربّت على رأسها أو امسح عليه");
+            case "bored": return Tongue.T(TooMuch(3) ? "نقرتان، احملها قليلاً، أو موسيقى" : "3 نقرات للعب، احملها، أو موسيقى");
+            case "up": return Tongue.T("استمر هكذا");
+            case "calm.drowsy": return Tongue.T("استراحة قريبة تفيدها");
+            case "calm.missing": return Tongue.T("ربّتة صغيرة تكفي");
+            case "calm.restless": return Tongue.T("العب معها قليلاً");
+            case "calm.low": return Tongue.T("مسحة على رأسها تفيد");
         }
-        return "لا تحتاج شيئاً الآن";
+        return Tongue.T("لا تحتاج شيئاً الآن");
     }
 
     /// <summary>
@@ -945,7 +946,7 @@ sealed class Mind {
         DateTime t = Clock();
         double rate = (Tire(fatigue, 1 / 60.0, lastDoing) - fatigue) * 60;
         double wave = OwnLife ? (Awake(t.AddMinutes(-1)) - Awake(t.AddMinutes(1))) * 30 : 0, all = rate + wave;
-        return (all > 0 ? "تنقص" : "تعود") + " ~" + Math.Round(Math.Abs(all)) + "/س (" + (Math.Abs(wave) > Math.Abs(rate) ? "موجة نشاطها" : Doing.Names[lastDoing]) + ")" + (Night(t) >= 10 ? " + ليل" : "");
+        return Tongue.T(all > 0 ? "تنقص" : "تعود") + " ~" + Math.Round(Math.Abs(all)) + (Tongue.English ? "/h (" : "/س (") + Tongue.T(Math.Abs(wave) > Math.Abs(rate) ? "موجة نشاطها" : Doing.Names[lastDoing]) + ")" + (Night(t) >= 10 ? " + " + Tongue.T("ليل") : "");
     }
 
     /// <summary>Whether a level rose (1) or fell (-1) noticeably in the last ten minutes or so.</summary>
@@ -953,9 +954,8 @@ sealed class Mind {
 
     /// <summary>"3 أيام معاً": the days together, in the number's own grammar.</summary>
     public static string Together(int days) {
-        if (days <= 1) return "أول يوم معاً";
-        if (days == 2) return "يومان معاً";
-        return days + (days % 100 >= 3 && days % 100 <= 10 ? " أيام معاً" : " يوماً معاً");
+        if (days <= 1) return Tongue.T("أول يوم معاً");
+        return Tongue.English ? days + " days together" : days == 2 ? "يومان معاً" : days + (days % 100 >= 3 && days % 100 <= 10 ? " أيام معاً" : " يوماً معاً");
     }
 
     /// <summary>What yesterday left in her mood today, in points.</summary>
@@ -991,7 +991,7 @@ sealed class Mind {
     /// <summary>She did something of this kind: the need behind it is met a little.</summary>
     public void Satisfied(int family, bool answered) {
         look = true;
-        if (family == Family.Playful || family == Family.Restless) boredom = Clamp(boredom - 15, 0, 100);
+        if (family == Family.Playful || family == Family.Restless) { if (!Held || Moments[moment].Band != Band.Bored) boredom = Clamp(boredom - 15, 0, 100); }      // a dull moment of her own is not over with one stroll
         else if (family == Family.Affectionate && answered) company = Clamp(company - 10, 0, 100);
         else if (family == Family.Tired) fatigue = Clamp(fatigue - 3, 0, 100);
     }
@@ -1039,9 +1039,9 @@ sealed class Mind {
     // One row for each kind of event (On), one column for each group of feelings (Side); the sixth column is what the gentle
     // ones do when they are cross: they never scold. A cell is a small pool, and of two clips the one just given is not given
     // again. An empty cell: a word is the whole answer. Low and worn out she is glad in small; cross she never throws a party.
-    // The shy clip and its smile are never here for a touch (One, Two, Three, Stroke): that clip answers the long press alone.
+    // The shy clip and its smile are never here: that clip answers the long press alone (and has its place in her own stories).
     static readonly int[][][] answers = {
-        new[] { P(Act.Cheer, Act.Victory, Act.Dance, Act.Celebrate), P(Act.Celebrate, Act.Glad), P(Act.Warm, Act.Bashful, Act.GladBrief), P(Act.GladBrief, Act.Pleased), P(Act.Pleased, Act.Away), P(Act.Pleased, Act.Bashful) },
+        new[] { P(Act.Cheer, Act.Victory, Act.Dance, Act.Celebrate), P(Act.Celebrate, Act.Glad), P(Act.Warm, Act.Tilt, Act.GladBrief), P(Act.GladBrief, Act.Pleased), P(Act.Pleased, Act.Away), P(Act.Pleased, Act.Glance) },
         new[] { P(Act.Error), P(Act.Error), P(Act.Sulk), P(Act.Sigh), P(Act.Scold), P(Act.Sulk) },
         new[] { P(Act.Heart), P(Act.Heart), P(Act.Warm, Act.PatBrief), P(Act.Warm), P(Act.Pout), P(Act.Glance) },
         new[] { P(Act.Laugh, Act.Butterfly, Act.Dance), P(Act.Joke, Act.Butterfly, Act.Laugh), P(Act.Chuckle), P(Act.Wink), P(Act.Scold), P(Act.Error) },
@@ -1104,7 +1104,7 @@ sealed class Mind {
     /// <summary>A helper started (3), finished (4) or failed (5) a task.</summary>
     public int TaskEvent(int kind, int finished, long now) {
         int side = Take();
-        if (kind == Agents.Started) { Feel(Ev.TaskStart); return Act.Think; }
+        if (kind == Agents.Started) { Feel(Ev.TaskStart); return side >= Side.Low ? Act.Puzzled : Act.Think; }        // the thinking ends in a broad smile: low, worn out or cross she only ponders
         if (kind == Agents.Failed) {
             Feel(Ev.TaskFail);
             // One failure after another makes her lose patience on the spot; the gentle ones are sorry, never cross about it.
@@ -1258,11 +1258,12 @@ sealed class Mind {
     bool CanTell(int i, long now, bool room, bool sooner) {
         Scene s = Scenes.All[i];
         if (i == lastScene || now - toldAt[i] < (sooner ? Scenes.SoonestMs : Scenes.AgainMs)) return false;
+        if (s.Steps[0].Clip == recent[0]) return false;         // the clip she showed last does not open the next story
         if ((s.Only != 0 && (s.Only & 1 << personality) == 0) || (s.Never & 1 << personality) != 0) return false;
         if (bond < s.MinBond || Level(Energy) < s.MinEnergy || !s.Suits(Feeling)) return false;
         foreach (Step step in s.Steps) {
             if (step.Clip == Scenes.Walk && !room) return false;
-            if (now < clipFree[step.Clip + 1] && !(sooner && Scenes.Common(step.Clip))) return false;
+            if (now < clipFree[step.Clip + 1] && !(sooner && Scenes.Common(step.Clip) && step.Clip != Act.Joke)) return false;        // a gag is only funny when it is not told again at once
         }
         return true;
     }
@@ -1375,7 +1376,7 @@ sealed class Mind {
         if (awayMs < 2000) { stage = 0; return 0; }
         if (stage < 3 && awayMs >= StageAfterMs(2)) { stage = 3; return Act.Sleep; }
         if (stage < 2 && awayMs >= StageAfterMs(1)) { stage = 2; return pastime = Taking >= Side.Low ? Pick(now, Act.Stare, Act.Sigh) : Pick(now, Act.Sit, Act.Butterfly, personality == Cheerful ? Act.Butterfly : Act.Sit); }
-        if (stage == 0 && awayMs >= StageAfterMs(0)) { stage = 1; return pastime = Taking == Side.Good ? Pick(now, Act.Coffee, Act.Hair, Act.Tilt) : Taking >= Side.Low ? Pick(now, Act.Bored, Act.Bored, Act.CoffeeQuiet) : Pick(now, Act.Bored, Act.Bored, Act.Coffee); }
+        if (stage == 0 && awayMs >= StageAfterMs(0)) { stage = 1; return pastime = Taking == Side.Good ? Pick(now, Act.Coffee, Act.Hair, Act.Tilt) : Taking >= Side.Low ? Pick(now, Act.Bored, Act.Bored, Act.CoffeeQuiet) : Mild == Shade.Restless ? Pick(now, Act.Bored, Act.Bored, Act.Coffee) : Pick(now, Act.Coffee, Act.Hair, Act.Glance); }        // with nothing the matter she does not droop on her stool
         return 0;
     }
 

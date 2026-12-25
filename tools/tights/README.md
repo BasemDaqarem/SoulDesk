@@ -1,4 +1,4 @@
-# The tights of the modest edition
+# Her tights
 
 These scripts dye the bare legs and feet of the cut clips (`NN.az`) into opaque matte tights. Size, number of frames
 and outline stay as they are. All of it runs on this machine; no picture leaves it.

@@ -391,7 +391,7 @@ static class Tests {
                 }
         for (int k = 1; k <= Act.Count; k++) {
             int file = Act.Source(k), first, end, over = 0; Act.Range(k, counts[file], out first, out end);
-            double loose = Act.IsWalk(k) || k == Act.Drag ? .06 : .03, least = 1;       // led or carried she swings her arms, and is on her way
+            double loose = Act.IsWalk(k) || k == Act.Drag ? .06 : .015, least = 1;       // led or carried she swings her arms, and is on her way
             for (int i = (first + every - 1) / every; i * every < end; i++) { least = Math.Min(least, sides[file][i]); if (sides[file][i] < Azusa.Room(k) - loose) over++; }
             Check(over <= 2, Act.Names[k] + " (" + k + "): at the edge of the screen a part of her would be cut off: room " + Azusa.Room(k) + ", in the picture " + least.ToString("0.000") + ", " + over + " looks");
             Check(tops[file] >= Azusa.TopRoom - .005, Act.Names[k] + " (" + k + "): her head would be cut off at the top: " + tops[file].ToString("0.000"));
@@ -1813,6 +1813,7 @@ static class Tests {
         times[0] = 1000; times[1] = 1140; points[0] = new Point(0, 0); points[1] = new Point(280, 0);
         Check(Azusa.Swing(times, points, 2, 1200, out vx, out vy) && Math.Abs(vx - 2) < .01, "moves that come far apart (a busy computer) are still a throw");
         Check(!Azusa.Swing(times, points, 1, 1001, out vx, out vy), "one move alone is no throw");
+        Check(!Azusa.Swing(new long[] { 1000, 1001 }, new[] { new Point(0, 0), new Point(1, 0) }, 2, 1020, out vx, out vy), "one pixel in one millisecond is no throw");
         times[2] = 1141; points[2] = new Point(281, 0);
         Check(Azusa.Swing(times, points, 3, 1150, out vx, out vy) && Math.Abs(vx - 281 / 141.0) < .01, "two moves a moment apart after a stall do not decide it");
         foreach (string key in new[] { "morning", "noon", "evening", "night", "late", "back", "start", "done", "done5", "fail", "fail_cross", "waiting", "stroke", "heart", "annoyed", "shaken", "carry",

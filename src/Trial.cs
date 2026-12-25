@@ -269,6 +269,14 @@ sealed partial class Azusa {
             yield return 150; bool still = down && !gliding; Release();
             Expect("brought quickly to the edge by a hand that brakes: she stays in it (" + (way > 0 ? "right" : "left") + ")", still && !gliding && said != "bumped");
         }
+        // The same, held by her outer side, until the pointer itself stands at the end of the screen, and let go of at once.
+        foreach (int way in new[] { 1, -1 }) {
+            Afresh(); yield return 60; Rectangle all = Screen.FromRectangle(Bounds).Bounds;
+            int y = (top + Height) / 2, x = (int)(Width * (.5 + way * .3)); hand = new Point(Left + x, Top + y); Press(new Point(x, y), hand);
+            foreach (int w in Sweep(way > 0 ? all.Right + 2 - hand.X : all.Left - 3 - hand.X, 15, 10, 520, 1)) yield return w;
+            yield return 120; Release();
+            Expect("the pointer brakes at the very end of the screen: she is set down, not thrown (" + (way > 0 ? "right" : "left") + ")", !gliding && said != "bumped");
+        }
         // Brought to the edge as one puts something down there: she stays.
         foreach (int way in new[] { 1, -1 }) {
             Play(Act.Idle, null); mind.Settle(); mind.Put(Mind.Bond, 20); Centre(); yield return 60; said = null; Grab(Zone.Body);

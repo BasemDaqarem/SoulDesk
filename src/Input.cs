@@ -64,7 +64,7 @@ sealed partial class Azusa {
     void HookInput() {
         // During a trial the input is scripted; the real mouse is ignored so it cannot disturb the run.
         MouseDown += (s, e) => { if (trialDir == null && e.Button == MouseButtons.Left) Press(e.Location, Cursor.Position); };
-        MouseMove += (s, e) => { if (trialDir != null) return; if (down) Drag(Cursor.Position); else Hover(e.Location); };
+        MouseMove += (s, e) => { if (trialDir != null) return; if (down) Drag(Cursor.Position); else if (!Native.ButtonDown()) Hover(e.Location); };      // after she slipped out of the hand the button may still be down: that is no stroking
         MouseUp += (s, e) => { if (trialDir != null) return; if (e.Button == MouseButtons.Left) { Release(); SaveSoon(); } else if (e.Button == MouseButtons.Right) ShowMenu(); };
         MouseWheel += (s, e) => { if (!down && trialDir == null) { SetHeight((int)Math.Round(Height * Math.Pow(1.08, e.Delta / 120.0))); SaveSoon(); } };
         MouseEnter += delegate {
@@ -239,14 +239,17 @@ sealed partial class Azusa {
     /// <summary>The last moments of a carry went clearly sideways, at walking height.</summary>
     bool RecentlyLevel(long now) {
         if (trailCount < 4) return false;
-        int last = (trailCount - 1) % trail.Length, oldest = last;
+        int last = (trailCount - 1) % trail.Length, oldest = last, along = 0, across = 0, least = trail[last].X, most = least;
         for (int i = 1; i < Math.Min(trailCount, trail.Length); i++) {
             int k = (trailCount - 1 - i) % trail.Length;
             if (now - trailTime[k] > 260 || trailTime[k] < airAt) break;        // how she walked before she was lifted says nothing
+            along += Math.Abs(trail[oldest].X - trail[k].X); across += Math.Abs(trail[oldest].Y - trail[k].Y);
+            least = Math.Min(least, trail[k].X); most = Math.Max(most, trail[k].X);
             oldest = k;
         }
-        int dx = trail[last].X - trail[oldest].X, dy = trail[last].Y - trail[oldest].Y;
-        return now - trailTime[oldest] > 140 && Math.Abs(dx) > Math.Max(60, Height / 8) && Level(dx, dy);       // the same tolerance as at the start of a pull
+        int dx = trail[last].X - trail[oldest].X, dy = trail[last].Y - trail[oldest].Y, enough = Math.Max(60, Height / 8);
+        // From there to here, or, for a hand that sweeps to and fro, by the whole way it went (a shaking on the spot is no walk).
+        return now - trailTime[oldest] > 140 && ((Math.Abs(dx) > enough && Level(dx, dy)) || (most - least > enough * 2 && Level(along, across)));       // the same tolerance as at the start of a pull
     }
 
     /// <summary>
@@ -357,7 +360,7 @@ sealed partial class Azusa {
             oldest = k;
         }
         long dt = times[last] - times[oldest];
-        if (dt <= 0 || now - times[last] > 80) return false;
+        if (dt < 12 || now - times[last] > 80) return false;        // one pixel in a millisecond (a quick mouse, a click that slipped a little) is no speed yet
         x = (points[last].X - points[oldest].X) / (double)dt;
         y = (points[last].Y - points[oldest].Y) / (double)dt;
         return true;
@@ -375,17 +378,17 @@ sealed partial class Azusa {
         Rectangle whole = Screen.FromPoint(p).Bounds;
         bool stopped = p.X >= whole.Right - 1 || p.X <= whole.Left || p.Y <= whole.Top;
         if (overX == 0) overX = p.X >= whole.Right - 1 ? 1 : p.X <= whole.Left ? -1 : 0;
-        if (overX != 0 && Beyond(overX > 0 ? whole.Right : whole.Left - 1, Top + Height / 2)) overX = 0;
-        if (overY != 0 && Beyond(Left + Width / 2, overY > 0 ? whole.Bottom : whole.Top - 1)) overY = 0;
+        if (overX != 0 && Beyond(overX > 0 ? whole.Right : whole.Left - 1, p.Y)) overX = 0;
+        if (overY != 0 && Beyond(p.X, overY > 0 ? whole.Bottom : whole.Top - 1)) overY = 0;
         if ((overX == 0 && overY == 0) || !Swing(trailTime, trail, trailCount, now, out x, out y)) return false;
         double hard = Math.Max(overX != 0 ? x * Math.Sign(overX) : 0, overY < 0 ? -y : 0);
         // The last move of a pointer that the screen stopped was cut short: there the one before it counts too.
-        if (hard >= SlamSpeed * Math.Max(1, Sized) && (StillFast(trailCount, overX, overY) || (stopped && StillFast(trailCount - 1, overX, overY)))) { Slam(x, y, now); return true; }
+        if (hard >= SlamSpeed * Math.Max(1, Sized) && (StillFast(trailCount, overX, overY, SlamSpeed) || (stopped && StillFast(trailCount - 1, overX, overY, SlamSpeed)))) { Slam(x, y, now); return true; }
         if (p.X > whole.Left && p.X < whole.Right - 1) overX = 0;
         if (p.Y > whole.Top && p.Y < whole.Bottom - 1) overY = 0;
         if (overX == 0 && overY == 0) return false;
         double into = Math.Max(overX != 0 ? x * Math.Sign(overX) : 0, overY != 0 ? y * Math.Sign(overY) : 0);
-        if (into < FlingSpeed * Math.Max(1, Sized)) return false;
+        if (into < FlingSpeed * Math.Max(1, Sized) || !(StillFast(trailCount, overX, overY, FlingSpeed) || StillFast(trailCount - 1, overX, overY, FlingSpeed))) return false;
         wallAt = now; wallPlace = Location; wallX = x; wallY = y;
         return false;
     }
@@ -397,7 +400,7 @@ sealed partial class Azusa {
     }
 
     /// <summary>The hand goes at the edge that hard at this very moment, too: one that was quick and is braking is about to set her down there.</summary>
-    bool StillFast(int count, int overX, int overY) {
+    bool StillFast(int count, int overX, int overY, double least) {
         if (count < 2) return false;
         int last = (count - 1) % trail.Length, oldest = last;
         for (int i = 1; i < Math.Min(count, trail.Length - 1); i++) {
@@ -408,7 +411,7 @@ sealed partial class Azusa {
         double dt = trailTime[last] - trailTime[oldest];
         if (dt <= 0) return false;
         double x = (trail[last].X - trail[oldest].X) / dt, y = (trail[last].Y - trail[oldest].Y) / dt;
-        return Math.Max(overX != 0 ? x * Math.Sign(overX) : 0, overY < 0 ? -y : 0) >= SlamSpeed * Math.Max(1, Sized);
+        return Math.Max(overX != 0 ? x * Math.Sign(overX) : 0, overY != 0 ? y * Math.Sign(overY) : 0) >= least * Math.Max(1, Sized);
     }
 
     /// <summary>She hits the edge of the screen in the hand, slips out of it, and flies back. The button is still down; its release then means nothing.</summary>

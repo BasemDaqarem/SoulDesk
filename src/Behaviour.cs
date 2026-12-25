@@ -26,7 +26,7 @@ sealed partial class Azusa {
     long cheerUntil, nextShot, nextMirror;
     const long ShotGapMs = 60000, MirrorGapMs = 10 * 60000;
     /// <summary>She is in the middle of saying something that matters: small things do not cut it short.</summary>
-    bool Telling { get { return scene == null && (clip == Act.Celebrate || clip == Act.Error || clip == Act.Scold || clip == Act.Greet || clip == Act.Glad || clip == Act.Victory || clip == Act.Cheer || clip == Act.Laugh || clip == Act.Wake || answering); } }
+    bool Telling { get { return scene == null && (clip == Act.Celebrate || clip == Act.Thrilled || clip == Act.Error || clip == Act.Scold || clip == Act.Greet || clip == Act.Glad || clip == Act.Victory || clip == Act.Cheer || clip == Act.Laugh || clip == Act.Wake || answering); } }
     bool answering;                         // the clip on screen is a short answer to news (a task, the match, the battery) or to a touch, or the second half of one
     /// <summary>The hello for someone who was away: a wave, or open arms when she missed them.</summary>
     bool Hello { get { return helloShown && (clip == Act.Greet || clip == Act.Glad || clip == Act.GreetBrief); } }
@@ -135,8 +135,8 @@ sealed partial class Azusa {
             case Act.Pat: case Act.PatBrief: return "tap_pat";
             case Act.Shy: case Act.Bashful: return "tap_shy";
             case Act.DanceBrief: return "tap_dance";
-            case Act.Warm: case Act.Pleased: return "tap_warm";
-            case Act.Chuckle: return "tap_chuckle";
+            case Act.Warm: case Act.Pleased: case Act.Contented: return "tap_warm";
+            case Act.Chuckle: case Act.Giggle: return "tap_chuckle";
             case Act.Wink: return "tap_wink";
             case Act.Aside: return "tap_aside";
             case Act.Pout: case Act.Huff: return "tap_pout";
@@ -339,9 +339,15 @@ sealed partial class Azusa {
             bool tears = clip != Act.Tearful && mind.Feeling == Mind.Band.Sad && trialDir == null && random.Next(2) == 0;       // sad, she is as often near to tears as lost in thought
             Hold((int)Math.Min(nextSelf - now, tears ? 12000 : 25000 + random.Next(20000)));
             if (tears) return Act.Tearful;
-            return clip == Act.Stare && trialDir == null && random.Next(100) < 60 ? Act.Quiet : Act.Stare;       // having sat there already, she more often gets up and stands, without a smile
+            return clip == Act.Stare && trialDir == null && random.Next(100) < 60 ? Upright() : Act.Stare;       // having sat there already, she more often gets up and stands, without a smile
         }
         return Act.Idle;
+    }
+
+    /// <summary>Standing without a smile, in the way of her feeling: sad, often with her eyes on the ground; cross, often with folded arms (the gentle ones do not).</summary>
+    int Upright() {
+        int own = mind.Feeling == Mind.Band.Sad ? Act.Sorrow : mind.Feeling == Mind.Band.Cross && !mind.Gentle ? Act.Folded : Act.Quiet;
+        return random.Next(2) == 0 ? own : Act.Quiet;
     }
 
     static bool Low(int family) { return family == Mind.Family.Tired || family == Mind.Family.Sulky || family == Mind.Family.Blues; }
@@ -359,7 +365,7 @@ sealed partial class Azusa {
         if (now < nextGlimpse) return Act.Idle;
         nextGlimpse = now + 14000 + random.Next(14000);
         int look = mind.Glimpse(false, now);
-        if (look == Act.Stare || look == Act.Quiet) Hold(10000 + random.Next(12000));
+        if (look == Act.Stare || look == Act.Quiet || look == Act.Folded || look == Act.Sorrow) Hold(10000 + random.Next(12000));
         glimpse = true;
         return look;
     }

@@ -468,17 +468,22 @@ sealed class Mind {
         bool there = doing != Doing.Away && doing != Doing.Resting && doing != Doing.Napping;
         if (there) for (int b = 0; b < lately.Length; b++) lately[b] += ((b == feeling ? 1 : 0) - lately[b]) * minutes / 120;
         bool free = OwnLife && there && doing != Doing.Playing;         // she can turn by herself
-        if (!free) spell = false;
-        // While she is free the moment holds her until the next one takes over: there is no gap between the two.
-        if (Held && (doing == Doing.Resting || alive >= holds + (free ? 600 : 0))) Release(1);
+        if (doing == Doing.Resting || doing == Doing.Playing) spell = false;       // a few minutes away, or a nap, do not end what she feels
+        if (Held && doing == Doing.Playing && (Moments[moment].Band == Band.Bored || Moments[moment].Band == Band.Lonely)) Release(1);       // beside the player she is neither
+        // The moment holds her until the next one takes over, also when the user is just away for a few minutes: there is no gap between the two.
+        if (Held && (doing == Doing.Resting || alive >= holds + (OwnLife && doing != Doing.Playing ? 600 : 0))) Release(1);
         if (stirred >= 0 && (alive >= stirredUntil || doing == Doing.Resting)) { stirred = -1; Release(1); }
         if (!OwnLife || !there) return;
+        // Her own wave goes on under a moment: it must not leave her in high spirits with no strength, nor yawning wide awake.
+        if (Held && Moments[moment].Band == Band.Excited) rest[Energy] = Math.Max(rest[Energy], 42 - Awake(Now));
+        if (Held && Moments[moment].Band == Band.Tired) rest[Energy] = Math.Min(rest[Energy], 34 - Awake(Now));
         if (untilNext <= Undrawn) { untilNext = Chance(4, 9); spell = !Held; }        // the first of a sitting comes sooner
         untilNext = Math.Max(-600, untilNext - minutes);
         if (!free || stirred >= 0) return;
         // What happened has run its course, or her last feeling was cut short by it: the next one is due. Made angry, she calms down first.
         int day = Native();
-        if (!Held && !spell) { if (day == Band.Cross && feeling == Band.Cross) return; untilNext = Math.Min(untilNext, 0); }
+        if (feeling == Band.Cross && irk >= CrossAt) return;
+        if (!Held && !spell) untilNext = Math.Min(untilNext, 0);
         if (untilNext > 0 || alive - strongAt < AfterEvent * 60 || alive - helloAt < AfterHello * 60 || alive - bandSince < AtLeast) return;
         // Often it is the day itself that speaks: long work has tired her, or nothing has happened for hours. The more of it she had lately, the less often.
         bool grown = day != Band.Calm && day != feeling && !Leap(feeling, day) && !(day >= Band.Bored && alive < goodUntil) && Chance() < (.25 + .5 * nativeStrength) * Clamp((want[personality, day] + .1) / (lately[day] + .02), 0, 1);
@@ -831,7 +836,11 @@ sealed class Mind {
         else if (moved && liftedBy > 0 && wasMerry && found >= Band.Bored && found != Band.Cross) found = band;         // good news does not turn her glad face into a yawn: she stays glad for as long as it is news
         else if (!moved && ((wasLow && found == Band.Happy) || (wasMerry && found >= Band.Bored))) found = Band.Calm;      // left to herself she comes by way of calm
         bool held = !moved && alive - bandSince < (found == leftBand ? NotBack : AtLeast);
-        if (OwnLife && stirred < 0) { if (Held) held = false; else if (spell && !moved) held = true; }        // a feeling of her own keeps its time
+        if (OwnLife && stirred < 0) {       // a feeling of her own keeps its time, and one that has run out stays until the next one comes (Live)
+            bool free = lastDoing != Doing.Away && lastDoing != Doing.Resting && lastDoing != Doing.Napping && lastDoing != Doing.Playing;
+            if (Held) held = false;
+            else if (!(found == Band.Cross && irk >= CrossAt) && (spell || (free && !moved))) held = true;
+        }
         if (found != band && !held) { if (OwnLife && Held && found != Moments[moment].Band) Release(0); spell = false; Become(found); }
         if (band != Band.Calm) { shade = Shade.Plain; return; }
         int kind = Shade.Plain; double most = -1;
@@ -1541,7 +1550,6 @@ sealed class Mind {
         for (int i = 0; i < Swayed; i++) { rest[i] = to[i]; sway[i] = at[i] * Math.Exp(-closed * .6931 / Swing); }
         moment = parts[4] == "-" ? -1 : FindMoment(parts[4]); momentSince = alive;
         if (moment >= 0 && left > closed) holds = alive + 60 * (left - closed); else { moment = -1; Release(1); }
-        spell = !Held && untilNext > 0;
         Array.Copy(share, lately, share.Length);
         for (int i = 0; i < ago.Length; i++) cameAt[i] = ago[i] < 0 ? -1e9 : alive - 60 * (ago[i] + closed);
         ForgetStories();
@@ -1551,7 +1559,7 @@ sealed class Mind {
             toldAt[i] = now - 1000 * Math.Min(told[i] + (long)(closed * 60), 1000000000L); toldToday[i] = times[i];
             foreach (Step step in Scenes.All[i].Steps) { long pause = Scenes.Rest(step.Clip); if (pause > 0) clipFree[step.Clip + 1] = Math.Max(clipFree[step.Clip + 1], toldAt[i] + pause); }
         }
-        liftedAt = alive; look = true; Snapshot();
+        liftedAt = alive; Look(); spell = !Held && untilNext > 0; Snapshot();
         return true;
     }
 }

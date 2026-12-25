@@ -1540,6 +1540,45 @@ static class Tests {
             }
             Check(turned >= 200 && brief == 0 && late == 0 && leaps == 0 && stayed16[14] > 0 && stayed16[15] > 0, "left to herself she turns every 13 to 16 minutes, without flicker and without leaps (personality " + k + ": " + turned + " turns, sooner " + brief + ", later " + late + ", leaps " + leaps + ")");
         }
+        // What happens in between does not chop her own feelings up: after anger, a failure or a success the next one follows directly and has
+        // its full time; news that means little and a few minutes away change nothing; in a match she is neither bored nor lonely.
+        for (int k = 0; k < Mind.Personalities.Length; k++) {
+            int cut = 0, seen16 = 0, small = 0, dull = 0, weak = 0, awake = 0;
+            for (int seed = 1; seed <= 12; seed++) {
+                foreach (int ev in new[] { Mind.Ev.TooMany, Mind.Ev.TaskFail, Mind.Ev.TaskDone, Mind.Ev.Stroke }) {
+                    time[0] = morning; Mind g = alive(k, 700 + seed);
+                    for (int i = 0; i < 20 + seed; i++) { time[0] = time[0].AddMinutes(1); g.Advance(60, Mind.Doing.Present); }
+                    for (int i = 0; i < (ev == Mind.Ev.TooMany ? 4 : 1); i++) g.Feel(ev);
+                    int was = g.Feeling, since = 0, turns = 0;
+                    for (int i = 0; i < 75; i++) {
+                        time[0] = time[0].AddMinutes(1); g.Advance(60, Mind.Doing.Present); since++;
+                        if (g.Feeling == was) continue;
+                        if (turns++ > 0) { seen16++; if (since < 12) cut++; }
+                        was = g.Feeling; since = 0;
+                    }
+                }
+                {
+                    time[0] = morning; Mind g = alive(k, 800 + seed); int was = 0, since = 0, turns = 0;
+                    for (int i = 0; i < 300; i++) {
+                        time[0] = time[0].AddMinutes(1); g.Advance(60, i % 17 < 3 ? Mind.Doing.Away : Mind.Doing.Present);
+                        int before = g.Feeling; if (i % 5 == 0) { g.Feel(i % 10 == 0 ? Mind.Ev.Waiting : Mind.Ev.Battery); if (g.Feeling != before) small++; }
+                        since++; if (g.Feeling == Mind.Band.Excited && g.Get(Mind.Energy) < 28) weak++;
+                        if (g.Feeling == Mind.Band.Tired && g.OwnMoment >= 0 && g.Get(Mind.Energy) > 52) awake++;
+                        if (g.Feeling == was) continue;
+                        if (turns++ > 0) { seen16++; if (since < 13) cut++; }
+                        was = g.Feeling; since = 0;
+                    }
+                }
+                foreach (string key in new[] { "seen_all", "wants_company" }) {
+                    time[0] = morning; Mind g = alive(k, 900 + seed); g.Come(key); g.Advance(120, Mind.Doing.Present); g.Feel(Mind.Ev.GameStart);
+                    for (int i = 0; i < 12; i++) { time[0] = time[0].AddMinutes(1); g.Advance(60, Mind.Doing.Playing); if (i >= 4 && (g.Feeling == Mind.Band.Bored || g.Feeling == Mind.Band.Lonely)) dull++; }
+                }
+            }
+            Check(seen16 > 300 && cut == 0, "after what happened, and over short absences, her own feelings still have their full time (personality " + k + ": " + cut + " cut short of " + seen16 + ")");
+            Check(small == 0, "news that means little does not change what she feels (personality " + k + ": " + small + ")");
+            Check(dull == 0, "a match ends her boredom and her longing (personality " + k + ": " + dull + ")");
+            Check(weak == 0 && awake == 0, "she is not in high spirits without strength, nor yawning wide awake (personality " + k + ": " + weak + ", " + awake + ")");
+        }
         // A story told in one feeling is not told on in its opposite.
         {
             time[0] = morning; Mind g = alive(0, 8); g.OwnLife = false; g.Come("sad_story");

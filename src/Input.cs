@@ -319,6 +319,7 @@ sealed partial class Azusa {
         int count = taps, answer = mind.Tap(taps, tapZone, now);
         taps = 0;
         string key = TapLine(count, answer, tooMuch);
+        if (key == "curious" && mind.Shyly) key = "tap_shy";
         // A protest, a heart and a cross answer always come with their word; the other taps mostly do.
         bool always = key == "annoyed" || key == "heart" || key == "heart_dance" || key == "tap_scold" || key == "tap_pout";
         Answer(answer, key != null && (always || Answers(count == 1 ? .7 : .85, now)) ? key : null);

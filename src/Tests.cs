@@ -1117,7 +1117,17 @@ static class Tests {
         Check(crossly(a2) && !crossly(a1), "and answers a tap crossly");
         Mind shy = NewMind(Mind.Timid, time);
         shy.Put(Mind.Irk, 80);
-        Check(Array.IndexOf(new[] { Act.Shy, Act.Bashful }, shy.Tap(1, Zone.Body, 0)) >= 0 && shy.Tap(9, Zone.Body, 0) == Act.Error, "the timid one never scolds: she shrinks back");
+        Check(Array.IndexOf(new[] { Act.Glance, Act.Aside }, shy.Tap(1, Zone.Body, 0)) >= 0 && shy.Tap(9, Zone.Body, 0) == Act.Error, "the timid one never scolds: she shrinks back");
+        // The shy clip answers a long press alone: no tap and no stroke, wherever, whoever she is and however she feels.
+        for (int who = 0; who < Mind.Personalities.Length; who++)
+            foreach (int feeling in new[] { -1, Mind.Irk, Mind.Company, Mind.Joy })
+                foreach (Zone where in Enum.GetValues(typeof(Zone))) {
+                    Mind touched = NewMind(who, time); if (feeling >= 0) touched.Put(feeling, 85);
+                    for (int n = 0; n < 24; n++) {
+                        int by = n % 4 == 3 ? touched.Stroke(n * 30000L) : touched.Tap(n % 4 + 1, where, n * 30000L);
+                        Check(by != Act.Shy && by != Act.Bashful && touched.Then != Act.Shy && touched.Then != Act.Bashful, "a touch is never answered with the shy clip (personality " + who + ", " + where + ")");
+                    }
+                }
         Mind stroked = NewMind(Mind.Moody, time);
         stroked.Put(Mind.Irk, 60);
         stroked.Stroke(0);

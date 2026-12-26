@@ -43,7 +43,7 @@ sealed partial class Azusa {
     /// gone, n network back, h headphones, d task finished, H in the hand, R let go. Returns what was told otherwise than expected.
     /// </summary>
     internal static List<string> TryHeld(string dir) {
-        string before = Environment.GetEnvironmentVariable("AZUSA_TRIAL");
+        string before = Environment.GetEnvironmentVariable("AZUSA_TRIAL"), called = Tongue.Renamed ? Tongue.Name : null; bool english = Tongue.English;
         Environment.SetEnvironmentVariable("AZUSA_TRIAL", dir);
         var wrong = new List<string>();
         try {
@@ -76,7 +76,7 @@ sealed partial class Azusa {
                 }
                 her.Shutdown();
             }
-        } finally { Environment.SetEnvironmentVariable("AZUSA_TRIAL", before); }
+        } finally { Environment.SetEnvironmentVariable("AZUSA_TRIAL", before); Tongue.English = english; Tongue.Call(called); }
         return wrong;
     }
 

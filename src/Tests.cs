@@ -1695,7 +1695,7 @@ static class Tests {
         // The reason is what really happened: not an older offence, nor the small thing that came after it. No merry story is told over it,
         // no gladness of a moment ago hides it, and starting her again does not make it undone.
         for (int k = 0; k < Mind.Personalities.Length; k++) {
-            int wrong = 0, jolly = 0, hidden = 0, lost = 0, after = 0;
+            int wrong = 0, jolly = 0, hidden = 0, lost = 0, after = 0, grudge = 0;
             for (int seed = 1; seed <= 12; seed++) {
                 Action<Mind, double> pass = (m, seconds) => { for (double s = 0; s < seconds; s += 30) { double step = Math.Min(30, seconds - s); time[0] = time[0].AddSeconds(step); m.Advance(step, Mind.Doing.Present); } };
                 time[0] = morning; Mind g = alive(k, 1750 + seed); pass(g, 1200 + 60 * seed);
@@ -1717,6 +1717,24 @@ static class Tests {
                 foreach (string bad in new[] { null, "", "1 2 3", "x" + hurt, hurt + " 1", hurt + ",1" }) if (revived.RestoreHurt(bad)) lost++;
                 for (int i = 0; i < 14; i++) { pass(revived, 30); if (revived.Feeling == Mind.Band.Happy || revived.Feeling == Mind.Band.Excited) after++; }
             }
+            // Longing after more than an hour, hurt, and started again seconds later: it still shows. A moment that came after it keeps its reason.
+            for (int seed = 1; seed <= 6; seed++) {
+                Action<Mind, double> pass = (m, seconds) => { for (double s = 0; s < seconds; s += 30) { double step = Math.Min(30, seconds - s); time[0] = time[0].AddSeconds(step); m.Advance(step, Mind.Doing.Present); } };
+                Func<Mind, Mind> reborn = m => { string a = m.Serialize(), b = m.SerializeLife(1000), c = m.SerializeHurt(); time[0] = time[0].AddSeconds(4); Mind n = alive(k, 95); n.Restore(a); n.RestoreLife(b, 1000); n.RestoreHurt(c); return n; };
+                time[0] = morning; Mind g = alive(k, 1770 + seed); pass(g, 5400 + 60 * seed); g.Feel(Mind.Ev.Shaken); g.Feel(Mind.Ev.Shaken); pass(g, 10);
+                g = reborn(g); if (!(g.Feeling == Mind.Band.Sad || g.Feeling == Mind.Band.Cross || (g.Feeling == Mind.Band.Calm && g.Mild == Mind.Shade.Low)) || g.Why() != Tongue.T("هززتها وهي محمولة")) { lost++; if (listing) Say("  reborn hurt: " + Mind.Band.English[g.Feeling] + " " + g.WhyKey); }
+                time[0] = morning; g = alive(k, 1770 + seed); pass(g, 1200); g.Feel(Mind.Ev.Shaken); g.Feel(Mind.Ev.Shaken); pass(g, 200); g.Come("sad_story"); pass(g, 5);
+                if (g.Feeling == Mind.Band.Sad) { string said = g.Why(); Mind r = reborn(g); if (r.Why() != said) { lost++; if (listing) Say("  reborn: " + said + " became " + r.Why()); } }
+                // Let go with a swing after a shaking, or tapped once: comforted first, not glad at once.
+                foreach (int ev in new[] { Mind.Ev.Tossed, Mind.Ev.Tap }) { time[0] = morning; g = alive(k, 1770 + seed); pass(g, 1200); g.Feel(Mind.Ev.Shaken); pass(g, 1.5); g.Feel(ev); if (g.Feeling == Mind.Band.Happy || g.Feeling == Mind.Band.Excited) jolly++; }
+                // A lost match stays the reason when something small follows; a shaking after failures becomes it.
+                time[0] = morning; g = alive(k, 1770 + seed); pass(g, 1200); g.Feel(Mind.Ev.Lost); string over = g.Why(); int then = g.Feeling; pass(g, 30); g.Feel(Mind.Ev.Bad); if (then == Mind.Band.Sad && g.Feeling == then && g.Why() != over) { wrong++; if (listing) Say("  after a lost match: " + over + " became " + g.Why()); }
+                time[0] = morning; g = alive(k, 1770 + seed); pass(g, 1200); for (int i = 0; i < 4; i++) { g.Feel(Mind.Ev.TaskFail); pass(g, 20); } g.Feel(Mind.Ev.Shaken); if (g.Why() != Tongue.T("هززتها وهي محمولة")) { wrong++; if (listing) Say("  shaken after failures: " + g.WhyKey + " " + g.Why()); }
+                // Four times too many taps, then a stroke: that is made up, also half an hour later.
+                time[0] = morning; g = alive(k, 1770 + seed); pass(g, 1200); for (int i = 0; i < 4; i++) { g.Feel(Mind.Ev.TooMany); pass(g, 10); } g.Stroke(0);
+                for (int i = 0; i < 30; i++) { pass(g, 60); if (g.WhyKey == "cross.taps") { grudge++; break; } }
+            }
+            Check(grudge == 0, "a stroke has made up for it for good (personality " + k + ": " + grudge + ")");
             Check(wrong == 0, "the panel names what really happened, not something older or smaller (personality " + k + ": " + wrong + ")");
             Check(jolly == 0, "shaken after a toss, she tells no merry story (personality " + k + ": " + jolly + ")");
             Check(hidden == 0, "glad of a stroke, a second knock or rush still shows (personality " + k + ": " + hidden + ")");

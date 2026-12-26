@@ -171,7 +171,7 @@ static class Tests {
     }
 
     static bool listing;        // "moods": every failed check is listed, instead of stopping at the first
-    static void Check(bool pass, string what) { if (pass) return; if (listing) Say("FAILED: " + what); else throw new Exception("FAILED: " + what); }
+    static void Check(bool pass, string what) { if (pass) return; if (listing) { Say("FAILED: " + what); Environment.ExitCode = 1; } else throw new Exception("FAILED: " + what); }
     /// <summary>Writes the program's icon: her smiling face in six sizes, each stored as a PNG.</summary>
     static void MakeIcon(string path) {
         int[] sizes = { 256, 64, 48, 32, 24, 16 };
@@ -2280,10 +2280,10 @@ static class Tests {
             Check(with != plain && with.Contains("permission_prompt") && with.Contains("D:\\\\Some folder\\\\Azusa.exe") && with.Contains("other.exe") && with.Contains("echo hi"), "the hook is added beside the others");
             Check(ClaudeHook.Apply(with, true, exe) == with, "adding twice adds once");
             Check(ClaudeHook.Apply(with, false, exe) == plain, "removing restores the rest exactly");
-            string beside = Path.Combine(root, "Azusa.exe");        // another edition that is really there
+            string beside = Path.Combine(root, "Azusa.exe");        // a fork that is really there
             File.WriteAllText(beside, "");
             string other = ClaudeHook.Apply(sample, true, beside), both = ClaudeHook.Apply(other, true, exe);
-            Check(both != other && ClaudeHook.Apply(both, false, exe) == other, "another edition's line stays when this one's comes and goes");
+            Check(both != other && ClaudeHook.Apply(both, false, exe) == other, "a fork's line stays when this one's comes and goes");
             Check(plain.Contains("\u0639\u0631\u0628\u064A \\\"q\\\" \\\\ \\n") && plain.Contains("\"ratio\": 1.5") && plain.Contains("\"none\": null") && plain.Contains("\"list\": []"), "other values survive");
             Check(ClaudeHook.Apply("{}", false, exe).Trim() == "{}" && ClaudeHook.Apply(ClaudeHook.Apply("{}", true, exe), false, exe).Trim() == "{}", "an empty file stays empty");
             Say("events ok (sound output read: " + sound + (sound ? ", headphones: " + headphones : "") + ")");

@@ -92,7 +92,7 @@ static class ClaudeHook {
         return root;
     }
 
-    /// <summary>Is this the line of this copy? Another edition beside it has a line of its own, which is left alone.</summary>
+    /// <summary>Is this the line of this copy? A fork beside it has a line of its own, which is left alone.</summary>
     /// <param name="exe">Null: the line of any copy that is still there.</param>
     /// <param name="gone">Also count the line of a copy that is no longer there (its folder was moved or deleted).</param>
     static bool Ours(object handler, string exe, bool gone) {

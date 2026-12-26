@@ -9,3 +9,5 @@ checked.txt
 *.tmp
 NewVid/
 __pycache__/
+# The setup, as installer.iss writes it.
+out/

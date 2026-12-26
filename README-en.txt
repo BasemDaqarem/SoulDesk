@@ -1,4 +1,4 @@
-﻿A companion for your desktop
+﻿SoulDesk: a companion for your desktop
 (بالعربية: README.txt)
 
 Installing
@@ -7,8 +7,8 @@ Installing
   Windows may show a blue window: "Windows protected your PC", unknown publisher. The reason is that the program has no paid
   digital signature, so Windows does not know who made it. It does not mean that a virus was found, and it does not mean that
   the file was checked and found safe.
-  If you got the file straight from its maker and trust it: "More info", then "Run anyway".
-  If it came from somewhere else, do not run it; ask its maker for it.
+  If you downloaded it from the release page of SoulDesk on GitHub and trust it: "More info", then "Run anyway". That page also shows
+  the SHA-256 of the file, so that you can compare. If it came from somewhere else, do not run it; take it from there.
   Your browser may warn you too. With Smart App Control turned on in Windows 11 it may be blocked without a button to run it.
   She runs on Windows 10 and 11 (64-bit) and needs no internet.
   Start her from her icon on the desktop or in the Start menu, under the name you gave her; remove her under the same name
@@ -70,8 +70,8 @@ Privacy
   Window titles are read only to know the kind of what is in front of you or fills the screen: a document, a film, a game, a call. Not recorded.
   Sound: only whether something is playing and how loud, never the sound itself. Downloads: only that a file is complete, from
   its name in the Downloads folder; the file is not opened and its name not kept.
-  From Codex and Claude Code only the kind of each new line in their local files is read, and the name of the tool in use
-  (such as Edit or Bash), never what you or they write.
+  Of Codex and Claude Code she looks through the new lines in their local files for marks: a turn begins or ends, a tool runs (such as
+  Edit or Bash), something failed. The text itself only passes through: it is not evaluated, kept or sent.
   "Instant notice from Claude Code" adds one line to Claude Code's own settings; turning it off or removing her takes it away.
   While it is on, a copy of those settings stays beside them (settings.json.azusa-backup); it goes in the same way.
 
@@ -80,3 +80,9 @@ Files beside the program
   setup.txt      What you chose while installing; taken over at the first start, then deleted.
   signals.txt    A small signal from Claude Code when it asks for permission (only with the instant notice).
   azusa.log      Written only when something goes wrong.
+
+What she is not for
+  She is free to use, change and share, but never for sexual, revealing, illegal or harmful purposes: see LICENSE.txt and
+  ACCEPTABLE-USE.txt beside the program. The film clips of her were made with AI video generators (Kling AI and Muse).
+  SoulDesk isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or
+  managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.

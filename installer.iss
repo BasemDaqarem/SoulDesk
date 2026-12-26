@@ -10,17 +10,20 @@
 ;
 ; For an installation without questions: /VERYSILENT, and /PETNAME="..." for the name she is to have.
 
-; What the program is called here. The editions differ in these lines only.
-#define App "Desktop Buddy"
-#define AppAr "رفيقة المكتب"
-#define Folder "Desktop Buddy"
-#define SetupFile "Desktop-Buddy-Setup"
-#define OutFolder "..\Share-Azusa"
-; What her icon was called before it took her own name (up to 1.3).
+; What the program is called here. A fork that is to live beside this one on a computer changes these lines (its own Id above all).
+#define App "SoulDesk"
+#define Folder "SoulDesk"
+#define SetupFile "SoulDesk-Setup"
+; Where the setup is written; another folder: ISCC /DOutFolder=...
+#ifndef OutFolder
+#define OutFolder "out"
+#endif
+; What the program was called up to 1.3, and her icon with it.
 #define OldApp "Desktop Buddy"
+#define OldAppAr "رفيقة المكتب"
 #define Id "{B6DF612C-00B3-45AE-A1B2-E1354D688A1A}"
 ; The name she uses herself for starting with Windows (RunName in Shell.cs).
-#define RunName "AzusaModest"
+#define RunName "SoulDesk"
 
 #define Version "1.4"
 
@@ -29,7 +32,7 @@ AppId={{#Id}
 AppName={#App}
 AppVersion={#Version}
 AppVerName={#App} {#Version}
-AppPublisher=Desktop Buddy
+AppPublisher=SoulDesk
 DefaultDirName={localappdata}\Programs\{#Folder}
 DefaultGroupName={#App}
 DisableProgramGroupPage=yes
@@ -63,7 +66,7 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 [Messages]
 ar.WelcomeLabel1=أهلاً! أنا رفيقة مكتبك
 ar.WelcomeLabel2=سأعيش على سطح مكتبك: أجلس وأشتغل معك حين تكتب الكود، أشاهد معك الأفلام والمباريات، وأتفاعل مع ما يحدث على جهازك.%n%nلأفعل ذلك ألاحظ متى تنسخ وتلصق وتكتب، واسم النافذة التي أمامك، وانتهاء التنزيلات، ومتى يعمل Codex و Claude Code. لا أقرأ ما تكتبه أو تنسخه، ولا يخرج شيء من جهازك، ولكل ذلك مفتاح في إعداداتي.%n%nلا أحتاج صلاحيات المسؤول، وأُزال من «التطبيقات» متى شئت.%n%nاضغط «التالي» لأنتقل إلى جهازك.
-en.WelcomeLabel1=Hi! I am your desktop buddy
+en.WelcomeLabel1=Hi! I am your desktop companion
 en.WelcomeLabel2=I will live on your desktop: I sit and work beside you while you code, watch films and matches with you, and react to what happens on your computer.%n%nTo do so I notice when you copy, paste and type, the name of the window in front, finished downloads, and when Codex and Claude Code are at work. I never read what you type or copy, nothing leaves your computer, and each of these has a switch in my settings.%n%nI need no administrator rights, and you can remove me from Apps whenever you like.%n%nClick Next and I will move in.
 ar.FinishedHeadingLabel=وصلتُ!
 en.FinishedHeadingLabel=I have moved in!
@@ -77,7 +80,7 @@ ar.Extras=إضافات:
 en.Extras=Extras:
 ar.Launch=شغّلها الآن
 en.Launch=Start her now
-ar.Guide=دليل {#AppAr}
+ar.Guide=دليل {#App}
 en.Guide={#App} guide
 ar.NameTitle=ماذا تحب أن تناديني؟
 en.NameTitle=What would you like to call me?
@@ -106,25 +109,16 @@ Source: "Azusa.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "layout.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "README.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "README-en.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "ACCEPTABLE-USE.md"; DestDir: "{app}"; DestName: "ACCEPTABLE-USE.txt"; Flags: ignoreversion
 Source: "assets\*.az"; DestDir: "{app}\assets"; Flags: ignoreversion nocompression
 
 [InstallDelete]
 ; What an earlier version put in the Start menu under another name or in another language.
-Type: files; Name: "{autoprograms}\دليل {#AppAr}.lnk"
+Type: files; Name: "{autoprograms}\دليل {#App}.lnk"
+Type: files; Name: "{autoprograms}\دليل {#OldAppAr}.lnk"
+Type: files; Name: "{autoprograms}\{#OldApp} guide.lnk"
 Type: files; Name: "{autoprograms}\{#App} guide.lnk"
-#if RunName == "AzusaFable"
-Type: files; Name: "{autoprograms}\دليل أزوسا.lnk"
-Type: files; Name: "{autoprograms}\Azusa guide.lnk"
-#endif
-#if RunName == "AzusaModest"
-Type: files; Name: "{autoprograms}\Azusa Modest.lnk"
-Type: files; Name: "{autoprograms}\دليل أزوسا (النسخة المحتشمة).lnk"
-Type: files; Name: "{autoprograms}\Azusa Modest guide.lnk"
-Type: files; Name: "{autoprograms}\عن النسخة المحتشمة.lnk"
-Type: files; Name: "{autoprograms}\About Azusa Modest.lnk"
-Type: files; Name: "{autodesktop}\Azusa Modest.lnk"
-Type: files; Name: "{app}\README-modest.txt"
-#endif
 
 [Icons]
 ; The two with her name are taken away in the code below, which looks first whether they are hers.
@@ -135,10 +129,6 @@ Name: "{autodesktop}\{code:IconName}"; Filename: "{app}\Azusa.exe"; WorkingDir: 
 
 [Registry]
 ; The name is the one she uses herself (RunName in Shell.cs), so that her own menu shows and can undo what was chosen here.
-#if RunName == "AzusaFable"
-; Earlier installers wrote it as "Azusa", which her menu did not know: that one is taken away.
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Azusa"; Flags: deletevalue dontcreatekey
-#endif
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#RunName}"; ValueData: """{app}\Azusa.exe"""; Tasks: startup
 
 [Run]
@@ -243,8 +233,8 @@ begin
 end;
 
 // Is this icon one of hers, of the copy in this folder? The file of an icon holds the folder she runs in as its length followed
-// by its letters, two bytes each. With the length it is this folder and not one whose name only begins the same: "Desktop Buddy"
-// is not "Desktop Buddy Classic". Bytes are compared, not letters: Chr makes nothing of a number above 255, so an Arabic letter
+// by its letters, two bytes each. With the length it is this folder and not one whose name only begins the same: "SoulDesk"
+// is not "SoulDesk Classic". Bytes are compared, not letters: Chr makes nothing of a number above 255, so an Arabic letter
 // in the folder would never be found.
 var Waited: Integer;
 function Hers(icon: String): Boolean;
@@ -291,7 +281,7 @@ begin
   for i := 1 to 20 do begin if DeleteFile(icon) then exit; Sleep(100); end;
 end;
 
-// By the icon of something else, or of the other edition.
+// By the icon of something else, or of a fork beside her.
 function Taken(name: String): Boolean;
 begin
   Result := (FileExists(OnDesktop(name)) and not Hers(OnDesktop(name))) or (FileExists(InStart(name)) and not Hers(InStart(name)));

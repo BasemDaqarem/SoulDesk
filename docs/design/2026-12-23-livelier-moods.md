@@ -1,5 +1,8 @@
 # Livelier moods: design
 
+> This is the first design, kept as it was written. Numbers, times and file names in it have changed since.
+> The present state is described in [docs/MOODS.md](../MOODS.md).
+
 Date: 2026-12-23. Branch: `livelier-moods` (from `main` at 4cc8528). `main` stays as it is, so the owner can go back at any time.
 
 ## Why
@@ -142,7 +145,7 @@ Each cell is a small pool, chosen with `Pick`, never the same twice in a row whe
 Lines: a toned set is mixed with the plain set where the plain lines fit, never when she is cross; at least two lines in every tone; new toned lines for the frequent keys; tones for bored.
 "I'm bored" is said only when she is, at most once in fifty minutes. Sets of two or three lines no longer run in a fixed cycle.
 
-## Part 5: video scenarios (PROMPTS-moods.txt)
+## Part 5: video scenarios (now docs/prompts/moods.md)
 
 One file in the style of `PROMPT-new-reactions.txt`, ready to paste into the video tool: at least two scenes for every feeling, first those that no existing clip can supply
 (a standing loop without a smile, lonely, standing tired, plainly sad, truly cross, standing bored), each saying where it will be used and how the file is to be named.

@@ -716,6 +716,7 @@ sealed partial class Azusa : Form {
         if (args.Length > 0 && args[0] == "unhook") { ClaudeHook.Leave(Path.Combine(dir, "Azusa.exe")); return; }
         if (args.Length > 0 && Tests.Run(args)) return;
         bool first;
+        // The name of the lock is an old working name. It stays, so that an earlier version and this one are never up at the same time.
         using (var only = new Mutex(true, "AzusaFableDesktop" + (Environment.GetEnvironmentVariable("AZUSA_TRIAL") ?? "").Replace('\\', '/'), out first)) {       // trials in folders of their own run side by side
             if (!first) {
                 // Two of her at once would answer everything twice. Said aloud: with a second copy installed nothing would seem to happen.

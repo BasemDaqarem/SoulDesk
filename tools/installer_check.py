@@ -82,6 +82,10 @@ def runs(place, z, a, b, old, na, nb):
     install(old, one); settings(one, 'language=en\r\nname=%s6\r\n' % z)
     azusa = (os.path.exists(DESK + r'\Azusa.lnk'), os.path.exists(MENU + r'\Azusa.lnk'))
     install(a, one); expect('1.3 updated', {'6': C}, also=azusa == (True, True) and not os.path.exists(DESK + r'\Azusa.lnk') and not os.path.exists(MENU + r'\Azusa.lnk'))
+    foreign = 'ЩМяŞ小'            # letters that hardly any old code page has together: what an Arabic name is to an English Windows
+    install(a, one, z + foreign); said = open(one + r'\setup.txt', encoding='utf-8-sig').read() if os.path.exists(one + r'\setup.txt') else ''
+    expect('letters unknown to the old code page', {foreign: C}, also='name=' + z + foreign in said)
+    settings(one, 'language=en\r\nname=%s\r\n' % (z + foreign.lower())); install(a, one); expect('only small and capital letters changed', {foreign.lower(): C})
     remove(one); expect('all removed', {}, also=not os.path.exists(one))
 
 before = [set(os.listdir(p)) for p in (DESK, MENU)]

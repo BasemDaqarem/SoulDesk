@@ -171,6 +171,10 @@ begin
   Result := (CompareText(name, 'Azusa') = 0) or (name = 'أزوسا');
 end;
 
+// For all that handles a name: the result of one text function is put into a variable before the next one takes it. Handed on
+// directly, as in Copy(Trim(name), 1, 20), it goes through the old code page of the computer, and every letter that is missing
+// there comes out as "?": an Arabic name on an English Windows.
+
 // What a file in her folder says for this word ('': nothing): settings.txt is what she wrote herself, setup.txt what an earlier
 // setup left for her and she has not taken over yet.
 function Says(name, word: String): String;
@@ -184,7 +188,7 @@ begin
     for i := 0 to lines.Count - 1 do begin
       line := lines[i];
       if (line <> '') and (Ord(line[1]) = $FEFF) then Delete(line, 1, 1);
-      if Copy(line, 1, Length(word) + 1) = word + '=' then Result := Trim(Copy(line, Length(word) + 2, Length(line)));
+      if Copy(line, 1, Length(word) + 1) = word + '=' then begin Result := Copy(line, Length(word) + 2, Length(line)); Result := Trim(Result); end;
     end;
   finally lines.Free; end;
 end;
@@ -198,7 +202,8 @@ end;
 // As long as she can take it (LongestName in Tongue.cs), and no half of a letter at the end.
 function Short(name: String): String;
 begin
-  Result := Copy(Trim(name), 1, 20);
+  name := Trim(name);
+  Result := Copy(name, 1, 20);
   if Result <> '' then if (Ord(Result[Length(Result)]) >= $D800) and (Ord(Result[Length(Result)]) <= $DBFF) then Delete(Result, Length(Result), 1);
   Result := Trim(Result);
 end;
@@ -231,7 +236,7 @@ begin
   for i := 1 to 31 do StringChangeEx(name, Chr(i), ' ', True);
   while (name <> '') and ((name[Length(name)] = '.') or (name[Length(name)] = ' ')) do Delete(name, Length(name), 1);
   name := Trim(name);
-  upper := Uppercase(name); i := Pos('.', upper); if i > 0 then upper := Trim(Copy(upper, 1, i - 1));
+  upper := Uppercase(name); i := Pos('.', upper); if i > 0 then upper := Copy(upper, 1, i - 1); upper := Trim(upper);
   if (name = '') or (upper = 'CON') or (upper = 'PRN') or (upper = 'AUX') or (upper = 'NUL') or
     ((Length(upper) = 4) and ((Copy(upper, 1, 3) = 'COM') or (Copy(upper, 1, 3) = 'LPT'))) then name := '{#App}';
   Result := name;
@@ -241,14 +246,14 @@ end;
 // by its letters, two bytes each. With the length it is this folder and not one whose name only begins the same: "Desktop Buddy"
 // is not "Desktop Buddy Classic". Bytes are compared, not letters: Chr makes nothing of a number above 255, so an Arabic letter
 // in the folder would never be found.
+var Waited: Integer;
 function Hers(icon: String): Boolean;
 var bytes: AnsiString; text, folder, wanted: String; i: Integer;
 begin
   Result := False;
-  // Windows may be reading it just now, to draw it: then it is waited for.
-  i := 0;
+  // Windows may be reading it just now, to draw it: then it is waited for, two seconds in all.
   while not LoadStringFromFile(icon, bytes) do begin
-    i := i + 1; if (i > 20) or not FileExists(icon) then exit;
+    Waited := Waited + 1; if (Waited > 20) or not FileExists(icon) then exit;
     Sleep(100);
   end;
   folder := RemoveBackslash(ExpandConstant('{app}'));
@@ -270,6 +275,14 @@ begin
   Result := ExpandConstant('{autoprograms}\') + name + '.lnk';
 end;
 
+// Is the file of this icon the one that was made just now? The old name may differ from the new one in small and capital letters only.
+function JustMade(icon: String): Boolean;
+var found: TFindRec;
+begin
+  Result := False;
+  if FindFirst(icon, found) then begin Result := found.Name = IconNow + '.lnk'; FindClose(found); end;
+end;
+
 procedure TakeAway(icon: String);
 var i: Integer;
 begin
@@ -289,7 +302,8 @@ procedure DropOldIcons();
 var name: String;
 begin
   name := IconBefore; if name = '' then name := '{#OldApp}';
-  if CompareText(name, IconNow) <> 0 then begin TakeAway(OnDesktop(name)); TakeAway(InStart(name)); end;
+  if not JustMade(OnDesktop(name)) then TakeAway(OnDesktop(name));
+  if not JustMade(InStart(name)) then TakeAway(InStart(name));
   if not WizardIsTaskSelected('desktopicon') then TakeAway(OnDesktop(IconNow));
 end;
 
@@ -298,7 +312,8 @@ procedure DropAllIcons(folder: String);
 var found: TFindRec;
 begin
   if FindFirst(folder + '\*.lnk', found) then
-    try repeat TakeAway(folder + '\' + found.Name); until not FindNext(found); finally FindClose(found); end;
+    // An icon is a few thousand bytes: something far larger is none of hers.
+    try repeat if (found.SizeHigh = 0) and (found.SizeLow < 65536) then TakeAway(folder + '\' + found.Name); until not FindNext(found); finally FindClose(found); end;
 end;
 
 // A name that nobody else's icon has.

@@ -41,6 +41,8 @@ MinVersion=10.0
 SetupIconFile=azusa.ico
 UninstallDisplayIcon={app}\Azusa.exe
 UninstallDisplayName={code:Listed}
+; Every setup brings all of its files: what an earlier one noted (icons under an earlier name among it) is no longer needed.
+UninstallLogMode=overwrite
 WizardStyle=modern
 ; The first and the last page show her, waving (drawn by tools\installer_art.py from her own clips).
 DisableWelcomePage=no
@@ -125,10 +127,11 @@ Type: files; Name: "{app}\README-modest.txt"
 #endif
 
 [Icons]
-Name: "{autoprograms}\{code:IconName}"; Filename: "{app}\Azusa.exe"; WorkingDir: "{app}"
+; The two with her name are taken away in the code below, which looks first whether they are hers.
+Name: "{autoprograms}\{code:IconName}"; Filename: "{app}\Azusa.exe"; WorkingDir: "{app}"; Flags: uninsneveruninstall
 Name: "{autoprograms}\{cm:Guide}"; Filename: "{app}\README.txt"; Languages: ar
 Name: "{autoprograms}\{cm:Guide}"; Filename: "{app}\README-en.txt"; Languages: en
-Name: "{autodesktop}\{code:IconName}"; Filename: "{app}\Azusa.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autodesktop}\{code:IconName}"; Filename: "{app}\Azusa.exe"; WorkingDir: "{app}"; Tasks: desktopicon; Flags: uninsneveruninstall
 
 [Registry]
 ; The name is the one she uses herself (RunName in Shell.cs), so that her own menu shows and can undo what was chosen here.
@@ -153,6 +156,7 @@ Type: files; Name: "{app}\setup.txt"
 Type: files; Name: "{app}\signals.txt"
 Type: files; Name: "{app}\azusa.log"
 Type: files; Name: "{app}\checked.txt"
+Type: files; Name: "{app}\assets\*.az"
 Type: dirifempty; Name: "{app}\assets"
 Type: dirifempty; Name: "{app}"
 
@@ -167,17 +171,36 @@ begin
   Result := (CompareText(name, 'Azusa') = 0) or (name = 'أزوسا');
 end;
 
-// The name she has already, from her settings ('' when she has none of her own).
-function PresentName(): String;
-var text: AnsiString; lines: TStringList; i: Integer;
+// What a file in her folder says for this word ('': nothing): settings.txt is what she wrote herself, setup.txt what an earlier
+// setup left for her and she has not taken over yet.
+function Says(name, word: String): String;
+var text: AnsiString; lines: TStringList; i: Integer; line: String;
 begin
   Result := '';
-  if not LoadStringFromFile(AddBackslash(WizardDirValue()) + 'settings.txt', text) then exit;
+  if not LoadStringFromFile(AddBackslash(WizardDirValue()) + name, text) then exit;
   lines := TStringList.Create;
   try
     lines.Text := UTF8Decode(text);
-    for i := 0 to lines.Count - 1 do if Pos('name=', lines[i]) = 1 then Result := Trim(Copy(lines[i], 6, Length(lines[i])));
+    for i := 0 to lines.Count - 1 do begin
+      line := lines[i];
+      if (line <> '') and (Ord(line[1]) = $FEFF) then Delete(line, 1, 1);
+      if Copy(line, 1, Length(word) + 1) = word + '=' then Result := Trim(Copy(line, Length(word) + 2, Length(line)));
+    end;
   finally lines.Free; end;
+end;
+
+// The name she has already ('' when she has none of her own).
+function PresentName(): String;
+begin
+  Result := Says('settings.txt', 'name');
+end;
+
+// As long as she can take it (LongestName in Tongue.cs), and no half of a letter at the end.
+function Short(name: String): String;
+begin
+  Result := Copy(Trim(name), 1, 20);
+  if Result <> '' then if (Ord(Result[Length(Result)]) >= $D800) and (Ord(Result[Length(Result)]) <= $DBFF) then Delete(Result, Length(Result), 1);
+  Result := Trim(Result);
 end;
 
 // What stands in the field at first: the name she has; for somebody new it is empty, so that a name is really chosen.
@@ -186,11 +209,13 @@ var given: String;
 begin
   if NameFilled then exit;
   NameFilled := True;
-  given := Trim(ExpandConstant('{param:PETNAME|}'));
+  given := Short(ExpandConstant('{param:PETNAME|}'));
+  if given = '' then given := Short(Says('setup.txt', 'name'));
   if (given = '') and FileExists(AddBackslash(WizardDirValue()) + 'settings.txt') then begin
     given := PresentName();
     if given = '' then given := CustomMessage('HerName');
   end;
+  if given = '' then given := GetPreviousData('PetName', '');
   if (given = '') and WizardSilent() then given := CustomMessage('NoName');
   NamePage.Values[0] := given;
 end;
@@ -212,20 +237,65 @@ begin
   Result := name;
 end;
 
-function Taken(name: String): Boolean;
+// Is this icon one of hers, of the copy in this folder? The file of an icon holds the folder and the program as text of two
+// bytes a letter, beginning at an even or an odd place.
+function Hers(icon: String): Boolean;
+var bytes: AnsiString; text, folder: String; i, start: Integer;
 begin
-  Result := FileExists(ExpandConstant('{autodesktop}\') + name + '.lnk') or FileExists(ExpandConstant('{autoprograms}\') + name + '.lnk');
+  Result := False;
+  if not LoadStringFromFile(icon, bytes) then exit;
+  folder := Lowercase(RemoveBackslash(ExpandConstant('{app}')));
+  for start := 1 to 2 do begin
+    text := ''; i := start;
+    while i < Length(bytes) do begin text := text + Chr(Ord(bytes[i]) + 256 * Ord(bytes[i + 1])); i := i + 2; end;
+    text := Lowercase(text);
+    if StringChangeEx(text, folder, '', True) > 0 then Result := True;
+  end;
+  if Result then begin text := Lowercase(String(bytes)); Result := StringChangeEx(text, 'azusa.exe', '', True) > 0; end;
 end;
 
-// The icons of the last installation go first; then a name nobody else's icon has is taken.
+function OnDesktop(name: String): String;
+begin
+  Result := ExpandConstant('{autodesktop}\') + name + '.lnk';
+end;
+
+function InStart(name: String): String;
+begin
+  Result := ExpandConstant('{autoprograms}\') + name + '.lnk';
+end;
+
+procedure TakeAway(icon: String);
+begin
+  if FileExists(icon) then if Hers(icon) then DeleteFile(icon);
+end;
+
+// By the icon of something else, or of the other edition.
+function Taken(name: String): Boolean;
+begin
+  Result := (FileExists(OnDesktop(name)) and not Hers(OnDesktop(name))) or (FileExists(InStart(name)) and not Hers(InStart(name)));
+end;
+
+// Once everything is in its place the icons of the last installation go. Not before: an update that fails leaves them as they were.
+procedure DropOldIcons();
+var name: String;
+begin
+  name := IconBefore; if name = '' then name := '{#OldApp}';
+  if CompareText(name, IconNow) <> 0 then begin TakeAway(OnDesktop(name)); TakeAway(InStart(name)); end;
+  if not WizardIsTaskSelected('desktopicon') then TakeAway(OnDesktop(IconNow));
+end;
+
+// She goes: so do all icons that would start her, whatever they are called.
+procedure DropAllIcons(folder: String);
+var found: TFindRec;
+begin
+  if FindFirst(folder + '\*.lnk', found) then
+    try repeat TakeAway(folder + '\' + found.Name); until not FindNext(found); finally FindClose(found); end;
+end;
+
+// A name that nobody else's icon has.
 procedure ChooseIcon();
 var name: String; n: Integer;
 begin
-  if LanguageBefore <> '' then begin
-    name := IconBefore; if name = '' then name := '{#OldApp}';
-    DeleteFile(ExpandConstant('{autoprograms}\') + name + '.lnk');
-    if GetPreviousData('IconOnDesktop', '1') = '1' then DeleteFile(ExpandConstant('{autodesktop}\') + name + '.lnk');
-  end;
   name := AsFile(NamePage.Values[0]); IconNow := name; n := 2;
   while Taken(IconNow) do begin IconNow := name + ' ' + IntToStr(n); n := n + 1; end;
 end;
@@ -243,7 +313,7 @@ end;
 procedure RegisterPreviousData(key: Integer);
 begin
   SetPreviousData(key, 'IconName', IconNow);
-  if WizardIsTaskSelected('desktopicon') then SetPreviousData(key, 'IconOnDesktop', '1') else SetPreviousData(key, 'IconOnDesktop', '0');
+  SetPreviousData(key, 'PetName', NamePage.Values[0]);
 end;
 
 procedure InitializeWizard();
@@ -260,7 +330,7 @@ begin
   Result := True;
   if PageID <> NamePage.ID then exit;
   FillName();
-  NamePage.Values[0] := Trim(NamePage.Values[0]);
+  NamePage.Values[0] := Short(NamePage.Values[0]);
   if NamePage.Values[0] = '' then begin
     Result := False;
     MsgBox(CustomMessage('NameMissing'), mbInformation, MB_OK);
@@ -293,6 +363,7 @@ var lines: TArrayOfString; name: String; fresh: Boolean;
 begin
   if step = ssInstall then ChooseIcon();
   if step <> ssPostInstall then exit;
+  DropOldIcons();
   if not WizardIsTaskSelected('startup') and not WizardSilent() then ForgetAutostart();
   fresh := not FileExists(ExpandConstant('{app}\settings.txt'));
   name := Trim(NamePage.Values[0]);
@@ -301,9 +372,10 @@ begin
   else if (name = PresentName()) or (IsDefaultName(name) and ((PresentName() = '') or IsDefaultName(PresentName()))) then name := '';
   SetArrayLength(lines, 0);
   // One picked in her settings since stays, unless another one than last time is chosen here.
-  if not LanguageKnown() or ((LanguageBefore <> '') and (LanguageBefore <> ActiveLanguage())) then begin SetArrayLength(lines, 1); lines[0] := 'language=' + ActiveLanguage(); end;
+  if not LanguageKnown() or (Says('setup.txt', 'language') <> '') or ((LanguageBefore <> '') and (LanguageBefore <> ActiveLanguage())) then begin SetArrayLength(lines, 1); lines[0] := 'language=' + ActiveLanguage(); end;
   if name <> '' then begin SetArrayLength(lines, GetArrayLength(lines) + 1); lines[GetArrayLength(lines) - 1] := 'name=' + name; end;
-  if GetArrayLength(lines) > 0 then SaveStringsToUTF8File(ExpandConstant('{app}\setup.txt'), lines, False);
+  if GetArrayLength(lines) > 0 then SaveStringsToUTF8File(ExpandConstant('{app}\setup.txt'), lines, False)
+  else DeleteFile(ExpandConstant('{app}\setup.txt'));         // one that still waits there says something else than what was chosen now
 end;
 
 // She is one program that stays on: before her files are replaced or removed she is asked to close (she writes down her
@@ -356,5 +428,5 @@ end;
 
 procedure CurUninstallStepChanged(step: TUninstallStep);
 begin
-  if step = usUninstall then begin CloseHer(); ForgetAutostart(); end;
+  if step = usUninstall then begin CloseHer(); ForgetAutostart(); DropAllIcons(ExpandConstant('{autodesktop}')); DropAllIcons(ExpandConstant('{autoprograms}')); end;
 end;

@@ -491,7 +491,7 @@ does not either. Take the meaning of the clips from their comments in `src/Act.c
 - every `self_` line is used in a story, and every line named in a story exists;
 - every nature in every state still has enough to tell, without telling the same thing soon again.
 
-The number of stories also stands in `README-en.txt`. Then see it once on the screen: a check knows that a story keeps the
+The number of stories also stands in `README.txt`. Then see it once on the screen: a check knows that a story keeps the
 rules, not that it is beautiful. No command plays one chosen story. She tells it by herself when it suits her, so look at its
 clips one by one first (`sheet`), and at their transitions (`fade`, see [TESTING.md](TESTING.md)).
 
@@ -610,7 +610,7 @@ Elsewhere:
 14. **`src/Behaviour.cs`:** `Upright`, if she should stand in a way of her own.
 15. **`src/Shell.cs`, `DrawState`:** the array `pose` has one clip for each feeling, for her picture on the first page of the
     settings. Without an entry for the new last number that page fails.
-16. **`src/Tongue.cs`:** the name, the reason and all moments. The settings and `README-en.txt` also say "eight feelings".
+16. **`src/Tongue.cs`:** the name, the reason and all moments. The settings and `README.txt` also say "eight feelings".
 17. **`src/Tests.cs`:** the 8 in the check of the names, the array `bands` in `MoodDay`, the lists of clips allowed for low
     looks. Add checks of your own for what is new.
 

@@ -1,6 +1,6 @@
 # Loops and events
 
-Three long loops and two events, for Kling (image to video, first and last picture, negative field).
+Three long loops and two events, for a generator that takes a first and a last picture and has a negative field.
 
 Settings: 24 frames a second, 20 seconds for the loops, 10 for the events. The same picture as first and as last frame,
 so a loop closes. **Prompt** goes into the description, **Negative** into the negative field. Without such a field, add

@@ -108,7 +108,6 @@ Name: "startup"; Description: "{cm:Startup}"; GroupDescription: "{cm:Extras}"; F
 Source: "Azusa.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "layout.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "README.txt"; DestDir: "{app}"; Flags: ignoreversion
-Source: "README-en.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "ACCEPTABLE-USE.md"; DestDir: "{app}"; DestName: "ACCEPTABLE-USE.txt"; Flags: ignoreversion
 Source: "assets\*.az"; DestDir: "{app}\assets"; Flags: ignoreversion nocompression
@@ -119,12 +118,13 @@ Type: files; Name: "{autoprograms}\دليل {#App}.lnk"
 Type: files; Name: "{autoprograms}\دليل {#OldAppAr}.lnk"
 Type: files; Name: "{autoprograms}\{#OldApp} guide.lnk"
 Type: files; Name: "{autoprograms}\{#App} guide.lnk"
+; Up to 1.3 there were two guides. Now README.txt is the English one.
+Type: files; Name: "{app}\README-en.txt"
 
 [Icons]
 ; The two with her name are taken away in the code below, which looks first whether they are hers.
 Name: "{autoprograms}\{code:IconName}"; Filename: "{app}\Azusa.exe"; WorkingDir: "{app}"; Flags: uninsneveruninstall
-Name: "{autoprograms}\{cm:Guide}"; Filename: "{app}\README.txt"; Languages: ar
-Name: "{autoprograms}\{cm:Guide}"; Filename: "{app}\README-en.txt"; Languages: en
+Name: "{autoprograms}\{cm:Guide}"; Filename: "{app}\README.txt"
 Name: "{autodesktop}\{code:IconName}"; Filename: "{app}\Azusa.exe"; WorkingDir: "{app}"; Tasks: desktopicon; Flags: uninsneveruninstall
 
 [Registry]

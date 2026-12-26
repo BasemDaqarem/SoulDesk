@@ -343,8 +343,7 @@ Work in a copy of the folder until step 6 is good. The next free number is `Act.
     - a new rule gets a check of its own.
 13. **Live trial** ([TESTING.md](TESTING.md)): it shows every number up to `Act.Count` by itself. Give a new behaviour its own
     section in `src/Trial.cs`.
-14. **Texts with a number of clips, movements or stories in them**: `README.md`, `README.txt`, `README-en.txt`,
-    `docs/ROADMAP.md`.
+14. **Texts with a number of clips, movements or stories in them**: `README.md`, `README.txt`, `docs/ROADMAP.md`.
 
 Nothing to do: her menu lists all movements by itself, and `installer.iss` packs `assets\*.az`. The setup grows by the size of
 the file.

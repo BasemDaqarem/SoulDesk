@@ -32,7 +32,8 @@ def small(tag, number, s):
     s, n = re.subn(r'(\[(?:Run|UninstallRun)\]\n(?:;.*\n)*)(Filename)', r'\1;\2', s); assert n == 2
     for d in ('assets', 'installer'): os.makedirs(os.path.join(folder, d), exist_ok=True)
     open(folder + '/installer.iss', 'w', encoding='utf-8-sig').write(s); open(folder + '/assets/none.az', 'wb').write(b'x')
-    for f in ('Azusa.exe', 'layout.txt', 'README.txt', 'README-en.txt', 'LICENSE', 'ACCEPTABLE-USE.md', 'azusa.ico', 'installer/wizard.bmp', 'installer/wizard-small.bmp'): shutil.copy(project + '/' + f, folder + '/' + f)
+    for f in ('Azusa.exe', 'layout.txt', 'README.txt', 'LICENSE', 'ACCEPTABLE-USE.md', 'azusa.ico', 'installer/wizard.bmp', 'installer/wizard-small.bmp'): shutil.copy(project + '/' + f, folder + '/' + f)
+    shutil.copy(project + '/README.txt', folder + '/README-en.txt')    # 1.3 packs a second guide
     r = subprocess.run([ISCC, 'installer.iss'], cwd=folder, capture_output=True, text=True)
     assert r.returncode == 0, r.stdout[-500:] + r.stderr
     return os.path.join(folder, 'out', os.listdir(folder + '/out')[0])

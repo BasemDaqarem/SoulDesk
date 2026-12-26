@@ -16,7 +16,7 @@ Her name is Azusa until you give her another one.
 The setup has no paid signature, so Windows may say "Windows protected your PC". If you downloaded it from this page: "More info",
 then "Run anyway". The release page shows its SHA-256, so that you can compare.
 
-Right-click her for her menu, and to close her. The guide: [README-en.txt](README-en.txt) (in Arabic: [README.txt](README.txt)).
+Right-click her for her menu, and to close her. The guide: [README.txt](README.txt).
 
 ## What she does
 
@@ -65,7 +65,7 @@ It needs nothing but the C# compiler that ships with Windows. `installer.iss` ma
 The code and the clips are open for everybody to use, change and share, free of charge, but not for everything: the
 [SoulDesk License](LICENSE) forbids sexual, illegal and harmful use. Because of these limits it is "source-available", not "open source" in the strict sense.
 
-The clips and pictures of her were made with AI video generators (Kling AI and Muse): for non-commercial use, and not to train AI models.
+The clips and pictures of her were made with AI video generators: for non-commercial use, and not to train AI models.
 
 SoulDesk isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or
 managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.

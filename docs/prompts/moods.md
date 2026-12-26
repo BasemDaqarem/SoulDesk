@@ -1,7 +1,7 @@
 # Scenes for her moods
 
-Sixteen scenes of 10 seconds, written for Kling (image to video, first and last picture, negative field). Three of them
-are clips. The others are ideas, ready to be filmed.
+Sixteen scenes of 10 seconds, written for a generator that takes a first and a last picture and has a
+negative field. Three of them are clips. The others are ideas, ready to be filmed.
 
 Two more scenes of this list, sad and cross, have a newer version in [standing.md](standing.md).
 

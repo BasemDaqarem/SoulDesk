@@ -1,6 +1,6 @@
 # Reactions to what happens
 
-Six scenes for Kling (image to video, first and last picture, negative field). They show one event each and end in the
+Six scenes for a generator that takes a first and a last picture and has a negative field. They show one event each and end in the
 standing pose. None of them has been filmed in this form.
 
 Settings: the same picture as first and as last frame, 24 frames a second. **Prompt** goes into the description,

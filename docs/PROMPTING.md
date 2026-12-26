@@ -28,7 +28,7 @@ If an idea needs one of these, it is the wrong idea. Do not look for softer word
 
 ## Generators and settings
 
-| | Kling | Muse |
+| | A generator with a last frame and a negative field | A generator with one picture, such as Muse |
 |---|---|---|
 | Mode | image to video | image to video |
 | Pictures | first **and** last frame, the same picture in both | one picture, the first frame |
@@ -156,7 +156,7 @@ green light on her. The tools cut her out by this green. White or cream does not
 with it. Blue is too near to the lilac of her skirt.
 
 **12. What must not happen.** General things (wind, text, extra fingers, another face) and what *this* scene could turn
-into: tears for sad, shouting for cross, jumping for glad. Kling has a field for it. For Muse it stands in the prompt.
+into: tears for sad, shouting for cross, jumping for glad. Some generators have a field for it. For Muse it stands in the prompt.
 
 **13. Props.** One prop at most. Say its size, colour and shape, that it stays the same, and where it comes from and
 goes to: "out from behind her back", "behind her back where it disappears".

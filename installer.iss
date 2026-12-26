@@ -243,7 +243,12 @@ function Hers(icon: String): Boolean;
 var bytes: AnsiString; text, folder: String; i, start: Integer;
 begin
   Result := False;
-  if not LoadStringFromFile(icon, bytes) then exit;
+  // Windows may be reading it just now, to draw it: then it is waited for.
+  i := 0;
+  while not LoadStringFromFile(icon, bytes) do begin
+    i := i + 1; if (i > 20) or not FileExists(icon) then exit;
+    Sleep(100);
+  end;
   folder := Lowercase(RemoveBackslash(ExpandConstant('{app}')));
   for start := 1 to 2 do begin
     text := ''; i := start;
@@ -265,8 +270,11 @@ begin
 end;
 
 procedure TakeAway(icon: String);
+var i: Integer;
 begin
-  if FileExists(icon) then if Hers(icon) then DeleteFile(icon);
+  if not FileExists(icon) then exit;
+  if not Hers(icon) then exit;
+  for i := 1 to 20 do begin if DeleteFile(icon) then exit; Sleep(100); end;
 end;
 
 // By the icon of something else, or of the other edition.

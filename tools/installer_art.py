@@ -54,7 +54,7 @@ def tall(w, h, name):
     for x, y, r, a in [(.16, .09, .030, 230), (.30, .17, .014, 200), (.86, .30, .020, 220), (.10, .36, .012, 180), (.74, .08, .011, 190), (.90, .47, .010, 170)]:
         sparkle(d, x * W, y * H, r * W * 1.6, (255, 255, 255, a))
     font = ImageFont.truetype('C:/Windows/Fonts/segoesc.ttf', int(W * .2))
-    text = 'Azusa'
+    text = 'Hello!'                          # no name: she has the one the user gives her
     box = d.textbbox((0, 0), text, font=font)
     tx, ty = (W - (box[2] - box[0])) / 2 - box[0], H * .055
     shade = Image.new('RGBA', (W, H), (0, 0, 0, 0)); ImageDraw.Draw(shade).text((tx, ty + W * .008), text, font=font, fill=(190, 120, 160, 120))

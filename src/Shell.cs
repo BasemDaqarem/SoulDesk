@@ -408,12 +408,10 @@ sealed partial class Azusa {
             Text = Tongue.T("اسمها"), FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false, StartPosition = FormStartPosition.CenterScreen, TopMost = true,
             AutoScaleMode = AutoScaleMode.Dpi, AutoScaleDimensions = new SizeF(96, 96), ClientSize = new Size(320, 110), RightToLeft = Tongue.Side, RightToLeftLayout = !Tongue.English, Font = new Font("Segoe UI", 10f) }) {
             var box = new TextBox { Text = Tongue.Name, MaxLength = Tongue.LongestName, Location = new Point(20, 18), Width = 280 };
-            var save = new Button { Text = Tongue.T("حفظ"), DialogResult = DialogResult.OK, Location = new Point(20, 62), Size = new Size(130, 32) };
-            var first = new Button { Text = Tongue.T("الاسم الأصلي"), DialogResult = DialogResult.Abort, Location = new Point(170, 62), Size = new Size(130, 32) };
-            form.Controls.Add(box); form.Controls.Add(save); form.Controls.Add(first);
+            var save = new Button { Text = Tongue.T("حفظ"), DialogResult = DialogResult.OK, Location = new Point(20, 62), Size = new Size(280, 32) };
+            form.Controls.Add(box); form.Controls.Add(save);
             form.AcceptButton = save;
-            DialogResult answer = form.ShowDialog();
-            if (answer == DialogResult.OK) Rename(box.Text); else if (answer == DialogResult.Abort) Rename(null);
+            if (form.ShowDialog() == DialogResult.OK && Tongue.Clean(box.Text) != null) Rename(box.Text);         // left empty, she keeps the name she has
         }
     }
 

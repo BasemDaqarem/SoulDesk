@@ -214,7 +214,7 @@ in a plain folder and in one with Arabic letters.
 - A real game that changes the resolution of the screen.
 - Two screens. The computer it was made on has one, so this was only read in the code.
 - Windows 10, and other computers in general.
-- The full live trial of the finished program: 427 checks for 1.3 and 547 for 1.4, none failed. It ran on one computer.
+- The full live trial on a second computer. On the first one: 427 checks for 1.3 and 547 for 1.4, none failed.
 
 **Known and not corrected**
 

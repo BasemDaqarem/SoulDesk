@@ -265,7 +265,6 @@ static class Tongue {
         { "آخر ما أثّر فيها", "What moved her lately" },
         { "لا شيء بعد", "Nothing yet" },
         { "تميل الآن إلى:", "In the mood for:" },
-        
         { "حفظ", "Save" },
         { "مسح", "Clear" },
         { "عيد ميلادي", "My birthday" },

@@ -667,7 +667,8 @@ sealed class Mind {
     /// What happens to her turns her feeling, and at once: whatever she felt, a stroke, a game, a song or a finished task makes
     /// her glad for some minutes, and a failure or a lost match sad or cross. "was": how she felt before it; "damp": how much it
     /// still counts (the same thing again and again within minutes ends up moving her levels only, so gladness cannot be farmed).
-    /// Cross, or hurt a minute ago, she is comforted first and glad only the next time.
+    /// Cross, or sad over something of a minute ago, she is comforted first and glad only the next time. Handled roughly, a game
+    /// or a tap only comforts her too, but a stroke has made up for it (Feel) and may make her glad at once.
     /// </summary>
     void Stir(int ev, int was, double damp, double harm) {
         int to = turns[ev];

@@ -237,10 +237,12 @@ begin
   Result := name;
 end;
 
-// Is this icon one of hers, of the copy in this folder? The file of an icon holds the folder and the program as text of two
-// bytes a letter, beginning at an even or an odd place.
+// Is this icon one of hers, of the copy in this folder? The file of an icon holds the folder she runs in as its length followed
+// by its letters, two bytes each. With the length it is this folder and not one whose name only begins the same: "Desktop Buddy"
+// is not "Desktop Buddy Classic". Bytes are compared, not letters: Chr makes nothing of a number above 255, so an Arabic letter
+// in the folder would never be found.
 function Hers(icon: String): Boolean;
-var bytes: AnsiString; text, folder: String; i, start: Integer;
+var bytes: AnsiString; text, folder, wanted: String; i: Integer;
 begin
   Result := False;
   // Windows may be reading it just now, to draw it: then it is waited for.
@@ -249,14 +251,13 @@ begin
     i := i + 1; if (i > 20) or not FileExists(icon) then exit;
     Sleep(100);
   end;
-  folder := Lowercase(RemoveBackslash(ExpandConstant('{app}')));
-  for start := 1 to 2 do begin
-    text := ''; i := start;
-    while i < Length(bytes) do begin text := text + Chr(Ord(bytes[i]) + 256 * Ord(bytes[i + 1])); i := i + 2; end;
-    text := Lowercase(text);
-    if StringChangeEx(text, folder, '', True) > 0 then Result := True;
-  end;
-  if Result then begin text := Lowercase(String(bytes)); Result := StringChangeEx(text, 'azusa.exe', '', True) > 0; end;
+  folder := RemoveBackslash(ExpandConstant('{app}'));
+  wanted := Chr(Length(folder) and 255) + Chr(Length(folder) shr 8);
+  for i := 1 to Length(folder) do wanted := wanted + Chr(Ord(folder[i]) and 255) + Chr(Ord(folder[i]) shr 8);
+  text := '';
+  for i := 1 to Length(bytes) do text := text + Chr(Ord(bytes[i]));
+  text := Lowercase(text);
+  Result := (StringChangeEx(text, Lowercase(wanted), '', False) > 0) and (StringChangeEx(text, 'azusa.exe', '', False) > 0);
 end;
 
 function OnDesktop(name: String): String;

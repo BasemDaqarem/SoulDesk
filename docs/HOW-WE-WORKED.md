@@ -17,6 +17,7 @@ agents](#people-and-ai-agents) · [rules](#the-rules-in-detail) · [films](#how-
 | 1.3 | 25 December | Menu and settings in Arabic and English, a name given by the user, less processor time and memory. 35 clips, 103 stories |
 | 1.4 | 26 December | Five more films, feelings that last 13 to 16 minutes, events that move her more, rough handling that shows, walking and bumping like a real hand expects, a setup that names her icon after her. 40 clips, 125 stories |
 | 1.5 | 27 December | The notice from Claude Code is a box in the setup, ticked, and works from her first start |
+| 1.6 | 27 December | Lifted, she stays in the air when she is moved sideways. The cut after she tucks her hair back comes before the puff. The four clips in which she sways on the spot rest together. A paste that came while she wrote the copy down is not lost |
 
 The order was not planned. Most steps began with the owner living with her for a day and saying what felt wrong. The first
 big one was: her mood hardly changes. A simulation agreed. Calm, content, happy and excited filled 85 percent of the time,

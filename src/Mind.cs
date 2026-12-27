@@ -1155,6 +1155,7 @@ sealed class Mind {
         if (action == Act.Idle) return;
         Array.Copy(recent, 0, recent, 1, recent.Length - 1); recent[0] = action;
         readyAt[action] = now + (action == Act.Thrilled ? 300000 : action == Act.Curious ? 45000 : 20000);
+        if (Sways(action)) swayFree = now + SwayRestMs;
         // Sitting down or having a coffee because the user is not doing anything is no rest either: it happens at every short pause.
         bool idled = action == pastime;
         pastime = 0; look = true;
@@ -1344,7 +1345,19 @@ sealed class Mind {
     static readonly int[] gentleCross = P(Act.Stare, Act.Away, Act.Quiet, Act.Breath, Act.Sorrow);       // the gentle ones do not glare
     /// <summary>The short looks of a group of feelings, standing or at the laptop.</summary>
     public static int[] Looks(int side, bool desk) { return (desk ? deskLooks : looks)[side]; }
-    public int Glimpse(bool desk, long now) { int[] pool = desk ? Looks(Taking, true) : Gentle && Taking == Side.Cross ? gentleCross : LooksOf(Feeling, Taking); int choice = Pick(now, pool); return choice == Act.Idle ? pool[0] : choice; }
+    public int Glimpse(bool desk, long now) {
+        int[] pool = desk ? Looks(Taking, true) : Gentle && Taking == Side.Cross ? gentleCross : LooksOf(Feeling, Taking);
+        if (now < swayFree) pool = Array.FindAll(pool, k => !Sways(k));
+        int choice = Pick(now, pool);
+        return choice == Act.Idle ? pool[0] : choice;
+    }
+
+    // The dance and her joy are two films of the same thing, swaying on the spot, and each has a short form: four clips that
+    // look alike. In high spirits all four suit her, so one followed the other within a minute. After any of them she does
+    // not begin another by herself for a while. An answer to the user (a finished task, a song) is not held back by this.
+    public static bool Sways(int clip) { return clip == Act.Dance || clip == Act.DanceBrief || clip == Act.Glad || clip == Act.GladBrief; }
+    public const long SwayRestMs = 3 * 60000;
+    long swayFree;
 
     /// <summary>The first hello of a new day strengthens the bond; days apart weaken it a little.</summary>
     public void NewDay(int daysAway) {
@@ -1396,7 +1409,7 @@ sealed class Mind {
         lastScene = runFamily = -1; runLength = 0; toldDay = 0;
         for (int i = 0; i < toldAt.Length; i++) toldAt[i] = LongAgo;
         for (int i = 0; i < metAt.Length; i++) metAt[i] = LongAgo;
-        Array.Clear(clipFree, 0, clipFree.Length); Array.Clear(toldToday, 0, toldToday.Length);
+        Array.Clear(clipFree, 0, clipFree.Length); Array.Clear(toldToday, 0, toldToday.Length); swayFree = 0;
     }
 
     /// <summary>
@@ -1411,6 +1424,7 @@ sealed class Mind {
         if (bond < s.MinBond || Level(Energy) < s.MinEnergy || !s.Suits(Feeling)) return false;
         foreach (Step step in s.Steps) {
             if (step.Clip == Scenes.Walk && !room) return false;
+            if (now < swayFree && Sways(step.Clip)) return false;
             if (now < clipFree[step.Clip + 1] && !(sooner && Scenes.Common(step.Clip) && step.Clip != Act.Joke)) return false;        // a gag is only funny when it is not told again at once
         }
         return true;

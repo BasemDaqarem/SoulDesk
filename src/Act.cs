@@ -52,7 +52,7 @@ static class Act {
     // the hem slides up with a raised leg (on the shelf from 19 on, on the stool 64-87).
     static readonly Piece[] pieces = {
         new Piece(Idle, 54, 107, 0, 0, 0, "نظرة جانبية"),
-        new Piece(Idle, 108, 196, 0, 0, 0, "تعدّل شعرها"),
+        new Piece(Idle, 108, 190, 0, 0, 0, "تعدّل شعرها"),              // her arm is down from 188; from 197 her eyes close and at 200 her mouth opens for the puff
         new Piece(Idle, 314, 371, 0, 0, 0, "تميل برأسها"),
         new Piece(Scold, 0, 27, 15, 26, 2000, "رمشة رضا"),              // the clip of her protest begins with a pleased face
         new Piece(Heart, 0, 25, 13, 21, 2000, "ابتسامة دافئة"),
@@ -174,7 +174,9 @@ static class Act {
     public const int StandMs = 6000;
 
     /// <summary>Standing passes these frames in a calm pose: moments to decide what to do next, besides the end of its loop.</summary>
-    static readonly int[] idleCalm = { 204, 300, 372 };       // none earlier: between two things she does, she stands a while
+    // The first is the end of tucking her hair back, arm down and mouth closed: ten frames later her mouth opens for the puff,
+    // and a cut there shows the beginning of it. None earlier: between two things she does, she stands a while.
+    static readonly int[] idleCalm = { 190, 300, 372 };
     public static int CalmPassed(int frame) { int n = 0; foreach (int c in idleCalm) if (frame >= c) n++; return n; }
 
     /// <summary>

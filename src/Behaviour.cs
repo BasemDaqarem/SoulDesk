@@ -847,7 +847,12 @@ sealed partial class Azusa {
         line = null;
         if (down) return Act.Idle;              // held or led by the hand: she just stands
         if (follow != 0) { int then = follow; follow = 0; second = true; return then; }       // the second half of an answer
-        if (clip == Act.Copy && pasteNext) { pasteNext = false; storyAt = -1; line = storyCut ? "moved" : "paste"; return Act.Paste; }     // written down, now stuck
+        if (pasteNext) {
+            // Written down, now stuck. If a task that began, a word about the charger or anything else cut the writing short, the
+            // note is stuck when that is over, as long as the copy is not too long ago. Not from her seat, and not when a new copy has taken its place.
+            if (storyAt < 0 || now - storyAt > StoryOpenMs) pasteNext = false;
+            else if (clip == Act.Copy || PasteFits) { pasteNext = false; storyAt = -1; line = storyCut ? "moved" : "paste"; return Act.Paste; }
+        }
         if (Hello && occasion != null) {        // a special day: said once, right after the hello
             line = occasion;
             int special = occasion == "ramadan" ? Act.Heart : Act.Celebrate;
@@ -898,7 +903,7 @@ sealed partial class Azusa {
     static readonly double[] storyPace = { 1, 1.5, 2.5 };
     long storyAt = -1, nextStory, nextAnyClipLine, burstUntil, nextBurstLine;
     int storyLevel;                         // how the copy was answered: 2 with the clip, 1 with a line, 0 not at all
-    bool storyCut, pasteNext;               // pasteNext: the paste came while she was still writing; it follows the writing
+    bool storyCut, pasteNext;               // pasteNext: the paste came while she was still writing, or busy with something that cut the writing short; it follows that
     readonly long[] nextClipLine = new long[3], clipTimes = new long[6];
     int clipTimeAt;
 
@@ -919,6 +924,9 @@ sealed partial class Azusa {
         said = key; Say(Lines.Pick(key, mind.Tone, random));
         return true;
     }
+
+    /// <summary>For a paste that had to wait: she is standing free, where the pen and the note are in place.</summary>
+    bool PasteFits { get { return scene == null && !asleep && !hiddenByQuiet && !Awaiting && !Watching && !filming && !readPhase && (Lead() == FocusAuto || Lead() == FocusHelper) && !(rift != null && rift.InGame); } }       // at her laptop she looks up for it and goes back to work
 
     /// <summary>Answers a copy, a cut, a paste or a screenshot: with a clip (act), with a line, or not at all.</summary>
     void Clipboard(long now, ClipWatch.News n, out int act, out string line) {
@@ -945,7 +953,11 @@ sealed partial class Azusa {
             }
         }
         bool after = pasted && (!copied || n.PasteAt >= n.CopyAt), again = n.Again && !copied;      // the same thing pasted once more
-        if (not) { if (copied) storyAt = -1; return; }
+        if (not) {
+            if (copied) { storyAt = -1; pasteNext = false; }
+            else if (after && clip != Act.Paste && storyAt >= 0 && storyLevel == 2 && now - storyAt <= StoryOpenMs) pasteNext = true;       // busy with an answer: the paste of what she wrote down follows it
+            return;
+        }
         if (clip == Act.Copy) { if (after) pasteNext = true; return; }      // still writing: the paste waits for the pen
         if (now < burstUntil) return;
 

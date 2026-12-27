@@ -990,6 +990,23 @@ static class Tests {
         Check(after < bored && m.Get(Mind.Boredom) == after, "a story eases the need behind it, but not one story after another");
         m.Told(index, 1900000);
         Check(m.Get(Mind.Boredom) < after, "half an hour later it does again");
+        // The dance, her joy and their short forms all sway on the spot. In high spirits all four suit her: after one of them she
+        // begins no other by herself for three minutes, neither as a look nor in a story; afterwards she does again.
+        for (int k = 0; k < Mind.Personalities.Length; k++) {
+            m = fresh(k); m.Put(Mind.Joy, 80);
+            Check(Array.Exists(Mind.LooksOf(m.Feeling, m.Taking), Mind.Sways), "in high spirits a look that sways is among her looks (personality " + k + ")");
+            int early = 0, later = 0; long at = 1000000;
+            m.Record(Act.GladBrief, at);
+            for (long t = at + 4000; t < at + 15 * 60000; t += 4000) {
+                bool rested = t >= at + Mind.SwayRestMs;
+                int look = m.Glimpse(false, t), story = m.Plan(t, true); bool sway = Mind.Sways(look);
+                if (story >= 0) foreach (Step step in Scenes.All[story].Steps) sway |= Mind.Sways(step.Clip);
+                if (!rested) { if (sway) early++; m.Record(look, t); }         // what she really showed was no sway: the rest runs on
+                else if (sway) later++;
+            }
+            Check(early == 0, "after swaying on the spot she does not sway again by herself for three minutes (personality " + k + ": " + early + ")");
+            Check(later > 0, "and after that she does again (personality " + k + ")");
+        }
         Say("stories ok: " + Scenes.All.Length);
     }
 

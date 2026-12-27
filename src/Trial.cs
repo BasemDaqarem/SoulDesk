@@ -355,10 +355,20 @@ sealed partial class Azusa {
         Expect("pulled up from the ground: she floats", carry == Carry.Float && clip == Act.Drag);
         Pull(0, -30);
         Expect("in the air she follows the hand up and down", Top == yLed - 30);
-        for (int i = 0; i < 34 && carry == Carry.Float; i++) { Pull(8, 0); yield return 16; }
-        Expect("carried along sideways: she is set down and walks", carry == Carry.Walk && clip == Act.WalkRight);
-        Release();
-        Expect("let go: she stands", clip == Act.Idle && !down && !dragging);
+        for (int i = 0; i < 34; i++) { Pull(8, 0); yield return 16; }
+        Expect("lifted out of a walk and carried along sideways: she floats on, she is not set down to walk", carry == Carry.Float && clip == Act.Drag && Top == yLed - 30);
+        for (int i = 0; i < 34; i++) { Pull(-8, 0); yield return 16; }
+        Expect("and back the other way: still in the air", carry == Carry.Float && clip == Act.Drag);
+        yield return 400; Release();
+        Expect("let go of with a still hand: she is put down where she is, not thrown", !down && !dragging && !gliding && Top == yLed - 30);
+        // Picked up straight away, held for a moment and then carried to the side.
+        Centre(); yield return 100;
+        Grab(Zone.Body); Pull(0, -DragStart - 40);
+        Expect("picked up: she floats", carry == Carry.Float && clip == Act.Drag);
+        yield return 900;
+        for (int i = 0; i < 40; i++) { Pull(i < 20 ? 8 : -8, 0); yield return 16; }
+        Expect("held in the air and moved to the right and to the left: she floats on", carry == Carry.Float && clip == Act.Drag);
+        yield return 400; Release(); yield return 300; Play(Act.Idle, null);
 
         Location = new Point(area.Right - Width - 60, area.Top + (area.Height - Height) / 2);
         yield return 100;
@@ -827,6 +837,32 @@ sealed partial class Azusa {
         Play(Act.Idle, null); yield return 300;
         Keys(V, ClipWatch.Ctrl);
         foreach (int w in Wait("the paste that follows a cut: moved", () => clip == Act.Paste && said == "moved", 1500)) yield return w;
+        Play(Act.Idle, null); yield return 700;
+
+        // Something cuts the writing short after the paste came: the note is stuck when that is over.
+        ClipFresh(); Play(Act.Idle, null); yield return 300; said = null;
+        Keys(C, ClipWatch.Ctrl); Changed(ClipWatch.Text);
+        foreach (int w in Wait("a copy: she writes it down", () => clip == Act.Copy && said == "copy", 1500)) yield return w;
+        yield return 800; Keys(V, ClipWatch.Ctrl); yield return 700;
+        Play(Act.Pleased, null);
+        foreach (int w in Wait("the writing is cut short after the paste: the note is stuck when that is over", () => clip == Act.Paste && said == "paste", 6000)) yield return w;
+        Play(Act.Idle, null); yield return 700;
+        // The paste comes while she answers something else that cut the writing short.
+        ClipFresh(); Play(Act.Idle, null); yield return 300; said = null;
+        Keys(C, ClipWatch.Ctrl); Changed(ClipWatch.Text);
+        foreach (int w in Wait("a copy: she writes it down", () => clip == Act.Copy && said == "copy", 1500)) yield return w;
+        yield return 800; Answer(Act.GladBrief, "done"); answering = true; yield return 500;
+        Keys(V, ClipWatch.Ctrl);
+        foreach (int w in Stay("a paste while she answers something else does not cut that short", () => clip == Act.GladBrief, 600)) yield return w;
+        foreach (int w in Wait("and the note is stuck after that answer", () => clip == Act.Paste && said == "paste", 9000)) yield return w;
+        Play(Act.Idle, null); yield return 700;
+        // Too long after the copy the note is not stuck any more.
+        ClipFresh(); Play(Act.Idle, null); yield return 300; said = null;
+        Keys(C, ClipWatch.Ctrl); Changed(ClipWatch.Text);
+        foreach (int w in Wait("a copy: she writes it down", () => clip == Act.Copy && said == "copy", 1500)) yield return w;
+        yield return 800; Keys(V, ClipWatch.Ctrl); yield return 700;
+        storyAt -= StoryOpenMs; Play(Act.Pleased, null);
+        foreach (int w in Stay("a paste whose copy is too long ago is dropped", () => clip != Act.Paste, 5000)) yield return w;
         Play(Act.Idle, null); yield return 700;
 
         int pastes = clipWatch.Pastes;

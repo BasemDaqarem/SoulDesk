@@ -27,6 +27,9 @@ sealed partial class Azusa {
     const double LevelSlope = .75;          // a drag flatter than about 37 degrees is "along the ground": no hand goes perfectly straight, least of all a quick one
     const int TurnPixels = 14;              // travel against the walking direction before she turns round
     const int RestMs = 450;                 // with the pointer still this long, she stops mid-walk and stands
+    // A pull that begins a little too steep and then goes level was meant as a walk: for so long after she is picked up
+    // a level pull still sets her down. After that she is in the hand, and moving her sideways carries her: she floats on.
+    const int SettleMs = 700;
 
     /// <summary>How she is being moved: led along the ground (she walks) or lifted (she floats).</summary>
     enum Carry { None, Walk, Float }
@@ -90,7 +93,7 @@ sealed partial class Azusa {
         pressAt = screen; anchor = Location; pressTime = clock.ElapsedMilliseconds;
         tapZone = ZoneAt(at);
         pressLeft = Left; slipped = false;
-        trailCount = 0; ledSaid = false; carrySaid = false; wallAt = -WallMs - 1;
+        trailCount = 0; ledSaid = false; carrySaid = false; wallAt = -WallMs - 1; settleUntil = 0;
         rough = rushed = 0; roughLevel = turnX = turnY = runX = runY = 0; rushSaid = false; wiggled = false;
     }
 
@@ -175,7 +178,7 @@ sealed partial class Azusa {
             if (Left != anchor.X + dx) anchor.X = Left - dx;
             if (Top != anchor.Y + dy) anchor.Y = Top - dy;
         }
-        if (roughLevel == 0 && RecentlyLevel(now)) { Lead(p, now); return; }       // carried along sideways: put her down to walk (not while she is being shaken)
+        if (roughLevel == 0 && now <= settleUntil && RecentlyLevel(now)) { Lead(p, now); return; }       // picked up by a pull that at once goes level: put her down to walk (not while she is being shaken)
     }
 
     /// <summary>Is the pointer on the screen she is on? Where two screens meet there is no wall: there the pull goes on counting until she is across.</summary>
@@ -197,6 +200,7 @@ sealed partial class Azusa {
     /// <summary>Starts carrying her through the air.</summary>
     void Lift(Point p, long now, bool fresh) {
         carry = Carry.Float; airAt = now;
+        settleUntil = fresh ? now + SettleMs : 0;       // lifted out of a walk she was lifted on purpose: she stays in the air until she is let go
         pressAt = p; anchor = Location;
         if (fresh) trailCount = 0;          // out of a walk the way the hand came still counts: it may be the beginning of a throw upwards
         bool word = !carrySaid && Answers(.5, now);       // once a press at most, whether she was picked up at once or out of a walk
@@ -207,6 +211,7 @@ sealed partial class Azusa {
     int pressLeft;                          // where she stood when the button went down
     bool slipped;                           // she flies because she hit the edge in the hand, not because she was thrown
     long airAt;                             // when she was last lifted off the ground
+    long settleUntil;                       // until then a level pull still sets her down to walk
 
     /// <summary>
     /// Advances her stride by the distance the pointer moved, turns her round when it clearly goes

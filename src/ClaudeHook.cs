@@ -65,6 +65,25 @@ static class ClaudeHook {
         try { File.Delete(SettingsPath + ".azusa-backup"); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
+    /// <summary>
+    /// At her start: puts the line in if the setup was told to, and says whether it is there. In her settings "claude" is
+    /// 1: wanted, not put in yet (Claude Code may be installed later); 2: put in; 0: turned off. Nothing: nobody was asked, so nothing is changed.
+    /// </summary>
+    public static bool Start(Settings settings, string exe) {
+        bool file, there;
+        try { file = File.Exists(SettingsPath); there = file && Has(Parse(File.ReadAllText(SettingsPath)), exe); }
+        catch (Exception) { return false; }                                 // it cannot be read just now: that says nothing about the line
+        if (settings.Frozen) return there;
+        string said = settings.Text("claude", "");
+        if (there) { settings.Set("claude", 2); return true; }
+        if (said == "2" && file) { settings.Set("claude", 0); return false; }       // the user took it out of the file: it is not put back
+        if ((said != "1" && said != "2") || !settings.Watch("helpers") || !Directory.Exists(Path.GetDirectoryName(SettingsPath))) return false;
+        string error = Set(true, exe);
+        if (error != null) { Log.Write("claude", new IOException(error)); return false; }
+        settings.Set("claude", 2);
+        return true;
+    }
+
     /// <summary>Turns the hook on or off. Returns null, or what went wrong (the file is then untouched).</summary>
     public static string Set(bool on, string exe) {
         string path = SettingsPath;

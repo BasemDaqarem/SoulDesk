@@ -25,7 +25,7 @@
 ; The name she uses herself for starting with Windows (RunName in Shell.cs).
 #define RunName "SoulDesk"
 
-#define Version "1.4"
+#define Version "1.5"
 
 [Setup]
 AppId={{#Id}
@@ -76,6 +76,8 @@ ar.DesktopIcon=أيقونة على سطح المكتب
 en.DesktopIcon=A desktop icon
 ar.Startup=تشغيلها مع ويندوز
 en.Startup=Start her with Windows
+ar.Notice=إشعار فوري حين يطلب Claude Code موافقتك (يضيف سطراً إلى إعدادات Claude Code)
+en.Notice=Tell me at once when Claude Code asks for permission (adds one line to Claude Code's settings)
 ar.Extras=إضافات:
 en.Extras=Extras:
 ar.Launch=شغّلها الآن
@@ -102,6 +104,8 @@ en.HerName=Azusa
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:DesktopIcon}"; GroupDescription: "{cm:Extras}"
+; She adds the line herself at her first start (ClaudeHook.Start), and only if Claude Code is there.
+Name: "claude"; Description: "{cm:Notice}"; GroupDescription: "{cm:Extras}"
 Name: "startup"; Description: "{cm:Startup}"; GroupDescription: "{cm:Extras}"; Flags: unchecked
 
 [Files]
@@ -388,6 +392,11 @@ begin
   // One picked in her settings since stays, unless another one than last time is chosen here.
   if not LanguageKnown() or (Says('setup.txt', 'language') <> '') or ((LanguageBefore <> '') and (LanguageBefore <> ActiveLanguage())) then begin SetArrayLength(lines, 1); lines[0] := 'language=' + ActiveLanguage(); end;
   if name <> '' then begin SetArrayLength(lines, GetArrayLength(lines) + 1); lines[GetArrayLength(lines) - 1] := 'name=' + name; end;
+  // The notice from Claude Code: an update without questions leaves it as it is.
+  if fresh or not WizardSilent() then begin
+    SetArrayLength(lines, GetArrayLength(lines) + 1);
+    if WizardIsTaskSelected('claude') then lines[GetArrayLength(lines) - 1] := 'claude=1' else lines[GetArrayLength(lines) - 1] := 'claude=0';
+  end;
   if GetArrayLength(lines) > 0 then SaveStringsToUTF8File(ExpandConstant('{app}\setup.txt'), lines, False)
   else DeleteFile(ExpandConstant('{app}\setup.txt'));         // one that still waits there says something else than what was chosen now
 end;
@@ -425,7 +434,7 @@ begin
   Result := '';
 end;
 
-// The box for starting with Windows shows what is true now, not what was chosen at the first installation: it may have been changed in her settings since.
+// The boxes for starting with Windows and for the notice from Claude Code show what is true now, not what was chosen at the first installation: it may have been changed in her settings since.
 var StartupShown: Boolean;
 procedure CurPageChanged(PageID: Integer);
 var command: String;
@@ -438,6 +447,7 @@ begin
   if RegQueryStringValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#RunName}', command) and
     (CompareText(command, '"' + AddBackslash(WizardDirValue()) + 'Azusa.exe"') = 0) then WizardSelectTasks('startup')
   else WizardSelectTasks('!startup');
+  if Says('settings.txt', 'claude') = '0' then WizardSelectTasks('!claude') else if Says('settings.txt', 'claude') <> '' then WizardSelectTasks('claude');
 end;
 
 procedure CurUninstallStepChanged(step: TUninstallStep);

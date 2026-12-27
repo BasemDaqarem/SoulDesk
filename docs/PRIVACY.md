@@ -115,10 +115,13 @@ Code: `Agents.cs`. Switch: "Follows Claude Code and Codex".
 
 ### Instant notice from Claude Code
 
-Code: `ClaudeHook.cs`, `Happenings.Signal`. Switch: "Instant notice from Claude Code". Off until you turn it on.
+Code: `ClaudeHook.cs`, `Happenings.Signal`. Switch: "Instant notice from Claude Code". The setup has a
+box for it, which is ticked; without the setup it is off until you turn it on.
 
 - It adds one entry to Claude Code's own `settings.json`: when Claude Code asks for permission, it runs `Azusa.exe signal
   waiting`. That writes the word "waiting" into `signals.txt` beside the program. She reads it and empties the file.
+- With the box ticked she adds the entry at her first start, or at the first start after Claude Code came to this computer.
+  Without a folder of Claude Code nothing is made. If you take the entry out of the file yourself, she does not put it back.
 - Before the change a copy is made beside it: `settings.json.azusa-backup`. It stays while the entry is there. It holds the
   same as your settings, secrets included if you keep any in them.
 - **Turned off.** The entry and the copy are removed. If another copy of her still has an entry there, the backup stays.

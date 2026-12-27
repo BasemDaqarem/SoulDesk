@@ -12,6 +12,7 @@ Her name is Azusa until you give her another one.
 1. Download `SoulDesk-Setup.exe` from the [latest release](../../releases/latest) (about 1.7 GB; she needs as much room on the disk).
 2. Run it. Windows 10 or 11, 64-bit, no administrator rights.
 3. Pick a language and a name for her. Her icon on the desktop gets that name.
+   If you use Claude Code, leave the box for it ticked: it adds one line to Claude Code's settings, so that she calls you when it asks for permission.
 
 The setup has no paid signature, so Windows may say "Windows protected your PC". If you downloaded it from this page: "More info",
 then "Run anyway". The release page shows its SHA-256, so that you can compare.

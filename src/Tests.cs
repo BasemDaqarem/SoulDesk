@@ -716,10 +716,11 @@ static class Tests {
                 string file = Path.Combine(root, "settings.txt"), left = Path.Combine(root, "setup.txt");
                 File.WriteAllText(file, "days=3\r\n"); Tongue.English = true; Tongue.Load(new Settings(file), root);
                 Check(!Tongue.English && !Tongue.Renamed, "somebody who had her before: Arabic, as it was");
-                File.WriteAllText(left, "language=en\r\nname=\u0645\u0631\u064A\u0645\r\n", new System.Text.UTF8Encoding(true)); Tongue.Load(new Settings(file) { Frozen = true }, root);
+                File.WriteAllText(left, "language=en\r\nclaude=1\r\nname=\u0645\u0631\u064A\u0645\r\n", new System.Text.UTF8Encoding(true)); Tongue.Load(new Settings(file) { Frozen = true }, root);
                 Check(Tongue.English && Tongue.Name == "\u0645\u0631\u064A\u0645" && File.Exists(left), "a look that writes nothing leaves the installer's note");
                 Tongue.Load(new Settings(file), root);
                 Check(Tongue.English && !File.Exists(left) && File.ReadAllText(file).IndexOf("days=3", StringComparison.Ordinal) >= 0, "taken over, and the note is gone");
+                Check(new Settings(file).Text("claude", "") == "1", "with it the box for the notice from Claude Code");
                 Tongue.English = false; Tongue.Call(null); Tongue.Load(new Settings(file), root);
                 Check(Tongue.English && Tongue.Name == "\u0645\u0631\u064A\u0645", "and kept");
             } finally { try { Directory.Delete(root, true); } catch (IOException) { } }
@@ -2286,6 +2287,23 @@ static class Tests {
             Check(both != other && ClaudeHook.Apply(both, false, exe) == other, "a fork's line stays when this one's comes and goes");
             Check(plain.Contains("\u0639\u0631\u0628\u064A \\\"q\\\" \\\\ \\n") && plain.Contains("\"ratio\": 1.5") && plain.Contains("\"none\": null") && plain.Contains("\"list\": []"), "other values survive");
             Check(ClaudeHook.Apply("{}", false, exe).Trim() == "{}" && ClaudeHook.Apply(ClaudeHook.Apply("{}", true, exe), false, exe).Trim() == "{}", "an empty file stays empty");
+            // The setup's box: put in at the first start, once; what the user turns off or takes out stays out.
+            string home = Path.Combine(root, "claude-home"), its = Path.Combine(home, "settings.json"), was = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
+            Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", home);
+            try {
+                var own = new Settings(Path.Combine(root, "own.txt"));
+                own.Set("claude", 1); Check(!ClaudeHook.Start(own, exe) && !Directory.Exists(home) && own.Text("claude", "") == "1", "no Claude Code here: nothing is made, and it is tried again");
+                Directory.CreateDirectory(home); File.WriteAllText(its, sample);
+                own.Set("claude", ""); Check(!ClaudeHook.Start(own, exe) && File.ReadAllText(its) == sample, "nobody was asked: Claude Code's settings stay as they are");
+                own.Set("claude", 0); Check(!ClaudeHook.Start(own, exe) && File.ReadAllText(its) == sample, "turned off: they stay as they are");
+                own.Set("claude", 1); own.Set("helpers", false); Check(!ClaudeHook.Start(own, exe) && File.ReadAllText(its) == sample, "she does not follow Claude Code: no notice either"); own.Set("helpers", true);
+                own.Frozen = true; Check(!ClaudeHook.Start(own, exe) && File.ReadAllText(its) == sample, "a run that saves nothing changes nothing"); own.Frozen = false;
+                Check(ClaudeHook.Start(own, exe) && File.ReadAllText(its) == with && own.Text("claude", "") == "2", "the setup's box: the line goes in at the start");
+                Check(ClaudeHook.Start(own, exe) && File.ReadAllText(its) == with, "and only once");
+                File.WriteAllText(its, "{ broken"); Check(!ClaudeHook.Start(own, exe) && File.ReadAllText(its) == "{ broken" && own.Text("claude", "") == "2", "a file that cannot be read is left alone and proves nothing");
+                File.WriteAllText(its, sample); Check(!ClaudeHook.Start(own, exe) && File.ReadAllText(its) == sample && own.Text("claude", "") == "0" && !ClaudeHook.Start(own, exe), "taken out by hand: it is not put back");
+                File.Delete(its); own.Set("claude", 2); Check(ClaudeHook.Start(own, exe) && File.Exists(its), "Claude Code installed anew: the line comes back");
+            } finally { Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", was); }
             Say("events ok (sound output read: " + sound + (sound ? ", headphones: " + headphones : "") + ")");
         } finally { try { Directory.Delete(root, true); } catch (IOException) { } }
     }

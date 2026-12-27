@@ -70,7 +70,7 @@ static class Tongue {
     public static System.Windows.Forms.MessageBoxOptions Box { get { return English ? 0 : System.Windows.Forms.MessageBoxOptions.RightAlign | System.Windows.Forms.MessageBoxOptions.RtlReading; } }
 
     /// <summary>
-    /// The language and the name from her settings. What the installer asked for lies in setup.txt beside the program: it is
+    /// The language and the name from her settings. What the installer asked for (also the notice from Claude Code, see ClaudeHook.Start) lies in setup.txt beside the program: it is
     /// taken over once and the file goes. Without any choice: Arabic for someone who had her before there was one, otherwise
     /// the language Windows is shown in.
     /// </summary>
@@ -79,7 +79,7 @@ static class Tongue {
         try {
             if (File.Exists(left)) {
                 var asked = new Settings(left);
-                foreach (string key in new[] { "language", "name" }) if (asked.Text(key, "") != "") settings.Set(key, asked.Text(key, ""));
+                foreach (string key in new[] { "language", "name", "claude" }) if (asked.Text(key, "") != "") settings.Set(key, asked.Text(key, ""));
                 if (!settings.Frozen && !asked.Frozen) { settings.Save(); File.Delete(left); }
             }
         } catch (IOException) { } catch (UnauthorizedAccessException) { }
@@ -248,6 +248,7 @@ static class Tongue {
         { "الصوت والتنزيلات", "Sound and downloads" },
         { "تعرف هل يصدر صوت وكم علوّه، ولا تسمع الصوت نفسه ولا تسجّله. وتعرف من اسم الملف في مجلد التنزيلات أن تنزيلاً اكتمل، ولا تفتح الملف ولا تحفظ اسمه.", "She knows whether sound is playing and how loud it is, never the sound itself. From a file's name in the Downloads folder she knows that a download is complete; she does not open the file or keep its name." },
         { "تقرأ من ملفاتهما نوع الحدث وتوقيته واسم الأداة المستخدمة (مثل Edit أو Bash) فقط. محادثاتك وعملك لا تُقرأ.", "From their files she takes only the kind of event, its time and the name of the tool in use (such as Edit or Bash). Your conversations and your work are not read." },
+        { "«إشعار فوري من Claude Code» يضيف سطراً واحداً إلى إعدادات Claude Code نفسه حتى يخبرها حين ينتظر موافقتك، ويزول بإطفائه أو بإزالة أزوسا.", "\"Instant notice from Claude Code\" adds one line to Claude Code's own settings, so that it tells her when it waits for your permission. Turning it off or removing Azusa takes the line away." },
         { "الإنترنت", "Internet" },
         { "لا ترسل أزوسا شيئاً إلى الإنترنت. الاتصال الوحيد محلي على جهازك نفسه: مع League of Legends أثناء المباراة لمعرفة أحداثها.", "Azusa sends nothing to the internet. Her only connection stays inside your own computer: to League of Legends during a match, to learn what happens in it." },
         { "ما يُحفظ", "What is kept" },

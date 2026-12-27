@@ -16,6 +16,7 @@ agents](#people-and-ai-agents) · [rules](#the-rules-in-detail) · [films](#how-
 | 1.2 | 23 to 25 December | Moments of her own, short movements cut out of existing films, stories and answers for each feeling, three films for low feelings, throwing repaired |
 | 1.3 | 25 December | Menu and settings in Arabic and English, a name given by the user, less processor time and memory. 35 clips, 103 stories |
 | 1.4 | 26 December | Five more films, feelings that last 13 to 16 minutes, events that move her more, rough handling that shows, walking and bumping like a real hand expects, a setup that names her icon after her. 40 clips, 125 stories |
+| 1.5 | 27 December | The notice from Claude Code is a box in the setup, ticked, and works from her first start |
 
 The order was not planned. Most steps began with the owner living with her for a day and saying what felt wrong. The first
 big one was: her mood hardly changes. A simulation agreed. Calm, content, happy and excited filled 85 percent of the time,

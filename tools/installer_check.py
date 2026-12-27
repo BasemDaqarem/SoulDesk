@@ -51,6 +51,11 @@ def settings(folder, text):
     if os.path.exists(folder + r'\setup.txt'): os.remove(folder + r'\setup.txt')
     open(folder + r'\settings.txt', 'w', encoding='utf-8', newline='').write(text)
 
+def notice(folder):
+    """What the setup tells her about the notice from Claude Code ('': nothing)."""
+    if not os.path.exists(folder + r'\setup.txt'): return ''
+    return ''.join(re.findall(r'^claude=(.*)$', open(folder + r'\setup.txt', encoding='utf-8-sig').read(), re.M))
+
 def autostart(number):
     k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN); i = 0; found = 0
     try:
@@ -69,11 +74,11 @@ def runs(place, z, a, b, old, na, nb):
         if not ok: bad.append(what)
         print('OK ' if ok else 'BAD', place, '|', what, '' if ok else (got, also))
     C, T = 'classic', 'this'
-    install(a, one, z + '1'); install(b, two, z + '2', '/TASKS=desktopicon,startup'); expect('she and a fork', {'1': C, '2': T}, also=autostart(nb) == 1)
+    install(a, one, z + '1'); install(b, two, z + '2', '/TASKS=desktopicon,startup'); expect('she and a fork', {'1': C, '2': T}, also=autostart(nb) == 1 and notice(one) == '1' and notice(two) == '0')
     remove(two); expect('removed: the fork keeps its icons', {'1': C}, also=not os.path.exists(two) and autostart(nb) == 0)
     install(b, two, z + '1'); expect('both have the same name', {'1': C, '1 2': T})
     install(b, two); expect('updated: no further number', {'1': C, '1 2': T})
-    settings(two, 'language=en\r\nname=%s3\r\n' % z); install(b, two); expect('renamed in her settings, then updated', {'1': C, '3': T})
+    settings(two, 'language=en\r\nname=%s3\r\n' % z); install(b, two); expect('renamed in her settings, then updated', {'1': C, '3': T}, also=notice(two) == '')
     install(a, one, z + '4'); install(b, two, z + '1'); expect('the freed name is taken', {'4': C, '1': T})
     remove(one); expect('the fork removed: she keeps her icons', {'1': T})
     lock = open(two + r'\layout.txt', 'r+b'); msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)

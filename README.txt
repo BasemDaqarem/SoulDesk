@@ -72,6 +72,7 @@ Privacy
   Of Codex and Claude Code she looks through the new lines in their local files for marks: a turn begins or ends, a tool runs (such as
   Edit or Bash), something failed. The text itself only passes through: it is not evaluated, kept or sent.
   "Instant notice from Claude Code" adds one line to Claude Code's own settings; turning it off or removing her takes it away.
+  It is on after the setup, unless you clear its box there, and only if Claude Code is on this computer.
   While it is on, a copy of those settings stays beside them (settings.json.azusa-backup); it goes in the same way.
 
 Files beside the program

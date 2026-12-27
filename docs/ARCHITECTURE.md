@@ -162,7 +162,7 @@ Of each new line only marks are looked at: its kind, how the turn ended, and the
 - A silent session stops counting as busy after a time (`StaleMs`, `CodexStaleMs`, `ToolMs`).
 
 **The hook.** Without it, a tool request that stays unanswered for 25 seconds is taken for a question to the user
-(`Agents.Infer`, `AskMs`). With "Instant notice from Claude Code" turned on, `ClaudeHook.Set` adds one entry to Claude Code's
+(`Agents.Infer`, `AskMs`). With "Instant notice from Claude Code" turned on (the setup's box, `ClaudeHook.Start`), `ClaudeHook.Set` adds one entry to Claude Code's
 `settings.json`. Claude Code then runs `Azusa.exe signal waiting`, which writes a word into `signals.txt` and ends. The
 running program reads it in `Happenings.ReadSignals`. The edit leaves all other entries as they are, checks that the new text
 can be read back, and makes a copy of the old file. The uninstaller runs `Azusa.exe unhook`.

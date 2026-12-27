@@ -17,7 +17,7 @@ sealed partial class Azusa {
     string occasion;            // today's special greeting, said once after the hello
 
     void LoadEvents() {
-        hook = ClaudeHook.Installed();
+        hook = ClaudeHook.Start(settings, Path.Combine(dir, "Azusa.exe"));
         agents.Infer = !hook;
         Occasion();
     }
@@ -36,6 +36,7 @@ sealed partial class Azusa {
                 System.Windows.Forms.MessageBoxIcon.Warning, System.Windows.Forms.MessageBoxDefaultButton.Button1,
                 Tongue.Box);
         hook = ClaudeHook.Installed();
+        settings.Set("claude", hook ? 2 : 0);
         agents.Infer = !hook;
     }
 

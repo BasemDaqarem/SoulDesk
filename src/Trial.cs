@@ -1109,7 +1109,7 @@ sealed partial class Azusa {
         Play(SceneBegin(clock.ElapsedMilliseconds, out storyWords), storyWords);
         Expect("merry: a playful story, or a wilder one", scene != null && (scene.Family == Mind.Family.Playful || scene.Family == Mind.Family.Spirits));
         foreach (int w in Wait("with one line of her own", () => said != null && said.StartsWith("self_") && scene != null, 30000)) yield return w;
-        Expect("and no more of them for a good while", chatNext.ContainsKey("scene") && chatNext["scene"] - clock.ElapsedMilliseconds >= 11 * 60000);
+        Expect("and no more of them for a good while", chatNext.ContainsKey("scene") && chatNext["scene"] - clock.ElapsedMilliseconds >= sceneLineGap[pace] * 3 / 4);
         trialIdle = 35000; taskEnd = clock.ElapsedMilliseconds - 3600000;
         foreach (int w in Wait("the user leaves: the step on screen plays out, then the story stops", () => scene == null && !sceneDone, 24000)) yield return w;
         foreach (int w in Wait("and being left alone takes over", () => In(Act.Bored, Act.Coffee, Act.Sit, Act.Butterfly, Act.Hair, Act.Tilt), 6000)) yield return w;

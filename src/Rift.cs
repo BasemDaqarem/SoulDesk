@@ -15,6 +15,7 @@ using System.Threading;
 /// Nothing is read from the game's memory and nothing leaves the machine.
 /// </summary>
 sealed class Rift : IDisposable {
+    const int Port = 2999;
     const string Address = "https://127.0.0.1:2999/liveclientdata/";
     const int LostAfter = 6;
     readonly Action<int> post;
@@ -74,13 +75,72 @@ sealed class Rift : IDisposable {
     }
 
     static string Get(string what) {
+        if (!Served(Port)) throw new IOException("the game does not serve its list");
+        return Fetch(Address + what);
+    }
+
+    /// <summary>
+    /// Is it the game that answers on this port? Any program could sit there, and what it says would be believed. When Windows
+    /// does not tell, it is taken for the game.
+    /// </summary>
+    static bool Served(int port) {
+        List<int> owners = Listeners(port);
+        if (owners == null) return true;
+        foreach (int id in owners)
+            try {
+                using (var p = System.Diagnostics.Process.GetProcessById(id))
+                    if (!p.ProcessName.StartsWith("League", StringComparison.OrdinalIgnoreCase) && !p.ProcessName.StartsWith("Riot", StringComparison.OrdinalIgnoreCase)) return false;
+            } catch (ArgumentException) { return false; } catch (InvalidOperationException) { return false; }        // gone again
+        return owners.Count > 0;
+    }
+
+    [DllImport("iphlpapi.dll")] static extern int GetExtendedTcpTable(IntPtr table, ref int size, bool sorted, int family, int kind, int reserved);
+
+    /// <summary>The programs that wait for connections on a port of this computer, by their numbers; null when Windows does not tell.</summary>
+    internal static List<int> Listeners(int port) {
+        var found = new List<int>();
+        foreach (int family in new[] { 2, 23 }) {                   // both kinds of address; a row of each, and where in it the port and the program are
+            int row = family == 2 ? 24 : 56, portAt = family == 2 ? 8 : 20, ownerAt = family == 2 ? 20 : 52, size = 0;
+            GetExtendedTcpTable(IntPtr.Zero, ref size, false, family, 3, 0);        // 3: those that listen, with their programs
+            bool read = false;
+            for (int tries = 0; tries < 4 && !read; tries++) {      // the table can grow between the two calls
+                size += 1024;
+                IntPtr table = Marshal.AllocHGlobal(size);
+                try {
+                    if (GetExtendedTcpTable(table, ref size, false, family, 3, 0) != 0) continue;
+                    read = true;
+                    for (int i = 0, rows = Marshal.ReadInt32(table); i < rows; i++) {
+                        int at = 4 + i * row, raw = Marshal.ReadInt32(table, at + portAt);
+                        if (((raw & 0xFF) << 8 | raw >> 8 & 0xFF) == port) found.Add(Marshal.ReadInt32(table, at + ownerAt));
+                    }
+                } finally { Marshal.FreeHGlobal(table); }
+            }
+            if (!read) return null;
+        }
+        return found;
+    }
+
+    const int MostBytes = 4 << 20, MostMs = 5000;      // the list of a long match is a small part of this
+
+    internal static string Fetch(string address) {
         System.Net.ServicePointManager.SecurityProtocol |= (System.Net.SecurityProtocolType)3072;     // TLS 1.2
-        var request = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(Address + what);
+        var request = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(address);
         request.Timeout = 1500; request.ReadWriteTimeout = 1500; request.Proxy = null;
+        request.AllowAutoRedirect = false;              // an answer that points elsewhere is not followed: she speaks to this computer only
         // The game signs this local server itself; it is accepted for this one address on this computer only.
         request.ServerCertificateValidationCallback = delegate { return true; };
-        using (var response = request.GetResponse())
-        using (var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8)) return reader.ReadToEnd();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        using (var response = (System.Net.HttpWebResponse)request.GetResponse()) {
+            if (response.StatusCode != System.Net.HttpStatusCode.OK) throw new IOException("answered " + (int)response.StatusCode);
+            using (var from = response.GetResponseStream()) using (var all = new MemoryStream()) {
+                var part = new byte[16384]; int n;
+                while ((n = from.Read(part, 0, part.Length)) > 0) {
+                    all.Write(part, 0, n);
+                    if (all.Length > MostBytes || clock.ElapsedMilliseconds > MostMs) { request.Abort(); throw new IOException("an answer without end"); }
+                }
+                return Encoding.UTF8.GetString(all.GetBuffer(), 0, (int)all.Length).TrimStart('\uFEFF');
+            }
+        }
     }
 
     static string Text(Dictionary<string, object> map, string key) {

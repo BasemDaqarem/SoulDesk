@@ -118,6 +118,7 @@ sealed partial class Azusa : Form {
     }
 
     const long UnseenMs = 60000;
+    long nextTidy;                          // not before this are frames that were dropped given back to the computer again
     long unseenAt = -1;                     // since when nobody can see her (-1: she is seen; the largest number: her frames are given back)
 
     /// <summary>One step of everything. Returns the clock time at which the next step is needed.</summary>
@@ -147,10 +148,11 @@ sealed partial class Azusa : Form {
 
         bool ended;
         int frame = Playhead(now, out ended);
+        bool still = false;             // this very step is a calm moment of her standing
         bool reached = ended;           // the clip really came to its end (and was not only cut short by the lines below)
         if (clip == Act.Idle) {         // the standing loop is long: its calm moments are moments to decide, too
             int calm = Act.CalmPassed(frame);
-            if (calm != calmSeen) { calmSeen = calm; if (calm > 0) ended = true; }
+            if (calm != calmSeen) { calmSeen = calm; if (calm > 0) ended = still = true; }
         }
         // Begun in the middle of its clip, standing comes to such a moment sooner: she stands a while all the same, and runs on over the end of the loop.
         if (ended && clip == Act.Idle && now - stoodAt < Act.StandMs) {
@@ -179,6 +181,7 @@ sealed partial class Azusa : Form {
         bool fading = bubble.Update(now, new Point(Left + anchorX, Top + anchorTop), bubble.Active ? Screen.FromRectangle(Bounds).WorkingArea : Rectangle.Empty);
 
         Snapshot(now, frame);
+        if (still && clip == Act.Idle && fadeFrom < 0 && !down && !moving && !bubble.Active && now >= nextTidy && player.Slack) { nextTidy = now + 60000; player.Tidy(); }
 
         long due = swingDir != 0 ? swingAt + ((long)(Math.Abs(frame - swingFrame) + 1) * 1000 + Clip.Fps - 1) / Clip.Fps : FrameTime(frame + 1);
         if (Led) due = now + 16;                // her stride follows the hand, not the clock: by the clock the next frame would always be overdue

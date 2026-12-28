@@ -258,6 +258,8 @@ static class Tongue {
         { "إعدادات أزوسا", "Azusa's settings" },
         { "أزوسا", "Azusa" },
         { "كل تغيير يُحفظ ويُطبَّق فوراً", "Changes are saved at once" },
+        { "تعذّر حفظ التغييرات على القرص", "Changes can't be saved to disk" },
+        { "ملف settings.json يتغيّر الآن. حاول بعد قليل.", "settings.json is being changed right now. Try again in a moment." },
         { "مزاج أزوسا", "Azusa's mood" },
         { "نائمة", "Asleep" },
         { "مركّزة", "Focused" },

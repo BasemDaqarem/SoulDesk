@@ -56,6 +56,7 @@ sealed class SettingsWindow : Form {
     readonly PrefPage[] pages;
     readonly Bitmap face;
     readonly Func<string> caption, feeling;
+    readonly Func<bool> losing;     // changes do not reach the disk just now
     readonly float s = Look.Scale();
     readonly List<Hit> hits = new List<Hit>();
     readonly Timer beat = new Timer { Interval = 1500 };
@@ -66,8 +67,8 @@ sealed class SettingsWindow : Form {
     public static readonly Color Line = Color.FromArgb(240, 229, 230), Soft = Color.FromArgb(128, 110, 134), Blush = Color.FromArgb(250, 236, 239),
         Off = Color.FromArgb(218, 208, 216), Deep = Color.FromArgb(196, 104, 132), Card = Color.White, Ground = Color.FromArgb(251, 245, 243);
 
-    public SettingsWindow(PrefPage[] pages, Bitmap face, Func<string> caption, Func<string> feeling, Icon icon) {
-        this.pages = pages; this.face = face; this.caption = caption; this.feeling = feeling;
+    public SettingsWindow(PrefPage[] pages, Bitmap face, Func<string> caption, Func<string> feeling, Func<bool> losing, Icon icon) {
+        this.pages = pages; this.face = face; this.caption = caption; this.feeling = feeling; this.losing = losing;
         Text = Tongue.T("إعدادات أزوسا"); FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; MinimizeBox = false;
         StartPosition = FormStartPosition.CenterScreen; DoubleBuffered = true; KeyPreview = true; BackColor = Ground;
         if (icon != null) Icon = icon; else ShowIcon = false;
@@ -231,8 +232,9 @@ sealed class SettingsWindow : Form {
                     Add(m.Of(row), i, -1, -1);
                 }
             }
-            using (var small = Face(11.5f, FontStyle.Regular)) using (var dim = new SolidBrush(Color.FromArgb(150, 140, 162)))
-                g.DrawString(Tongue.T("كل تغيير يُحفظ ويُطبَّق فوراً"), small, dim, m.Of(new RectangleF(railBox.X + 8 * s, h - 32 * s, rail - 16 * s, 18 * s)), mid);
+            bool lost = losing();
+            using (var small = Face(11.5f, FontStyle.Regular)) using (var dim = new SolidBrush(lost ? Color.FromArgb(255, 176, 150) : Color.FromArgb(150, 140, 162)))
+                g.DrawString(lost ? Tongue.T("تعذّر حفظ التغييرات على القرص") : Tongue.T("كل تغيير يُحفظ ويُطبَّق فوراً"), small, dim, m.Of(new RectangleF(railBox.X + 8 * s, h - 32 * s, rail - 16 * s, 18 * s)), mid);
 
             // ---------------------------------------------------------------- the page
             PrefPage p = pages[page];

@@ -306,7 +306,7 @@ sealed partial class Azusa {
         if (faceArt == null) faceArt = SettingsWindow.Portrait(clips[Act.Greet], 256, scratch);
         return new SettingsWindow(SettingsPages(), faceArt,
             () => Tongue.T(Mind.Personalities[mind.Personality]) + (Tongue.English ? ", " : "، ") + Mind.Together(days),
-            () => MoodPanel.Word(mind, Working, asleep), tray != null ? tray.Icon : null);
+            () => MoodPanel.Word(mind, Working, asleep), () => settings.Losing, tray != null ? tray.Icon : null);
     }
 
     void ShowSettings() {

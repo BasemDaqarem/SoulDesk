@@ -67,7 +67,7 @@ Six levels from 0 to 100. The panel shows all of them.
 | `Irk` | irritation | fades; how fast depends on the nature |
 | `Company` | need for the user | grows slowly without a touch |
 | `Boredom` | need for something to do | grows while nothing happens; work beside her takes it only to the middle |
-| `Bond` | closeness | grows over days, at most three points a day (`Grow`); days apart lower it |
+| `Bond` | closeness | grows over days, at most three points a day (`Grow`); the days alone take it to 60 (`ByItself`), the rest comes from what the user does with her; days apart lower it |
 
 Needs that stay unmet for long also lower the mood (`Unmet`). A good or bad day leaves a small trace for the next one: at most
 six points, laid down after a real night's rest (`LayEcho`).
@@ -267,7 +267,8 @@ the draw. The kind just told counts for less.
   excited (`Scenes.Merry`, `Scenes.Gloomy`).
 - A story with a walk needs room beside her. It never opens with the clip that was just on.
 
-**Rest:** a story rests 20 minutes, or 15 when nothing else is left. Some clips have a rest of their own (`Scenes.Rest`), so
+**Rest:** a story rests 20 minutes, or 15 when nothing else is left, and a quarter longer each time it was told today
+(`Scenes.Again`), so that the favourites leave room for the others. Some clips have a rest of their own (`Scenes.Rest`), so
 that the joke, the heart or the mirror stay special.
 
 If her feeling turns to the opposite, the story stops after the step on screen (`Jars`). After a low story she does not go

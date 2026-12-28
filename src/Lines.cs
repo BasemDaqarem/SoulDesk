@@ -18,6 +18,7 @@ static class Lines {
         { "back.cross", new[] { "Oh. You're back.", "Hm. Hello again.", "You're back. I'm still grumpy, though." } },
         // {name}: what the user calls her.
         { "meet", new[] { "I'm {name}. Nice to meet you!", "I'm {name}. Let's be friends!" } },
+        { "unsaved", new[] { "Um... your settings didn't save.", "I can't save that... disk full?" } },
         { "renamed", new[] { "{name}? I like it!", "Hi, I'm {name} now!", "{name}... that's me! Hehe." } },
         { "renamed.low", new[] { "{name}... that's pretty.", "{name}. Thank you." } },
         { "renamed.cross", new[] { "{name}. Okay.", "{name}? Hm. Fine." } },

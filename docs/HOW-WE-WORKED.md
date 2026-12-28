@@ -18,6 +18,7 @@ agents](#people-and-ai-agents) · [rules](#the-rules-in-detail) · [films](#how-
 | 1.4 | 26 December | Five more films, feelings that last 13 to 16 minutes, events that move her more, rough handling that shows, walking and bumping like a real hand expects, a setup that names her icon after her. 40 clips, 125 stories |
 | 1.5 | 27 December | The notice from Claude Code is a box in the setup, ticked, and works from her first start |
 | 1.6 | 27 December | Lifted, she stays in the air when she is moved sideways. The cut after she tucks her hair back comes before the puff. The four clips in which she sways on the spot rest together. A paste that came while she wrote the copy down is not lost |
+| 1.7 | 28 December | A review of the whole program. Music is answered once and not after every pause in it. She talks more often about herself, her favourite stories leave room for the others, and closeness beyond 60 has to be earned. Memory goes back to the computer after a change of size. The League reader speaks only to the game. She says so when settings cannot be saved |
 
 The order was not planned. Most steps began with the owner living with her for a day and saying what felt wrong. The first
 big one was: her mood hardly changes. A simulation agreed. Calm, content, happy and excited filled 85 percent of the time,

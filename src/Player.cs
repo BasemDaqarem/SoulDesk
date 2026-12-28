@@ -18,7 +18,7 @@ sealed class Player : IDisposable {
     readonly long budget;
     int[] wanted = new int[0];
     int width, height, generation;
-    long bytes, stamp, decodedAt = long.MinValue / 2;
+    long bytes, peak, stamp, decodedAt = long.MinValue / 2;       // peak: the most that was held since the memory was last given back
     readonly FramePool pool = new FramePool();
     const long Most = 320L << 20;          // however long the clip she is in: never more than this
     double decodeMs;                       // recent average time to prepare one frame
@@ -54,9 +54,22 @@ sealed class Player : IDisposable {
     /// megabytes and more. Nothing is prepared until frames are asked for again.
     /// </summary>
     public void Forget() {
-        lock (gate) { wanted = new int[0]; Drop(); }
+        lock (gate) { wanted = new int[0]; Drop(); peak = 0; }
+        GiveBack();         // the one moment at which a full collection disturbs nobody, and without it the memory would stay taken
+    }
+
+    const long Worth = 64L << 20;
+    /// <summary>Much less is held than before (another size, or a long clip is over), and the difference is still taken from the computer.</summary>
+    public bool Slack { get { lock (gate) return peak - bytes > Worth; } }
+    /// <summary>Gives that difference back. Everything stands still for about a tenth of a second: only for a moment at which she does, too.</summary>
+    public void Tidy() {
+        lock (gate) peak = bytes;
+        GiveBack();
+    }
+
+    static void GiveBack() {
         System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
-        GC.Collect();       // the one moment at which a full collection disturbs nobody, and without it the memory would stay taken
+        GC.Collect();
     }
 
     /// <summary>The frames to have ready, most urgent first. Replaces the previous request.</summary>
@@ -140,7 +153,7 @@ sealed class Player : IDisposable {
                     if (frame == null) failed.Add(key);
                     else {
                         frame.Stamp = ++stamp;
-                        cache[key] = frame; bytes += frame.Length;
+                        cache[key] = frame; bytes += frame.Length; peak = Math.Max(peak, bytes);
                         Evict();
                     }
                     // Only the frame the window is waiting for is worth an extra step: those prepared ahead are found at their own time.

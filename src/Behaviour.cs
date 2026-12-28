@@ -22,7 +22,9 @@ sealed partial class Azusa {
     long nextPoll, nextMood, taskEnd, nextDance, nextBattery, nextLook, sleptAt;
     uint lastIdle;
     long nextTypingLine, nextLate = 10 * 60000, greetingUntil;
-    bool wasTyping, wasMusic, wasWatching, wasBusy;
+    bool wasTyping, wasWatching, wasBusy;
+    bool songNew, songDue;                  // music begins at this look; it has begun and she has not answered it yet
+    bool Sound { get { return music && ambient.Music && !Watching && !Playing; } }      // the sound of a video is not music to dance to
     long cheerUntil, nextShot, nextMirror;
     const long ShotGapMs = 60000, MirrorGapMs = 10 * 60000;
     /// <summary>She is in the middle of saying something that matters: small things do not cut it short.</summary>
@@ -246,6 +248,7 @@ sealed partial class Azusa {
     bool resumed;                           // a pause has just ended
     long presentAt;                         // the last moment the user was certainly there without touching anything: watching
     long lockedAt, nextSulk, nextSave = 300000;
+    bool toldLosing;
     string saidTone;                        // the colour of the last line, when it had one
     internal static readonly System.Collections.Generic.Dictionary<string, int> feltBy = new System.Collections.Generic.Dictionary<string, int> {
         { "back", Mind.Ev.Back }, { "missed", Mind.Ev.Back }, { "held", Mind.Ev.Held }, { "waiting", Mind.Ev.Waiting }, { "music", Mind.Ev.Music }, { "watch", Mind.Ev.Video },
@@ -299,7 +302,7 @@ sealed partial class Azusa {
     bool sceneOwn;                          // the Play that follows is the story's own next step
     bool sceneDone;                         // the last story was told to its end
     readonly System.Collections.Generic.List<int> sceneTrace = new System.Collections.Generic.List<int>();
-    static readonly long[] sceneLineGap = { 15 * 60000, 20 * 60000, 30 * 60000 };
+    static readonly long[] sceneLineGap = { 6 * 60000, 10 * 60000, 18 * 60000 };
 
     /// <summary>Begins the story that fits her now. Returns its first clip, or Idle when there is none to tell.</summary>
     int SceneBegin(long now, out string line) {
@@ -422,19 +425,19 @@ sealed partial class Azusa {
 
     // ------------------------------------------------------------------ how much she talks
     // Words she adds by herself (a comment, a line of a story) are rationed: never over another bubble, never
-    // within three minutes of anything she said, each kind with its own gap, and only so many an hour, by the pace
-    // option. News (a task finished, a kill, the battery) is not rationed: it is said when it happens.
+    // within three minutes of anything she said (a line of her own story: a minute and a half), each kind with its own
+    // gap, and only so many an hour, by the pace option. News (a task finished, a kill, the battery) is not rationed: it is said when it happens.
 
-    static readonly int[] chatsPerHour = { 6, 4, 2 };
-    readonly long[] chatTimes = { long.MinValue / 2, long.MinValue / 2, long.MinValue / 2, long.MinValue / 2, long.MinValue / 2, long.MinValue / 2, long.MinValue / 2, long.MinValue / 2 };
+    static readonly int[] chatsPerHour = { 9, 6, 3 };
+    readonly long[] chatTimes = { long.MinValue / 2, long.MinValue / 2, long.MinValue / 2, long.MinValue / 2, long.MinValue / 2, long.MinValue / 2, long.MinValue / 2, long.MinValue / 2, long.MinValue / 2 };
     readonly System.Collections.Generic.Dictionary<string, long> chatNext = new System.Collections.Generic.Dictionary<string, long>();
     int chatAt;
     long shownEnd = long.MinValue / 2;      // when the last bubble has been read
     bool trialSure;                         // the trial: every chance comes up
-    const long QuietMs = 3 * 60000;
+    const long QuietMs = 3 * 60000, OwnQuietMs = 90000;
 
     bool Chats(string key, double odds, long gapMs, bool capped, long now) {
-        if (!speech || hiddenByQuiet || locked || bubble.Active || now - shownEnd < QuietMs) return false;
+        if (!speech || hiddenByQuiet || locked || bubble.Active || now - shownEnd < (key == "scene" ? OwnQuietMs : QuietMs)) return false;
         long next;
         if (chatNext.TryGetValue(key, out next) && now < next) return false;
         if (capped) { int n = 0; foreach (long t in chatTimes) if (now - t < 3600000) n++; if (n >= chatsPerHour[pace]) return false; }
@@ -478,6 +481,9 @@ sealed partial class Azusa {
             // Still cross: she lets it show now and then, without a clip.
             if (mind.Feeling == Mind.Band.Cross && Free && now >= nextSulk && idle < PresentMs && !hiddenByQuiet && !bubble.Active && tapDue == 0) { nextSulk = now + 60 * 60000; Tell(SulkLine()); }
             if (now >= nextSave) { nextSave = now + 300000; NewDayCheck(); SaveState(); }
+            // What the user chooses is not being kept: said once, to somebody who is there. The settings window shows it for as long as it lasts.
+            if (!settings.Losing) toldLosing = false;
+            else if (!toldLosing && speech && trialDir == null && !hiddenByQuiet && !locked && !asleep && !Watching && !Playing && !bubble.Active && idle < PresentMs) { toldLosing = true; Tell("unsaved"); }
             RefreshPanel();
         }
         if (trialDir != null) ambient.Pretend(now, trialTyping);
@@ -505,6 +511,9 @@ sealed partial class Azusa {
         // step in which she sits at her laptop by herself: typing that begins then starts no clip, so nothing else would end it.
         if (scene != null && (Working || Watching || Playing || filming || hiddenByQuiet || locked || asleep || Awaiting)) EndScene(now);
 
+        // Listened to also while she is held, locked away or hidden: music that went on all the time does not begin when she is back.
+        songNew = ambient.SongBegins(Sound, now);
+        if (songNew) songDue = true;
         if (HeldBack(ref evt, ref power, ref thing, session, idle)) return;
         if (link && evt != 0) { HelperEvent(evt, now, idle); return; }
 
@@ -770,10 +779,12 @@ sealed partial class Azusa {
         if (watching) watchSeen = now;
         if (watchBegan) { watchEndDue = 0; if (watchNew || watchFrom < 0) { watchFrom = now; watchMids = 0; nextWatchMid = now + 8 * 60000 + random.Next(4 * 60000); } }
         else if (!watching && wasWatching && watchFrom >= 0 && now - watchFrom >= 5 * 60000) watchEndDue = now + 20000;
-        bool typing = events && evTyping && ambient.Typing && !Playing, sound = music && ambient.Music && !watching && !Playing;      // the sound of a video is not music to dance to
-        bool typingBegan = typing && !wasTyping, musicBegan = sound && !wasMusic;
-        wasTyping = typing; wasMusic = sound; wasWatching = watching;
+        bool typing = events && evTyping && ambient.Typing && !Playing, sound = Sound;
         bool helping = link && agents.Busy;
+        bool typingBegan = typing && !wasTyping;
+        if (!songNew && !helping && idle >= 120000) songDue = false;       // begun while a helper is at work, it is answered when she stands about again
+        bool musicBegan = sound && songDue && (songNew || Free);
+        wasTyping = typing; wasWatching = watching;
         int act = 0, on = -1; string line = null;      // "on": the row of her table of answers; without one the clip is always the same
         int clipAct = 0; string clipLine = null;
         if (events && session != 2 && power == 0 && thing == 0) Clipboard(now, news, out clipAct, out clipLine);
@@ -828,7 +839,7 @@ sealed partial class Azusa {
         }
         else if (watchBegan && !helping && clip != Act.Watch) { act = Act.Watch; line = watchNew && !filming ? "watch" : null; }      // in her seat beside a full-screen film she says so there
         else if (musicBegan && !helping && now >= nextDance && idle < 120000) {
-            nextDance = now + DanceAgainMs;
+            nextDance = now + DanceAgainMs; songDue = false;
             act = mind.Answer(Mind.On.Music, now); on = Mind.On.Music; line = "music";
             if (act == Act.Idle) { Answer(act, line); return false; }       // not in the mood to dance: a word about the song
         }

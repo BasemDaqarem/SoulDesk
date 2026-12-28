@@ -167,6 +167,30 @@ static class Tests {
         rift = new Rift(got.Add, game.Fetch, () => game.Running, false);
         got.Clear(); rift.Poll();
         Check(got.Count == 0 && !rift.InGame, "a match found already over is not a match");
+        // The answer itself: from this computer, of a sensible size, and never from where it points to.
+        int asked = 0;
+        Func<string, string> served = answer => {
+            var server = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0); server.Start();
+            int port = ((System.Net.IPEndPoint)server.LocalEndpoint).Port;
+            var talk = new Thread(() => {
+                try {
+                    while (true) using (var one = server.AcceptTcpClient()) using (var line = one.GetStream()) {
+                        asked++; line.Read(new byte[4096], 0, 4096);
+                        byte[] head = System.Text.Encoding.UTF8.GetBytes(answer.Replace("{port}", port.ToString())); line.Write(head, 0, head.Length);
+                        if (answer.IndexOf("99999999", StringComparison.Ordinal) >= 0) { var much = new byte[65536]; for (int i = 0; i < 1500; i++) line.Write(much, 0, much.Length); }
+                    }
+                } catch (IOException) { } catch (System.Net.Sockets.SocketException) { } catch (InvalidOperationException) { }
+            }) { IsBackground = true };
+            talk.Start();
+            try {
+                Check(Rift.Listeners(port).Contains(Process.GetCurrentProcess().Id), "whose port it is is known");
+                return Rift.Fetch("http://127.0.0.1:" + port + "/list");
+            } catch (IOException) { return null; } catch (System.Net.WebException) { return null; } finally { server.Stop(); }
+        };
+        Check(served("HTTP/1.1 200 OK\r\nContent-Length: 8\r\nConnection: close\r\n\r\n{\"a\":1}\n") == "{\"a\":1}\n", "an ordinary answer is read");
+        asked = 0;
+        Check(served("HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{port}/elsewhere\r\nContent-Length: 0\r\nConnection: close\r\n\r\n") == null && asked == 1, "an answer that points elsewhere is not followed");
+        Check(served("HTTP/1.1 200 OK\r\nContent-Length: 99999999\r\nConnection: close\r\n\r\n") == null, "an answer without end is cut off");
         Say("league ok");
     }
 
@@ -634,6 +658,27 @@ static class Tests {
         Check(!ear.Video && ear.Music, "sound without the display kept on is music, not a video");
         ear.Sample(at += 450, 0, false);
         Check(!ear.Video && !ear.Music && !ear.Steady, "not listening: nothing is heard");
+        // Music begins once, not after every breath in it.
+        int begun = 0; long tick = 1000;
+        Check(ear.SongBegins(true, tick), "music begins");
+        for (int song = 0; song < 20; song++) { for (int i = 0; i < 60; i++) if (ear.SongBegins(true, tick += 450)) begun++; for (int i = 0; i < 8; i++) if (ear.SongBegins(false, tick += 450)) begun++; }
+        Check(begun == 0, "a few seconds between two songs are no new beginning");
+        Check(!ear.SongBegins(true, tick += 3600000), "an hour in which she did not listen (paused) is no silence: the music went on");
+        for (int i = 0; i < 80; i++) if (ear.SongBegins(false, tick += 450)) begun++;
+        Check(begun == 0 && !ear.SongBegins(true, tick += 3600000), "nor does it add to a short silence before it");
+        for (int i = 0; i < 140; i++) if (ear.SongBegins(false, tick += 450)) begun++;
+        Check(begun == 0 && ear.SongBegins(true, tick += 450), "after a minute of silence it begins anew");
+        for (int i = 0; i < 140; i++) ear.SongBegins(false, tick += 450);
+        Check(ear.SongBegins(true, tick += 3600000), "and music that began while she did not listen, after such a silence, is new");
+        // How long the user has worked: a stretch she did not look at counts as a pause.
+        var worked = new Ambient(); worked.PretendVideo(false, false);
+        long hour = 1000; for (int i = 0; i < 1200; i++) worked.Sample(hour += 500, 100, false);
+        Check(worked.WorkMinutes(hour) == 9 || worked.WorkMinutes(hour) == 10, "ten minutes of work");
+        worked.Sample(hour += 8 * 3600000L, 100, false);
+        Check(worked.WorkMinutes(hour) == 0, "after a night asleep nobody has worked for eight hours");
+        for (int i = 0; i < 240; i++) worked.Sample(hour += 500, (uint)(i * 500), false);
+        worked.Sample(hour += 500, 0, false);
+        Check(worked.WorkMinutes(hour) == 2, "two minutes of reading are no pause");
         Say("words ok: " + keys + " keys, " + lines + " lines");
     }
 
@@ -967,6 +1012,8 @@ static class Tests {
             }
             Check(last.Count >= 22 && soon * 100 < told * 15, "two hours: many different stories, few of them soon again (personality " + k + ": " + last.Count + " of " + told + ", soon " + soon + ")");
         }
+        // The favourites rest longer each time.
+        Check(Scenes.Again(0, false) == Scenes.AgainMs && Scenes.Again(1, false) == Scenes.AgainMs && Scenes.Again(5, false) == 2 * Scenes.AgainMs && Scenes.Again(9, true) == 3 * Scenes.SoonestMs, "a story told often today rests longer");
         // No room beside her: no story with a walk.
         m = fresh(0);
         for (int i = 0; i < 80; i++) {
@@ -1343,6 +1390,15 @@ static class Tests {
         Check(m7.Get(Mind.Bond) == kept + 1, "a new day together adds to it");
         m7.NewDay(5);
         Check(m7.Get(Mind.Bond) == kept + 1 - 10, "days apart take some away");
+        Mind near = NewMind(0, time);
+        for (int day = 0; day < 120; day++) { time[0] = time[0].AddDays(1); near.NewDay(1); near.Feel(Mind.Ev.Special); }
+        Check(near.Get(Mind.Bond) == Mind.ByItself, "the days alone bring them close, but not all the way (" + near.Get(Mind.Bond) + ")");
+        time[0] = time[0].AddDays(1); near.Stroke(1000000);
+        Check(near.Get(Mind.Bond) == Mind.ByItself || near.Get(Mind.Bond) == Mind.ByItself + 1, "a touch still counts");
+        for (int day = 0; day < 60; day++) { time[0] = time[0].AddDays(1); for (int i = 0; i < 12; i++) near.Stroke(2000000 + day * 86400000L + i * 1800000L); }
+        Check(near.Get(Mind.Bond) >= 95, "the rest is earned by what is done with her (" + near.Get(Mind.Bond) + ")");
+        near.Put(Mind.Bond, 90); time[0] = time[0].AddDays(1); near.NewDay(1);
+        Check(near.Get(Mind.Bond) == 90, "and nothing of it is taken back");
         time[0] = new DateTime(2026, 1, 5, 14, 0, 0);
         // Kept between runs.
         Mind saved = NewMind(Mind.Moody, time);
@@ -2320,7 +2376,20 @@ static class Tests {
                 File.WriteAllText(its, "{ broken"); Check(!ClaudeHook.Start(own, exe) && File.ReadAllText(its) == "{ broken" && own.Text("claude", "") == "2", "a file that cannot be read is left alone and proves nothing");
                 File.WriteAllText(its, sample); Check(!ClaudeHook.Start(own, exe) && File.ReadAllText(its) == sample && own.Text("claude", "") == "0" && !ClaudeHook.Start(own, exe), "taken out by hand: it is not put back");
                 File.Delete(its); own.Set("claude", 2); Check(ClaudeHook.Start(own, exe) && File.Exists(its), "Claude Code installed anew: the line comes back");
-            } finally { Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", was); }
+                // Somebody else saves in the very moment between reading and writing.
+                File.WriteAllText(its, sample); int turns = 0;
+                ClaudeHook.Meanwhile = () => { if (turns++ == 0) File.WriteAllText(its, sample.Replace("\"model\":\"x\"", "\"model\":\"y\"")); };
+                Check(ClaudeHook.Set(true, exe) == null && turns == 2 && File.ReadAllText(its) == with.Replace("\"x\"", "\"y\""), "a change made meanwhile is kept, and the line is in");
+                File.WriteAllText(its, sample); turns = 0;
+                ClaudeHook.Meanwhile = () => { File.WriteAllText(its, sample + new string(' ', ++turns)); };
+                Check(ClaudeHook.Set(true, exe) != null && File.ReadAllText(its) == sample + new string(' ', turns) && !File.Exists(its + ".azusa-tmp"), "a file that never rests is left to the others");
+                File.WriteAllText(its, sample); turns = 0;
+                ClaudeHook.Meanwhile = () => { File.WriteAllText(its, "{ half"); };
+                Check(ClaudeHook.Set(true, exe) != null && File.ReadAllText(its) == "{ half" && !File.Exists(its + ".azusa-tmp"), "one that is only half saved is left alone, and nothing of hers stays beside it");
+                File.Delete(its); turns = 0;
+                ClaudeHook.Meanwhile = () => { if (turns++ == 0) File.WriteAllText(its, sample); };
+                Check(ClaudeHook.Set(true, exe) == null && File.ReadAllText(its) == with, "nor is one written over that came just then");
+            } finally { ClaudeHook.Meanwhile = null; Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", was); }
             Say("events ok (sound output read: " + sound + (sound ? ", headphones: " + headphones : "") + ")");
         } finally { try { Directory.Delete(root, true); } catch (IOException) { } }
     }
@@ -2420,6 +2489,14 @@ static class Tests {
                 held = new Settings(path); free.Join();
             }
             Check(!held.Frozen && held.Int("days", 0, 0, 1000) == 40, "one that is busy for a moment is waited for");
+            // What cannot be written is known, nothing is left lying about, and it is over with the next save that works.
+            Log.Off = true;
+            try {
+                held.Set("days", 41); File.SetAttributes(path, FileAttributes.ReadOnly); held.Save();
+                Check(held.Losing && !File.Exists(path + ".tmp") && new Settings(path).Int("days", 0, 0, 1000) == 40, "a file that cannot be written: she knows it");
+                File.SetAttributes(path, FileAttributes.Normal); held.Save();
+                Check(!held.Losing && new Settings(path).Int("days", 0, 0, 1000) == 41, "and it is over as soon as it can");
+            } finally { Log.Off = false; File.SetAttributes(path, FileAttributes.Normal); }
             var before = Thread.CurrentThread.CurrentCulture;
             try {
                 Thread.CurrentThread.CurrentCulture = new System.Globalization.CultureInfo("ar-SA");
@@ -2479,6 +2556,20 @@ static class Tests {
             player.Resize(200, 300);
             Check(player.CachedFrames == 0, "resize empties the cache");
             Say("decoder ok: " + shown + "/96 frames shown in real time (" + player.DecodeMs.ToString("0") + " ms per frame, step " + player.Step(watch.ElapsedMilliseconds) + ")");
+        }
+        // Much was held, and then little: the difference goes back to the computer.
+        using (var player = new Player(clips, 160L << 20, Stopwatch.StartNew(), () => { })) {
+            player.Resize(768, 1152);
+            int[] many = new int[170]; for (int i = 0; i < many.Length; i++) many[i] = Player.Key(Act.Idle, i);
+            player.Want(many, many.Length);
+            for (int i = 0; i < 1500 && player.CachedBytes < 80L << 20 && player.CachedFrames < many.Length; i++) Thread.Sleep(10);
+            long most = player.CachedBytes;
+            Check(most > 64L << 20 && !player.Slack, "a clip is held whole (" + (most >> 20) + " MB)");
+            player.Want(new int[0], 0); player.Resize(200, 300); Thread.Sleep(150);
+            long taken = GC.GetTotalMemory(false);
+            Check(player.Slack, "at a small size most of it is no longer needed");
+            player.Tidy();
+            Check(!player.Slack && taken - GC.GetTotalMemory(false) > most / 2, "and is given back, once (" + (taken >> 20) + " to " + (GC.GetTotalMemory(false) >> 20) + " MB)");
         }
         foreach (Clip c in clips) if (c != null) c.Dispose();
     }

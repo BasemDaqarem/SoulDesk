@@ -707,6 +707,9 @@ sealed class Mind {
     /// <summary>The share of her longing that a return takes away: next to nothing after some minutes, half of it after hours.</summary>
     static double Eased(double minutes) { return .08 + .42 * (1 - Math.Exp(-Math.Max(0, minutes - 5) / 90)); }
 
+    /// <summary>So close they become by the days alone. What is above it comes from what the user does with her.</summary>
+    public const int ByItself = 60;
+
     void Grow(double amount) {
         if (amount <= 0) { bond = Clamp(bond + amount, 0, 100); return; }
         DateTime today = Clock().Date;
@@ -745,6 +748,7 @@ sealed class Mind {
             case Ev.Woken: if (Level(Energy) >= 30) i = 0; break;
             case Ev.Back: j = 4 * Level(Company) / 50; c = -company * Eased(aloneMin); aloneMin = 0; helloAt = alive; break;      // the more she missed the user, the happier the return; the longer she was alone, the more of the longing it takes away
             case Ev.Won: irk *= .7; break;
+            case Ev.NewDay: case Ev.Special: g = Math.Min(g, Math.Max(0, ByItself - bond)); break;
         }
         if (ev == Ev.Tap || ev == Ev.DoubleTap || ev == Ev.TapPlay || ev == Ev.Stroke || ev == Ev.Back) touchMin = 0;
         j *= j > 0 ? T(TJoyGain) * damp : T(THurt);
@@ -1418,7 +1422,7 @@ sealed class Mind {
     /// </summary>
     bool CanTell(int i, long now, bool room, bool sooner) {
         Scene s = Scenes.All[i];
-        if (i == lastScene || now - toldAt[i] < (sooner ? Scenes.SoonestMs : Scenes.AgainMs)) return false;
+        if (i == lastScene || now - toldAt[i] < Scenes.Again(toldToday[i], sooner)) return false;
         if (s.Steps[0].Clip == recent[0]) return false;         // the clip she showed last does not open the next story
         if ((s.Only != 0 && (s.Only & 1 << personality) == 0) || (s.Never & 1 << personality) != 0) return false;
         if (bond < s.MinBond || Level(Energy) < s.MinEnergy || !s.Suits(Feeling)) return false;

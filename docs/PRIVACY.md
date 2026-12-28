@@ -6,7 +6,9 @@ function are named with each point, so that everybody can check it.
 **In short**
 
 - Nothing leaves the computer. There is no telemetry, no update check and no account.
-- The only connection in the program is to League of Legends on the same machine (`https://127.0.0.1:2999`, `Rift.cs`).
+- The only connection in the program is to League of Legends on the same machine (`https://127.0.0.1:2999`, `Rift.cs`). She
+  first asks Windows which program answers there, speaks only to one whose name begins with League or Riot (when Windows
+  does not tell, she takes it for the game), and follows no answer that points elsewhere.
 - What you type is not read. What you copy is not opened. Sound is not listened to. Window titles are not written down.
 - Every kind of reaction has a switch. A few readings go on without one; they are listed
   [below](#what-goes-on-when-everything-is-off).

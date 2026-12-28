@@ -42,6 +42,8 @@ static class Scenes {
     public const int MaxLowMs = 50000, MaxHoldMs = 24000;      // the low kinds end in a seat she stays in for a while
     /// <summary>Told once, a story rests this long (ms). When nothing else is left to tell it comes round sooner, but never before the second number.</summary>
     public const long AgainMs = 20 * 60000, SoonestMs = 15 * 60000;
+    /// <summary>The rest of a story that was told so often today: each time it rests a quarter longer, so that the favourites leave room for the others.</summary>
+    public static long Again(int times, bool sooner) { return (sooner ? SoonestMs : AgainMs) * (4 + Math.Max(0, times - 1)) / 4; }
     const int F = Mind.Family.Calm, P = Mind.Family.Playful, A = Mind.Family.Affectionate, R = Mind.Family.Restless,
         T = Mind.Family.Tired, S = Mind.Family.Sulky, W = Mind.Family.Focused, B = Mind.Family.Blues, X = Mind.Family.Spirits;
     const int Timid = 1 << Mind.Timid, Gentle = Timid | 1 << Mind.Caring, Sleepy = 1 << Mind.Sleepy, Diligent = 1 << Mind.Diligent;

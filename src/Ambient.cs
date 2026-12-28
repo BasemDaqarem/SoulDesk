@@ -96,14 +96,25 @@ sealed class Ambient {
 
     public bool BatteryLow { get; private set; }
     public bool OnBattery { get; private set; }
+    const long SongGapMs = 60000;
+    long soundAt = long.MinValue / 2, askedAt = -1;       // when music was last heard, and when that was last asked
+    /// <summary>Asked at every look, with whether music plays: does it begin? After a minute without any: the breath between two songs, or in somebody's talk, is no beginning.</summary>
+    public bool SongBegins(bool playing, long now) {
+        if (askedAt >= 0 && now - askedAt > 5000) soundAt += now - askedAt;       // time in which she did not listen (paused, or the computer asleep) was not silence
+        askedAt = now;
+        bool begins = playing && now - soundAt > SongGapMs;
+        if (playing) soundAt = now;
+        return begins;
+    }
+
     /// <summary>Minutes the user has been at the computer without a real pause.</summary>
     public int WorkMinutes(long now) { return activeSince < 0 ? 0 : (int)((now - activeSince) / 60000); }
     public void RestTaken(long now) { activeSince = now; }
 
     /// <summary>Called about twice a second.</summary>
     public void Sample(long now, uint idleMs, bool listen) {
+        if (now - lastSeen > 180000) activeSince = -1;             // three minutes away is a pause, also when she did not look meanwhile (paused, or the computer asleep)
         if (idleMs < 5000) { if (activeSince < 0) activeSince = now; lastSeen = now; }
-        else if (now - lastSeen > 180000) activeSince = -1;        // three minutes away is a pause
         PowerStatus power = SystemInformation.PowerStatus;
         OnBattery = power.PowerLineStatus == PowerLineStatus.Offline;
         int online = OnBattery ? 0 : 1;

@@ -89,7 +89,7 @@ static class ClaudeHook {
 
     /// <summary>Turns the hook on or off. Returns null, or what went wrong (the file is then untouched).</summary>
     public static string Set(bool on, string exe) {
-        string path = SettingsPath;
+        string path = SettingsPath, temp = path + ".azusa-tmp";
         try {
             for (int tries = 1; ; tries++) {
                 string before = File.Exists(path) ? File.ReadAllText(path) : null;
@@ -97,7 +97,6 @@ static class ClaudeHook {
                 Parse(after);                                                   // what is written must read back
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
                 if (before != null) { File.Copy(path, path + ".azusa-backup", true); using (var copy = new FileStream(path + ".azusa-backup", FileMode.Open, FileAccess.Write)) copy.Flush(true); }
-                string temp = path + ".azusa-tmp";
                 byte[] bytes = new UTF8Encoding(false).GetBytes(after);
                 // Really on the disk before it takes the place of the old one: this file is not hers, and a power cut must not cost it.
                 using (var file = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None)) { file.Write(bytes, 0, bytes.Length); file.Flush(true); }
@@ -105,7 +104,6 @@ static class ClaudeHook {
                 // Claude Code or an editor may have saved since it was read: then all is done again from what is there now, so that nothing of theirs is lost.
                 if ((File.Exists(path) ? File.ReadAllText(path) : null) != before) {
                     if (tries < 5) continue;
-                    File.Delete(temp);
                     throw new IOException(Tongue.T("ملف settings.json يتغيّر الآن. حاول بعد قليل."));
                 }
                 if (before != null) File.Replace(temp, path, null); else File.Move(temp, path);
@@ -113,7 +111,11 @@ static class ClaudeHook {
             }
             if (!on) DropCopy();
             return null;
-        } catch (Exception error) { return error.Message; }
+        } catch (Exception error) {
+            // Her own half-done copy does not stay behind; the settings themselves are where they were.
+            try { if (File.Exists(path)) File.Delete(temp); } catch (Exception) { }
+            return error.Message;
+        }
     }
 
     const string NotJson = "ملف settings.json فيه خطأ في الكتابة (ليس JSON سليماً).";

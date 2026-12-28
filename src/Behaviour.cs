@@ -23,7 +23,8 @@ sealed partial class Azusa {
     uint lastIdle;
     long nextTypingLine, nextLate = 10 * 60000, greetingUntil;
     bool wasTyping, wasWatching, wasBusy;
-    bool songDue;                           // music has begun and she has not answered it yet
+    bool songNew, songDue;                  // music begins at this look; it has begun and she has not answered it yet
+    bool Sound { get { return music && ambient.Music && !Watching && !Playing; } }      // the sound of a video is not music to dance to
     long cheerUntil, nextShot, nextMirror;
     const long ShotGapMs = 60000, MirrorGapMs = 10 * 60000;
     /// <summary>She is in the middle of saying something that matters: small things do not cut it short.</summary>
@@ -482,7 +483,7 @@ sealed partial class Azusa {
             if (now >= nextSave) { nextSave = now + 300000; NewDayCheck(); SaveState(); }
             // What the user chooses is not being kept: said once, to somebody who is there. The settings window shows it for as long as it lasts.
             if (!settings.Losing) toldLosing = false;
-            else if (!toldLosing && speech && trialDir == null && !hiddenByQuiet && !locked && !bubble.Active && idle < PresentMs) { toldLosing = true; Tell("unsaved"); }
+            else if (!toldLosing && speech && trialDir == null && !hiddenByQuiet && !locked && !asleep && !Watching && !Playing && !bubble.Active && idle < PresentMs) { toldLosing = true; Tell("unsaved"); }
             RefreshPanel();
         }
         if (trialDir != null) ambient.Pretend(now, trialTyping);
@@ -510,6 +511,9 @@ sealed partial class Azusa {
         // step in which she sits at her laptop by herself: typing that begins then starts no clip, so nothing else would end it.
         if (scene != null && (Working || Watching || Playing || filming || hiddenByQuiet || locked || asleep || Awaiting)) EndScene(now);
 
+        // Listened to also while she is held, locked away or hidden: music that went on all the time does not begin when she is back.
+        songNew = ambient.SongBegins(Sound, now);
+        if (songNew) songDue = true;
         if (HeldBack(ref evt, ref power, ref thing, session, idle)) return;
         if (link && evt != 0) { HelperEvent(evt, now, idle); return; }
 
@@ -775,10 +779,10 @@ sealed partial class Azusa {
         if (watching) watchSeen = now;
         if (watchBegan) { watchEndDue = 0; if (watchNew || watchFrom < 0) { watchFrom = now; watchMids = 0; nextWatchMid = now + 8 * 60000 + random.Next(4 * 60000); } }
         else if (!watching && wasWatching && watchFrom >= 0 && now - watchFrom >= 5 * 60000) watchEndDue = now + 20000;
-        bool typing = events && evTyping && ambient.Typing && !Playing, sound = music && ambient.Music && !watching && !Playing;      // the sound of a video is not music to dance to
+        bool typing = events && evTyping && ambient.Typing && !Playing, sound = Sound;
         bool helping = link && agents.Busy;
-        bool typingBegan = typing && !wasTyping, songNew = ambient.SongBegins(sound, now);
-        if (songNew) songDue = true; else if (!helping && idle >= 120000) songDue = false;       // begun while a helper is at work, it is answered when she stands about again
+        bool typingBegan = typing && !wasTyping;
+        if (!songNew && !helping && idle >= 120000) songDue = false;       // begun while a helper is at work, it is answered when she stands about again
         bool musicBegan = sound && songDue && (songNew || Free);
         wasTyping = typing; wasWatching = watching;
         int act = 0, on = -1; string line = null;      // "on": the row of her table of answers; without one the clip is always the same

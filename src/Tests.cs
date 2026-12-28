@@ -663,7 +663,13 @@ static class Tests {
         Check(ear.SongBegins(true, tick), "music begins");
         for (int song = 0; song < 20; song++) { for (int i = 0; i < 60; i++) if (ear.SongBegins(true, tick += 450)) begun++; for (int i = 0; i < 8; i++) if (ear.SongBegins(false, tick += 450)) begun++; }
         Check(begun == 0, "a few seconds between two songs are no new beginning");
-        Check(!ear.SongBegins(false, tick += 61000) && ear.SongBegins(true, tick += 450), "after a minute of silence it begins anew");
+        Check(!ear.SongBegins(true, tick += 3600000), "an hour in which she did not listen (paused) is no silence: the music went on");
+        for (int i = 0; i < 80; i++) if (ear.SongBegins(false, tick += 450)) begun++;
+        Check(begun == 0 && !ear.SongBegins(true, tick += 3600000), "nor does it add to a short silence before it");
+        for (int i = 0; i < 140; i++) if (ear.SongBegins(false, tick += 450)) begun++;
+        Check(begun == 0 && ear.SongBegins(true, tick += 450), "after a minute of silence it begins anew");
+        for (int i = 0; i < 140; i++) ear.SongBegins(false, tick += 450);
+        Check(ear.SongBegins(true, tick += 3600000), "and music that began while she did not listen, after such a silence, is new");
         // How long the user has worked: a stretch she did not look at counts as a pause.
         var worked = new Ambient(); worked.PretendVideo(false, false);
         long hour = 1000; for (int i = 0; i < 1200; i++) worked.Sample(hour += 500, 100, false);
@@ -2377,6 +2383,9 @@ static class Tests {
                 File.WriteAllText(its, sample); turns = 0;
                 ClaudeHook.Meanwhile = () => { File.WriteAllText(its, sample + new string(' ', ++turns)); };
                 Check(ClaudeHook.Set(true, exe) != null && File.ReadAllText(its) == sample + new string(' ', turns) && !File.Exists(its + ".azusa-tmp"), "a file that never rests is left to the others");
+                File.WriteAllText(its, sample); turns = 0;
+                ClaudeHook.Meanwhile = () => { File.WriteAllText(its, "{ half"); };
+                Check(ClaudeHook.Set(true, exe) != null && File.ReadAllText(its) == "{ half" && !File.Exists(its + ".azusa-tmp"), "one that is only half saved is left alone, and nothing of hers stays beside it");
                 File.Delete(its); turns = 0;
                 ClaudeHook.Meanwhile = () => { if (turns++ == 0) File.WriteAllText(its, sample); };
                 Check(ClaudeHook.Set(true, exe) == null && File.ReadAllText(its) == with, "nor is one written over that came just then");

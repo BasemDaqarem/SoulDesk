@@ -321,7 +321,16 @@ sealed partial class Azusa {
 
     void ShowMenu() {
         Native.SetForegroundWindow(Handle);     // so the menu closes when the user clicks elsewhere
-        menu.Show(Cursor.Position);
+        // Beside her, not over her: on the side of the pointer if there is room on the screen, else on the other.
+        Point at = Cursor.Position;
+        Rectangle area = Screen.FromPoint(at).WorkingArea;
+        Size size = menu.GetPreferredSize(Size.Empty);
+        int middle = Left + anchorX, half = Width * 3 / 10, gap = (int)(8 * Look.Scale());
+        int right = middle + half + gap, left = middle - half - gap - size.Width;
+        bool fitsRight = right + size.Width <= area.Right, fitsLeft = left >= area.Left;
+        int x = fitsRight && (at.X >= middle || !fitsLeft) ? right : fitsLeft ? left : at.X;
+        int y = Math.Max(area.Top, Math.Min(at.Y - size.Height / 3, area.Bottom - size.Height));
+        menu.Show(new Point(x, y), ToolStripDropDownDirection.BelowRight);
     }
 
     void TogglePanel(ToolStripMenuItem item) {

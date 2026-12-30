@@ -475,6 +475,9 @@ sealed class SettingsWindow : Form {
 
     /// <summary>A frame of a clip as a picture of just the figure.</summary>
     public static unsafe Bitmap Picture(Clip clip, int frame, int height, Scratch scratch) {
+        // "height" is in the units of the page. The picture is made twice as fine as the screen shows it: drawn smaller it stays
+        // sharp, and a seated pose, which fills only part of that height, is not blown up into a blur.
+        height = Math.Min(1400, (int)(height * 2 * Look.Scale()));
         Frame f = clip.Read(Math.Min(frame, clip.Count - 1), height * 2 / 3, height, scratch);
         var copy = new Bitmap(f.W, f.H, PixelFormat.Format32bppPArgb);
         fixed (byte* p = f.Pixels)

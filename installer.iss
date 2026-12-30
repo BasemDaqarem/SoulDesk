@@ -25,7 +25,7 @@
 ; The name she uses herself for starting with Windows (RunName in Shell.cs).
 #define RunName "SoulDesk"
 
-#define Version "1.7"
+#define Version "1.8"
 
 [Setup]
 AppId={{#Id}

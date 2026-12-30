@@ -274,7 +274,9 @@ that the joke, the heart or the mirror stay special.
 If her feeling turns to the opposite, the story stops after the step on screen (`Jars`). After a low story she does not go
 back to the pose with a smile: she stays seated or stands with a calm face (`AfterLow`).
 
-Between two stories she gives short looks that suit her feeling (`looks`, `ownLooks`, and `deskLooks` at her laptop).
+Between two stories she gives short looks that suit her feeling (`looks`, `ownLooks`). At her laptop there are none: the film
+of her work runs on without a cut, and her feeling is in her words. A jump to another frame of the same film showed two
+heads for a moment and another face after it.
 
 ## Choosing the movement for a reaction
 

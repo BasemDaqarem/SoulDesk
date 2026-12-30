@@ -186,6 +186,20 @@ static class Native {
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int WindowLong(IntPtr window, int index);
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+
+    /// <summary>
+    /// Round corners for a window without a frame, and a thin line of the given colour around it. Windows 11 does both itself
+    /// (smoothly, and its shadow follows the corners); false where it does not, and the window stays as it was.
+    /// </summary>
+    public static bool Rounded(IntPtr window, System.Drawing.Color edge) {
+        try {
+            int corners = 2, colour = edge.R | edge.G << 8 | edge.B << 16;          // 33: the corners (2: round); 34: the colour of the line, as 0x00BBGGRR
+            if (DwmSetWindowAttribute(window, 33, ref corners, 4) != 0) return false;
+            DwmSetWindowAttribute(window, 34, ref colour, 4);
+            return true;
+        } catch (Exception) { return false; }
+    }
 
     /// <summary>
     /// A video player whose window covers a whole screen, whether or not it is the window in front (a player

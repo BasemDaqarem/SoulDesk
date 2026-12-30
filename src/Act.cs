@@ -25,14 +25,15 @@ static class Act {
     // being sad, tired or cross.
     public const int Sulk = Files + 16, Pout = Files + 17, Away = Files + 18, Puzzled = Files + 19, Tearful = Files + 20, Sigh = Files + 21, Stare = Files + 22, Perch = Files + 23,
         CoffeeQuiet = Files + 24, ReadQuiet = Files + 25;
-    // A whole reading with something funny in it, and what shows on her face while she stays at her laptop:
-    public const int ReadAmused = Files + 26, LaptopThink = Files + 27, LaptopTired = Files + 28, LaptopSmile = Files + 29;
+    // A whole reading with something funny in it. (None is cut out of the working or the watching film: those run on without a
+    // cut for as long as she is at them. A jump to another of their frames shows two heads for a moment, and another face after it.)
+    public const int ReadAmused = Files + 26;
     // The low feelings on her feet: each begins and ends in the calm face of Quiet. She lets out a breath, frowns with her head on one side,
     // rolls her eyes for want of something to do, is near to tears.
-    public const int Breath = Files + 30, Huff = Files + 31, Dull = Files + 32, Downcast = Files + 33;
+    public const int Breath = Files + 27, Huff = Files + 28, Dull = Files + 29, Downcast = Files + 30;
     // Glad and small, from the smile she stands with: her eyes close for a moment, she giggles with closed lips, she looks down shyly.
-    public const int Contented = Files + 34, Giggle = Files + 35, Demure = Files + 36;
-    public const int Count = Files + 36;
+    public const int Contented = Files + 31, Giggle = Files + 32, Demure = Files + 33;
+    public const int Count = Files + 33;
 
     /// <summary>
     /// A stretch of a file. From, To: two frames between which it can swing while it is held (0, 0: it cannot be held).
@@ -78,9 +79,6 @@ static class Act {
         new Piece(Coffee, 42, 157, 0, 0, 0, "قهوة صامتة"),
         new Piece(Read, 750, 884, 752, 882, 10000, "قراءة صامتة"),
         new Piece(Read, 12, 1055, 0, 0, 0, "قراءة مسلّية", 236, 564, 667, 896),
-        new Piece(Work, 846, 962, 880, 960, 0, "تفكير عند الحاسوب"),
-        new Piece(Work, 92, 141, 112, 140, 4000, "تعب عند الحاسوب"),
-        new Piece(Work, 384, 540, 440, 536, 0, "ابتسامة عند الحاسوب"),
         new Piece(Faces, 10, 104, 0, 0, 0, "تنهيدة واقفة"),
         new Piece(Faces, 104, 229, 160, 174, 4500, "تكشيرة واقفة"),
         new Piece(Faces, 229, 293, 270, 278, 0, "زهق"),

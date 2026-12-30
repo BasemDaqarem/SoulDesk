@@ -49,10 +49,8 @@ sealed partial class Azusa {
 
     /// <summary>One of the short looks between two stories is on screen. She is as free as when she stands.</summary>
     bool glancing;
-    long nextGlimpse, nextDeskGlimpse;
+    long nextGlimpse;
     bool Free { get { return clip == Act.Idle || glancing; } }
-    /// <summary>She sits at her laptop, whatever shows on her face.</summary>
-    bool AtLaptop { get { return clip == Act.Work || clip == Act.LaptopThink || clip == Act.LaptopTired || clip == Act.LaptopSmile; } }
     bool helloShown;                        // the wave or sway on screen is a hello, not "a helper is waiting" or "the internet is back"
     /// <summary>
     /// A video is running. A quiet scene does not end it: the sound may pause for as long as the player keeps the
@@ -205,7 +203,7 @@ sealed partial class Azusa {
     void SetFocus(int to) {
         focus = to;
         int rest = Rest();
-        if ((AtLaptop || clip == Act.Watch || clip == Act.Fight) && rest != clip && !down && !asleep) Play(rest, null);
+        if ((clip == Act.Work || clip == Act.Watch || clip == Act.Fight) && rest != clip && !down && !asleep) Play(rest, null);
         if (pacer != null) pacer.Now();
     }
 
@@ -382,7 +380,7 @@ sealed partial class Azusa {
         if (trialDir != null && !trialGlimpse) return Act.Idle;      // the trial counts her clips: it asks for these when it wants them
         if (now < nextGlimpse) return Act.Idle;
         nextGlimpse = now + 14000 + random.Next(14000);
-        int look = mind.Glimpse(false, now);
+        int look = mind.Glimpse(now);
         if (look == Act.Stare || look == Act.Quiet || look == Act.Folded || look == Act.Sorrow) Hold(10000 + random.Next(12000));
         glimpse = true;
         return look;
@@ -390,14 +388,6 @@ sealed partial class Azusa {
     bool trialGlimpse;
     int shownBrought;                       // how much had happened when a story was last brought forward
     int shownFeeling;                       // the feeling the last short look was asked for
-
-    /// <summary>At her laptop her feeling shows on her face for a few seconds every few minutes. She goes back to work by herself (see Next).</summary>
-    void DeskGlimpse(long now) {
-        if (clip != Act.Work || !Working || Lead() != FocusHelper) { if (!AtLaptop) nextDeskGlimpse = now + 60000 + random.Next(60000); return; }      // not as soon as she has sat down
-        if ((trialDir != null && !trialGlimpse) || now < nextDeskGlimpse || InHand || tapDue != 0 || menu.Visible || Awaiting || hiddenByQuiet || locked) return;
-        nextDeskGlimpse = now + 120000 + random.Next(120000);
-        Play(mind.Glimpse(true, now), null);
-    }
 
     /// <summary>What follows the step or the pause that just ended.</summary>
     int SceneNext(long now, out string line) {
@@ -476,8 +466,9 @@ sealed partial class Azusa {
             mind.Advance(seconds, doing);
             // What has happened goes on in a story of its kind soon after her answer, not only when the pace would have the next one.
             if (mind.BroughtCount != shownBrought) { shownBrought = mind.BroughtCount; nextSelf = Math.Min(nextSelf, now + 12000 + random.Next(18000)); }
-            // A new feeling shows soon: the next short look, standing or at her laptop, does not wait its turn.
-            if (mind.Feeling != shownFeeling) { shownFeeling = mind.Feeling; nextGlimpse = Math.Min(nextGlimpse, now); nextDeskGlimpse = Math.Min(nextDeskGlimpse, now + 3000); }
+            // A new feeling shows soon: the next short look does not wait its turn. (Only while she stands: at her laptop the film
+            // of her work runs on without a cut, and her feeling is in her words.)
+            if (mind.Feeling != shownFeeling) { shownFeeling = mind.Feeling; nextGlimpse = Math.Min(nextGlimpse, now); }
             // Still cross: she lets it show now and then, without a clip.
             if (mind.Feeling == Mind.Band.Cross && Free && now >= nextSulk && idle < PresentMs && !hiddenByQuiet && !bubble.Active && tapDue == 0) { nextSulk = now + 60 * 60000; Tell(SulkLine()); }
             if (now >= nextSave) { nextSave = now + 300000; NewDayCheck(); SaveState(); }
@@ -697,7 +688,7 @@ sealed partial class Azusa {
     /// </summary>
     void WorkTalk(long now) {
         if (trialDir != null && !trialWorkTalk) return;
-        if (!AtLaptop || !Working) { nextWorkLine = now + (trialDir != null ? 1500 : 20000); return; }      // the first word comes a while after she sat down
+        if (clip != Act.Work || !Working) { nextWorkLine = now + (trialDir != null ? 1500 : 20000); return; }      // the first word comes a while after she sat down
         if (now < nextWorkLine || !speech || hiddenByQuiet || locked || bubble.Active || Awaiting || InHand) return;
         nextWorkLine = now + (trialDir != null ? 4000 : 38000 + random.Next(16000));
         int doing = link && agents.Busy ? agents.Doing : -1;
@@ -708,7 +699,6 @@ sealed partial class Azusa {
     /// <summary>A rare word beside a film, and during a long quiet stretch of a match.</summary>
     void SmallTalk(long now) {
         WorkTalk(now);
-        DeskGlimpse(now);
         // Small talk beside a film and during a long quiet stretch of a match: rare, and never right after a quiet scene.
         if (watchEndDue > 0 && now >= watchEndDue) {
             watchEndDue = 0; watchFrom = -1;

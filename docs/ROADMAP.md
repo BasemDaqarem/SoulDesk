@@ -13,7 +13,7 @@ Counted in the code of version 1.4:
 | What | Number | Where |
 |---|---|---|
 | film clips | 40 | `Act.Files` in `Act.cs`, `layout.txt` |
-| short movements cut out of them | 36 | `pieces` in `Act.cs` |
+| short movements cut out of them | 33 | `pieces` in `Act.cs` |
 | stories she tells by herself | 125, in nine kinds | `Scenes.All` in `Scenes.cs`, `Mind.Family` |
 | feelings | 8 | `Mind.Band` |
 | natures | 7 | `Mind.Personalities` |

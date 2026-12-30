@@ -96,8 +96,31 @@ sealed partial class Azusa : Form {
             using (SettingsWindow w = MakeSettings()) w.SaveTo(place);
             using (var small = new MoodPanel(mind, days) { Leaning = mind.Best(false), Story = Scenes.All[0].Arabic })
             using (var shot = new Bitmap(small.Width, small.Height)) { small.CreateControl(); small.DrawToBitmap(shot, new Rectangle(Point.Empty, shot.Size)); shot.Save(Path.Combine(place, "panel.png")); }
+            SaveMenu(place);
         }
         Tongue.English = was;
+    }
+
+    /// <summary>The menu and the two lists that open beside it, as pictures: as it opens, and with a line under the pointer, the panel open and she paused.</summary>
+    void SaveMenu(string place) {
+        ContextMenuStrip old = menu; ToolStripMenuItem line = moodLine;
+        BuildMenu();
+        Shot(menu, Path.Combine(place, "menu.png"));
+        var moves = (ToolStripMenuItem)menu.Items[2];
+        Shot(moves.DropDown, Path.Combine(place, "menu_moves.png"));
+        Shot(((ToolStripMenuItem)moves.DropDownItems[moves.DropDownItems.Count - 1]).DropDown, Path.Combine(place, "menu_short.png"));
+        moodLine.Checked = true; ((ToolStripMenuItem)menu.Items[6]).Checked = true; menu.Items[3].Select();
+        Shot(menu, Path.Combine(place, "menu_lit.png"));
+        File.WriteAllText(Path.Combine(place, "menu.txt"), "corners rounded by Windows: " + PetMenu.RoundedByWindows);
+        menu.Dispose(); menu = old; moodLine = line;
+    }
+
+    static void Shot(ToolStripDropDown list, string file) {
+        IntPtr made = list.Handle;          // it was never shown: this makes its window
+        list.PerformLayout();
+        Size size = list.GetPreferredSize(Size.Empty);
+        list.Size = size;
+        using (var shot = new Bitmap(size.Width, size.Height)) { list.DrawToBitmap(shot, new Rectangle(Point.Empty, size)); shot.Save(file); }
     }
 
     bool displayOff;                    // Windows turned the display off: nobody sees her, so nothing is drawn
@@ -631,9 +654,9 @@ sealed partial class Azusa : Form {
             case 16: Play(WalkWhere(), null); break;
             case 17: case 18: break;                          // walking
             case 19: Play(Act.Sleep, "sleep"); sleptAt = now; break;
-            case 20: TogglePanel((ToolStripMenuItem)menu.Items[0]); break;
+            case 20: TogglePanel(moodLine); break;
             case 21: Play(Act.Wake, "wake"); break;
-            case 22: TogglePanel((ToolStripMenuItem)menu.Items[0]); Play(Act.Dance, "music"); break;
+            case 22: TogglePanel(moodLine); Play(Act.Dance, "music"); break;
             case 23: Play(Act.Curious, "curious"); break;
             default: demoStep = -1; link = demoLink; Close(); break;
         }

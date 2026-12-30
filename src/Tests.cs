@@ -846,9 +846,10 @@ static class Tests {
             int one = m.Tap(2, Zone.Body, 0); feel(m, i); m.Record(one, 0); int two = m.Tap(2, Zone.Body, 60000);
             Check(one == Act.Heart && two == Act.Dance, "in good spirits two taps are a heart, and right after a heart the dance (" + state[i] + ")");
         }
+        for (int k = Act.Files + 1; k <= Act.Count; k++)
+            Check(Act.Source(k) != Act.Work && Act.Source(k) != Act.Watch, "the film of her work and the film she watches with run on without a cut: no short movement jumps to another of their frames (" + Act.Names[k] + ")");
         for (int col = 0; col < Mind.Side.Count; col++) {
-            foreach (int k in Mind.Looks(col, true)) Check(k >= Act.LaptopThink && k <= Act.LaptopSmile, "at her laptop she stays at her laptop");
-            foreach (int k in Mind.Looks(col, false)) {
+            foreach (int k in Mind.Looks(col)) {
                 Check((k > Act.Files && k < Act.CoffeeQuiet) || LowUpright(k) || k == Act.Contented || k == Act.Giggle || k == Act.Quiet || (k == Act.Drowsy && col == Mind.Side.Worn), "between two stories only short movements, or standing without a smile");
                 if (col == Mind.Side.Low || col == Mind.Side.Cross) Check(Array.IndexOf(new[] { Act.Contented, Act.Giggle, Act.Perch, Act.Tilt, Act.Aside, Act.Warm, Act.Pleased, Act.Bashful, Act.PatBrief, Act.Wink, Act.Chuckle, Act.GladBrief, Act.DanceBrief, Act.GreetBrief }, k) < 0, "and none that smiles when she is low or cross: " + Act.Names[k]);
             }
@@ -859,7 +860,7 @@ static class Tests {
         }
         foreach (int k in new[] { Mind.Timid, Mind.Caring }) {
             Mind g = NewMind(k, time); g.Put(Mind.Irk, 90);
-            for (int i = 0; i < 20; i++) { int seen = g.Glimpse(false, i * 60000L); Check(g.Feeling == Mind.Band.Cross && seen != Act.Pout && seen != Act.Huff && seen != Act.Folded, "cross, the gentle ones look away and do not glare (personality " + k + ")"); }
+            for (int i = 0; i < 20; i++) { int seen = g.Glimpse(i * 60000L); Check(g.Feeling == Mind.Band.Cross && seen != Act.Pout && seen != Act.Huff && seen != Act.Folded, "cross, the gentle ones look away and do not glare (personality " + k + ")"); }
         }
         Say("answers ok: " + cells + " cells");
     }
@@ -1046,7 +1047,7 @@ static class Tests {
             m.Record(Act.GladBrief, at);
             for (long t = at + 4000; t < at + 15 * 60000; t += 4000) {
                 bool rested = t >= at + Mind.SwayRestMs;
-                int look = m.Glimpse(false, t), story = m.Plan(t, true); bool sway = Mind.Sways(look);
+                int look = m.Glimpse(t), story = m.Plan(t, true); bool sway = Mind.Sways(look);
                 if (story >= 0) foreach (Step step in Scenes.All[story].Steps) sway |= Mind.Sways(step.Clip);
                 if (!rested) { if (sway) early++; m.Record(look, t); }         // what she really showed was no sway: the rest runs on
                 else if (sway) later++;

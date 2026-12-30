@@ -1374,14 +1374,14 @@ sealed partial class Azusa {
         foreach (int w in Stay("a copy right after a touch does not cut her answer short", () => In(Act.Warm, Act.PatBrief), 1000)) yield return w;
         ClipFresh();
         yield return 500; Play(Act.Idle, null); mind.Settle(); SetPace(2, clock.ElapsedMilliseconds); nextGlimpse = 0;
-        foreach (int w in Wait("between two stories: a short look of her own", () => glancing && Array.IndexOf(Mind.Looks(Mind.Side.Calm, false), clip) >= 0, 16000)) yield return w;
+        foreach (int w in Wait("between two stories: a short look of her own", () => glancing && Array.IndexOf(Mind.Looks(Mind.Side.Calm), clip) >= 0, 16000)) yield return w;
         foreach (int w in Wait("... and she stands again", () => clip == Act.Idle && !glancing, 26000)) yield return w;       // a calm look may last up to 22 seconds
         auto = false; SetPace(0, clock.ElapsedMilliseconds); Entry(UserEntry);
         foreach (int w in Wait("a task: to the laptop", () => clip == Act.Work, 20000)) yield return w;
-        yield return 500; nextDeskGlimpse = 0;
-        foreach (int w in Wait("at work her feeling shows on her face", () => AtLaptop && clip != Act.Work, 3000)) yield return w;
-        foreach (int w in Wait("... and she works on", () => clip == Act.Work, 14000)) yield return w;
-        trialGlimpse = false; Entry(StopEntry);
+        // A look that suits her feeling used to cut into the film here: a jump to another of its frames, and to its first one after it.
+        yield return 500; mind.Put(Mind.Irk, 90);
+        foreach (int w in Stay("her feeling turns while she works: the film of her work runs on without a cut", () => clip == Act.Work, 8000)) yield return w;
+        mind.Settle(); trialGlimpse = false; Entry(StopEntry);
         foreach (int w in Wait("the task is stopped", () => !agents.Busy && clip == Act.Idle, 5000)) yield return w;
         foreach (int w in Extras(area)) yield return w;
         TogglePanel((ToolStripMenuItem)menu.Items[0]); yield return 2500;

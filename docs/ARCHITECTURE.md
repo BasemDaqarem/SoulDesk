@@ -39,6 +39,7 @@ clips.
 | `Mind.cs` | her inner state: levels, feelings, natures, moments of her own, the table of answers, the choice of stories |
 | `Native.cs` | calls to Windows, and what kind of program is in front; `Surface`, the bitmap the window shows |
 | `Player.cs` | `Player` (decodes frames in the background and keeps them) and `Pacer` (wakes the window when a frame is due) |
+| `Menu.cs` | the menu under the right mouse button and at the tray icon (`PetMenu`), drawn by the program itself in the look of the settings window |
 | `Prefs.cs` | the settings window and its building blocks (`Pref`, `PrefPage`), drawn by the program itself |
 | `Rift.cs` | reads the event list of a running League of Legends match on the same computer |
 | `Scenes.cs` | the little stories she tells by herself: steps, kinds, conditions |
@@ -245,7 +246,7 @@ They are for development. With `AZUSA_TRIAL`, `AZUSA_PREFS` and `AZUSA_DEMO` the
 |---|---|
 | `AZUSA_TRIAL` | a folder: run the live trial and write `trial.txt` there. See [TESTING.md](TESTING.md) |
 | `AZUSA_TRIAL_PART` | only one part of the trial: `carry`, `sweep` or `extra`; any other value runs the throws |
-| `AZUSA_PREFS` | a folder: draw the settings pages and the mood panel in both languages as pictures into it, then close |
+| `AZUSA_PREFS` | a folder: draw the settings pages, the mood panel and the menu with its two lists in both languages as pictures into it, then close. `menu.txt` says whether Windows took the round corners, which the pictures cannot show |
 | `AZUSA_SNAP` | an existing folder: every 1.5 seconds save what the window shows, and a line of state in `snap.txt`; 40 at most. Settings are saved as usual |
 | `AZUSA_DEMO` | `1`: she runs through her interactions by herself, then closes. No mouse is moved |
 | `CODEX_HOME`, `CLAUDE_CONFIG_DIR` | where Codex and Claude Code keep their files. They belong to those programs; the checks set them to test folders |

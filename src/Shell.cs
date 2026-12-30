@@ -8,36 +8,37 @@ sealed partial class Azusa {
     // ------------------------------------------------------------------ menu, tray, panel
 
     ContextMenuStrip menu;
+    ToolStripMenuItem moodLine;         // the line of the menu that opens and closes the mood panel
     NotifyIcon tray;
     MoodPanel panel;
 
     void BuildMenu() {
-        menu = new ContextMenuStrip { RightToLeft = Tongue.Side };
-        var moodItem = new ToolStripMenuItem(Tongue.T("لوحة المزاج"));
-        moodItem.Click += delegate { TogglePanel(moodItem); };
-        menu.Items.Add(moodItem);
+        // Her face is cut out of a film the first time the menu is opened, and kept (the settings window uses the same one).
+        var list = new PetMenu(() => faceArt ?? (faceArt = SettingsWindow.Portrait(clips[Act.Greet], 256, scratch)), () => MoodPanel.Word(mind, Working, asleep));
+        menu = list;
+        moodLine = list.Add(Tongue.T("لوحة المزاج"), PetMenu.Heart, delegate { TogglePanel(moodLine); });
 
-        ToolStripMenuItem actions = new ToolStripMenuItem(Tongue.T("الحركات")), brief = new ToolStripMenuItem(Tongue.T("حركات قصيرة"));      // the short movements have a list of their own: one list of all would not fit on the screen
+        ToolStripMenuItem actions = list.Add(Tongue.T("الحركات"), PetMenu.Star, null), brief = new ToolStripMenuItem(Tongue.T("حركات قصيرة"));      // the short movements have a list of their own: one list of all would not fit on the screen
         for (int i = 1; i <= Act.Count; i++) {
             int k = i;
             if (k == Act.Drag) continue;
             (k > Act.Files ? brief : actions).DropDownItems.Add(Tongue.Cap(Act.Names[k]), null, delegate { asleep = false; Play(k, null); if (k == Act.Sleep) sleptAt = clock.ElapsedMilliseconds; });
         }
         actions.DropDownItems.Add(brief);
-        menu.Items.Add(actions);
+        list.Dress(brief); list.Dress(actions);
 
-        menu.Items.Add(Tongue.T("الإعدادات…"), null, delegate { ShowSettings(); });
-        menu.Items.Add(Tongue.English ? "العربية" : "English", null, delegate { SetLanguage(!Tongue.English); });        // the other one, in its own words: found by someone who cannot read this one
+        list.Add(Tongue.T("الإعدادات…"), PetMenu.Gear, delegate { ShowSettings(); });
+        list.Add(Tongue.English ? "العربية" : "English", PetMenu.Globe, delegate { SetLanguage(!Tongue.English); });        // the other one, in its own words: found by someone who cannot read this one
         menu.Items.Add(new ToolStripSeparator());
-        Option(Tongue.T("إيقاف مؤقت"), () => paused, v => { paused = v; if (pacer != null) pacer.Now(); });
-        menu.Items.Add(Tongue.T("إغلاق"), null, delegate { Close(); });
+        Option(list, Tongue.T("إيقاف مؤقت"), PetMenu.Pause, () => paused, v => { paused = v; if (pacer != null) pacer.Now(); });
+        list.Add(Tongue.T("إغلاق"), PetMenu.Leave, delegate { Close(); });
     }
 
-    void Option(string label, Func<bool> read, Action<bool> write) {
-        var item = new ToolStripMenuItem(label) { CheckOnClick = true };
+    static void Option(PetMenu list, string label, int drawing, Func<bool> read, Action<bool> write) {
+        ToolStripMenuItem item = list.Add(label, drawing, null);
+        item.CheckOnClick = true;
         item.Click += delegate { write(item.Checked); };
-        menu.Opening += delegate { item.Checked = read(); };
-        menu.Items.Add(item);
+        list.Opening += delegate { item.Checked = read(); };
     }
 
     // ------------------------------------------------------------------ the settings window
@@ -216,7 +217,7 @@ sealed partial class Azusa {
                 Pref.Draw(322, DrawState),
                 Pref.Group("كيف تتغيّر طاقتها"),
                 Pref.Say("جلستك معها تأخذ نحو ثلث طاقتها في الساعة: عمل أو لعب أو مجرد وجودك. غياب دقائق يعيد القليل فقط (نحو نقطة كل 3 دقائق)؛ الذي يعيدها استراحة حقيقية: قفل الشاشة، أو ترك الجهاز نصف ساعة، أو إغلاق البرنامج."),
-                Pref.Do("لوحة المزاج", "نافذة صغيرة تبقى ظاهرة بجانبها", delegate { TogglePanel((ToolStripMenuItem)menu.Items[0]); }),
+                Pref.Do("لوحة المزاج", "نافذة صغيرة تبقى ظاهرة بجانبها", delegate { TogglePanel(moodLine); }),
                 Pref.Do("ابدأ مزاجها من جديد", "يعيد المزاج والطاقة إلى البداية، وتبقى الأُلفة", delegate { mind.Settle(); Changed(); })) { Living = true },
             new PrefPage("تعرّف عليها", PrefPage.Star, "من هي أزوسا، وما الذي تفعله معك.",
                 Pref.Draw(176, DrawHello),
@@ -391,7 +392,7 @@ sealed partial class Azusa {
                 ContextMenuStrip old = menu;
                 BuildMenu();
                 if (tray != null) { tray.ContextMenuStrip = menu; tray.Text = Tongue.Name; }
-                if (panel != null && !panel.IsDisposed) { panel.Close(); TogglePanel((ToolStripMenuItem)menu.Items[0]); }
+                if (panel != null && !panel.IsDisposed) { panel.Close(); TogglePanel(moodLine); }
                 if (prefs != null && !prefs.IsDisposed) {
                     int page = prefs.Page; Point at = prefs.Location;
                     prefs.Close();

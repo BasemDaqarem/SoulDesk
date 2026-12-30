@@ -151,7 +151,7 @@ offer the change, run the whole trial.
 
 To see her windows, set one of these in the same kind of copy. She must not be running already.
 
-- `AZUSA_PREFS` = a folder: the settings pages and the mood panel in both languages, then she closes.
+- `AZUSA_PREFS` = a folder: the settings pages, the mood panel and the menu (as it opens, with a line under the pointer, and its two lists) in both languages, then she closes.
 - `AZUSA_SNAP` = an existing folder: what the window and bubble show, every 1.5 seconds. It works together with the trial.
 - `AZUSA_DEMO` = `1`: she goes through her interactions by herself and closes.
 

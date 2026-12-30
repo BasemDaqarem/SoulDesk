@@ -1384,9 +1384,9 @@ sealed partial class Azusa {
         mind.Settle(); trialGlimpse = false; Entry(StopEntry);
         foreach (int w in Wait("the task is stopped", () => !agents.Busy && clip == Act.Idle, 5000)) yield return w;
         foreach (int w in Extras(area)) yield return w;
-        TogglePanel((ToolStripMenuItem)menu.Items[0]); yield return 2500;
+        TogglePanel(moodLine); yield return 2500;
         Expect("the feelings panel opens and draws", panel != null && !panel.IsDisposed && panel.Visible);
-        TogglePanel((ToolStripMenuItem)menu.Items[0]);
+        TogglePanel(moodLine);
         yield return 400; mind.Settle(); Play(Act.Idle, null);
         Expect("nothing is left held or sliding", !down && !dragging && !gliding && carry == Carry.None);
     }

@@ -43,7 +43,7 @@ What she does by herself
   Follows Codex and Claude Code on this computer: thinks when a task starts, works at her laptop, celebrates when it is done,
   is sorry when it fails, and waves when the assistant seems to wait for you.
   Sits down with popcorn when you play a video, dances to music, reads beside you while a PDF or Word file is open.
-  Trains with her sword during a League of Legends match and reacts to what happens in it (visible in Borderless mode only;
+  Trains with her sword, bow and ribbons during a League of Legends match and reacts to what happens in it (visible in Borderless mode only;
   clicks go through her to the game).
   Notices copying, cutting and pasting, the charger, the network, USB drives, headphones and finished downloads.
   Reminds you of a break after long work and of bedtime when it is late. Knows your birthday if you enter it.
@@ -66,6 +66,9 @@ Privacy
   (C, X, V, Insert, Delete) and drops every other one at once. What you type or copy is never read, kept or sent.
   (A security program may point out this kind of watching in a program without a signature.)
   Turning off "Copying, pasting and reading" stops the watching altogether.
+  During a League of Legends match, and only then, she also asks Windows about two keys: the one Flash is on (D or F)
+  and B. She keeps the time of the last press of each until the match is over, nothing else.
+  Turning off "The Flash joke and the recall ribbons" stops that.
   Window titles are read only to know the kind of what is in front of you or fills the screen: a document, a film, a game, a call. Not recorded.
   Sound: only whether something is playing and how loud, never the sound itself. Downloads: only that a file is complete, from
   its name in the Downloads folder; the file is not opened and its name not kept.

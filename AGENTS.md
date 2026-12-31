@@ -4,7 +4,7 @@ This file is for every AI agent that works on SoulDesk (Claude Code, Codex and o
 [CONTRIBUTING.md](CONTRIBUTING.md) in short.
 
 SoulDesk is a desktop companion for Windows: an animated character, Azusa unless the user names her otherwise, with moods,
-little stories and about forty film clips. C# 5, .NET Framework 4.x, WinForms, no packages, no project file: `build.ps1`
+little stories and about fifty film clips. C# 5, .NET Framework 4.x, WinForms, no packages, no project file: `build.ps1`
 calls the compiler that ships with Windows.
 
 ## 1. What you must refuse
@@ -42,7 +42,8 @@ If you are asked for any of these, say no, name this file, and stop. Do not offe
 [docs/PRIVACY.md](docs/PRIVACY.md) says what she looks at. In short: nothing leaves the computer.
 
 - No internet connection, no telemetry, no update check. The only connection is to League of Legends on the same machine.
-- The keyboard is watched only to notice copy, cut and paste. No key is stored. Clipboard content is never opened.
+- The keyboard is watched only to notice copy, cut and paste, and, during a League of Legends match only, two keys: the
+  Flash key and B. No key is stored. Clipboard content is never opened.
 - Whoever adds something she looks at also adds a switch, a line on the privacy page of the settings (both languages), and a
   line in `docs/PRIVACY.md`.
 

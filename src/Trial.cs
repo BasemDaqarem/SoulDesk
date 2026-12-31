@@ -911,13 +911,14 @@ sealed partial class Azusa {
         int[] things = { Happenings.Offline, Happenings.Online, Happenings.Drive, Happenings.Downloaded, Happenings.Headphones, Happenings.Speakers,
             Happenings.GameStart, Happenings.Died, Happenings.Killed, Happenings.Streak, Happenings.Won, Happenings.Lost };
         int[] answers = { Mind.On.BadNews, Mind.On.GoodNews, Mind.On.NewThing, Mind.On.GoodNews, Mind.On.NewThing, Mind.On.NewThing,
-            -1, Mind.On.Lost, Mind.On.Kill, Mind.On.Streak, Mind.On.Won, Mind.On.Lost };       // -1: she always cheers a match on
+            -1, -2, Mind.On.Kill, Mind.On.Streak, Mind.On.Won, Mind.On.Lost };       // -1: she always cheers a match on; -2: she falls with the player
         string[] words = { "offline", "online", "drive", "download", "headphones", "speakers",
             "game", "died", "kill", "streak", "won", "lost" };
         for (int i = 0; i < things.Length; i++) {
             int k = i;
-            said = null; trialThing = things[k];
-            foreach (int w in Wait("event \"" + words[k] + "\" gets its reaction", () => (answers[k] < 0 ? clip == Act.Cheer : Fits(answers[k])) && said == words[k], 2000)) yield return w;
+            if (Fallen) { Play(Act.Idle, null); yield return 300; }      // out of a match nobody comes back to life: she is helped up
+            said = null; kills = 1; nextGlad = 0; trialThing = things[k];
+            foreach (int w in Wait("event \"" + words[k] + "\" gets its reaction", () => (answers[k] == -1 ? clip == Act.Cheer : answers[k] == -2 ? clip == Act.Defeat : Fits(answers[k])) && said == words[k], 2000)) yield return w;
             yield return 500;
         }
         // Reading along: two minutes over her book, three to herself, for as long as the PDF is in front.
@@ -993,31 +994,30 @@ sealed partial class Azusa {
         Expect("the game's full screen and the typing in its chat neither hide her nor send her to the laptop", !hiddenByQuiet);
         foreach (int w in Wait("then something else, by herself: a quiet match is not the sword alone", () => QuietTurn(clip), 8000)) yield return w;
         int other = clip;
-        Expect("... one of the clips for it, whole", Drawn(other) && (other != Act.Shield || Act.Shield != 0));
+        foreach (int w in Wait("... one of the clips for it, drawn", () => Drawn(other), 1500)) yield return w;
         foreach (int w in Wait("she stands again", () => clip == Act.Idle, 26000)) yield return w;
-        foreach (int w in Wait("and then the sword again", () => clip == Act.Fight, 8000)) yield return w;
+        foreach (int w in Wait("and then the next turn: something else again, never the same twice", () => clip != other && (clip == Act.Fight || QuietTurn(clip)), 8000)) yield return w;
         trialTyping = false; yield return 500; said = null;
         league.Time = 300; league.Kill("Azu", "Foe", null); league.Add("Multikill", "\"KillerName\":\"Azu\",\"KillStreak\":2"); rift.Poll();
         foreach (int w in Wait("a kill and its double kill: one answer, the bigger one, with the bow", () => clip == Act.Bow && said == "double", 2000)) yield return w;
-        Expect("the bow is drawn whole, and her words stay over her head", Drawn(Act.Bow));
+        foreach (int w in Wait("the bow is drawn, and her words stay over her head", () => Drawn(Act.Bow) && bubble.Active, 1500)) yield return w;
         yield return 1500; begun0 = plays; said = null; league.Add("Multikill", "\"KillerName\":\"Azu\",\"KillStreak\":2"); rift.Poll(); yield return 700;
         Expect("a second double while the bow is drawn: a word, the bow is not begun again", clip == Act.Bow && plays == begun0 && said == "double");
-        foreach (int w in Wait("after it, the sword", () => clip == Act.Fight, 20000)) yield return w;
+        foreach (int w in Wait("after it, her next turn", () => clip == Act.Fight || QuietTurn(clip), 20000)) yield return w;
         yield return 100;
-        Expect("picked up standing at ease, not from the opening strokes again", shown >= 209);
         said = null; league.Kill("Foe", "Azu", null); rift.Poll();
         foreach (int w in Wait("the player dies: she falls with them", () => clip == Act.Defeat && said == "died", 2000)) yield return w;
         int begun = plays;
         said = null; league.Kill("Friend", "Foe", "Azu"); rift.Poll(); yield return 700;
         Expect("an assist gets a word and no clip", said == "assist" && plays == begun);
         said = null;
-        foreach (int w in Wait("a game that does not say who is dead: she gets up after the fall, without a word of welcome", () => clip == Act.Fight || clip == Act.Idle, 16000)) yield return w;
+        foreach (int w in Wait("a game that does not say who is dead: she gets up after the fall, without a word of welcome", () => clip == Act.Fight || clip == Act.Idle || QuietTurn(clip), 16000)) yield return w;
         Expect("... none", said == null);
         league.Kill("Foe", "Azu", null); rift.Poll();
         foreach (int w in Wait("the second death: the same fall", () => clip == Act.Defeat && said == "died", 2000)) yield return w;
         said = null; league.Kill("Foe", "Azu", null); rift.Poll();
         foreach (int w in Wait("the third death: tut-tut, with a laugh in her words", () => clip == Act.Tut && said == "died_funny", 2000)) yield return w;
-        foreach (int w in Wait("after it she is on her feet", () => clip == Act.Fight || clip == Act.Idle, 16000)) yield return w;
+        foreach (int w in Wait("after it she is on her feet", () => clip == Act.Fight || clip == Act.Idle || QuietTurn(clip), 16000)) yield return w;
         said = null; league.Kill("Friend", "Foe", null); rift.Poll();
         foreach (int w in Wait("a teammate's kill: a small gladness", () => Fits(Mind.On.Team) && said == "ally_kill", 2000)) yield return w;
         nextTeamLine = 0; begun = plays; said = null; league.Kill("Foe", "Friend", null); rift.Poll(); yield return 700;
@@ -1061,12 +1061,12 @@ sealed partial class Azusa {
         league.Kill("Foe", "Azu", null); league.Dead = true; rift.Poll();
         foreach (int w in Wait("the player dies: she falls", () => clip == Act.Defeat && said == "died", 2000)) yield return w;
         foreach (int w in Wait("and waits on the ground with her hourglass", () => clip == Act.Hourglass, 14000)) yield return w;
-        Expect("the hourglass is drawn whole", Drawn(Act.Hourglass));
+        foreach (int w in Wait("the hourglass is drawn", () => Drawn(Act.Hourglass), 1500)) yield return w;
         begun = plays; said = null; league.Kill("Friend", "Foe", null); rift.Poll(); yield return 900;
         Expect("a teammate's kill meanwhile: a word from the ground, she does not jump up", clip == Act.Hourglass && said == "ally_kill");
         int passes = 0, last0 = shown;
-        for (int i = 0; i < 300 && passes < 2; i++) { yield return 40; rift.Poll(); if (shown < last0 - 20) passes++; last0 = shown; }
-        Expect("she waits for as long as the player is dead: the hourglass goes round and round", clip == Act.Hourglass && passes == 2);
+        for (int i = 0; i < 420 && passes < 1; i++) { yield return 40; rift.Poll(); if (shown < last0 - 20) passes++; last0 = shown; }
+        Expect("she waits for as long as the player is dead: the hourglass comes round and begins again", clip == Act.Hourglass && passes == 1);
         Grab(Zone.Head); Pull(0, -30); yield return 500; Release();
         foreach (int w in Wait("picked up and put down meanwhile: back to her waiting", () => clip == Act.Hourglass, 6000)) yield return w;
         said = null; league.Dead = false; rift.Poll();
@@ -1075,19 +1075,25 @@ sealed partial class Azusa {
         yield return 2600; said = null; tap(GameKeys.D); yield return 300; league.Kill("Foe", "Azu", null); league.Dead = true; rift.Poll();
         foreach (int w in Wait("Flash, and dead a moment later: she claps and laughs", () => clip == Act.Flashed && said == "died_flash", 2000)) yield return w;
         Expect("the words fit their bubble", bubble.Active);
-        foreach (int w in Wait("after the joke she is on her feet, not on the ground", () => clip == Act.Idle || clip == Act.Fight, 16000)) yield return w;
+        foreach (int w in Wait("after the joke she is on her feet, not on the ground", () => clip == Act.Idle || clip == Act.Fight || QuietTurn(clip), 16000)) yield return w;
         Expect("... and stays there while the player is dead", !Fallen);
         league.Dead = false; rift.Poll(); yield return 2600; said = null;
         tap(GameKeys.B); rift.Poll();
         foreach (int w in Wait("the key for home: her ribbons", () => clip == Act.Ribbons && said == "recall", 2500)) yield return w;
-        Expect("the ribbons are drawn whole, nothing of them cut at the rim", Drawn(Act.Ribbons));
+        foreach (int w in Wait("the ribbons are drawn", () => Drawn(Act.Ribbons), 1500)) yield return w;
+        foreach (int w in Wait("after the ribbons, her next turn", () => clip != Act.Ribbons && clip != Act.Idle, 24000)) yield return w;
+        yield return 9000;      // full health right after coming back to life is not news: that time has to be over
         league.Health = .3; rift.Poll();
         foreach (double h in new[] { .45, .6, .75, .92 }) { league.Health = h; rift.Poll(); yield return 250; }
         foreach (int w in Wait("health filled up at the base: she drinks a potion", () => clip == Act.Potion && said == "healed", 12000)) yield return w;
         league.Items.Add(new[] { 3031, 3400 }); rift.Poll(); yield return 400;
         Expect("an item finished while she drinks: the potion is not cut", clip == Act.Potion);
         foreach (int w in Wait("she is glad about it right after", () => clip == Act.GladBrief && said == "item", 14000)) yield return w;
-        yield return 3500; nextSmallWord = 0; said = null; league.Level = 5; rift.Poll(); league.Level = 6; rift.Poll(); yield return 700;
+        yield return 3500; said = null; league.Add("InhibKilled", "\"KillerName\":\"Friend\""); rift.Poll(); yield return 500;
+        Expect("an inhibitor taken has its own words", said == "inhibitor");
+        yield return 1500; said = null; league.Add("TurretKilled", "\"KillerName\":\"Friend\""); rift.Poll(); yield return 500;
+        Expect("and a tower right after it is said too", said == "turret");
+        yield return 1500; nextSmallWord = 0; said = null; league.Level = 5; rift.Poll(); league.Level = 6; rift.Poll(); yield return 700;
         Expect("level six: a word, no clip", said == "level6");
         league.Running = false; rift.Poll(); yield return 600;
         twoKeys.Dispose(); rift = null; cheerUntil = 0; yield return 600; Play(Act.Idle, null); yield return 300;

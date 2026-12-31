@@ -432,7 +432,7 @@ sealed partial class Azusa : Form {
             if (c == clip && !loop) { int skip = Act.Skip(c, f, held); if (skip >= 0) f = skip; }
             if (loop && f >= to) f = from;
             else if (f >= end) {
-                c = clip == Act.Fight || QuietTurn(clip) ? Act.Idle : Rest(); loop = false;
+                c = clip == Act.Fight || (quietOn && QuietTurn(clip)) ? Act.Idle : Rest(); loop = false;
                 Act.Range(c, clips[c].Count, out first, out end);
                 f = c == Act.Idle && clip != Act.Idle ? standAt : first;
             }

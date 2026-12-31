@@ -231,7 +231,7 @@ sealed class Rift : IDisposable {
         }
         if (joining) {      // first sight of this match: what already happened is not acted out again
             if (ended) { over = true; return; }
-            InGame = true;
+            InGame = true; Match = System.Threading.Interlocked.Increment(ref matches);
             Player(true);
             if (events.Length > 0 && latest < 90) post(Happenings.GameStart);       // ... unless it has only just begun
             return;
@@ -244,6 +244,9 @@ sealed class Rift : IDisposable {
     // ------------------------------------------------------------------ how the player is
 
     /// <summary>The player is dead and waits to come back.</summary>
+    static int matches;
+    /// <summary>A number of its own for the match that is followed.</summary>
+    public volatile int Match;
     public volatile bool Dead;
     /// <summary>The game says whether the player is dead. An older one does not: then nobody waits for them to come back.</summary>
     public volatile bool TellsDead;
@@ -251,13 +254,15 @@ sealed class Rift : IDisposable {
     public volatile int Health = -1;
     /// <summary>The last thing the player's side took: "dragon", "elder", "baron", "herald", "grubs", "atakhan".</summary>
     public volatile string Objective;
+    /// <summary>What fell last, on either side: "turret" or "inhibitor".</summary>
+    public volatile string Structure;
     /// <summary>The key Flash is on, chosen by the user: 0 lets the game say.</summary>
     public volatile int FlashChoice;
     /// <summary>The key Flash is on in this match (GameKeys.D or F), or 0 when the player does not have it.</summary>
     public int FlashKey { get; private set; }
 
     const long FlashMs = 5000, LookAgoMs = 1500, FlashAgainMs = 4 * 60000, RecallAgainMs = 30000, RecallFreshMs = 90000,
-        HealAgainMs = 2 * 60000, AfterRevivalMs = 20000, CloseCallMs = 8000;
+        HealAgainMs = 45000, AfterRevivalMs = 20000, CloseCallMs = 8000;
     static readonly System.Diagnostics.Stopwatch ticking = System.Diagnostics.Stopwatch.StartNew();
     /// <summary>The clock of the two keys, or one of her own. Replaceable in the checks.</summary>
     public Func<long> Clock;
@@ -266,11 +271,12 @@ sealed class Rift : IDisposable {
     readonly HashSet<int> items = new HashSet<int>();
     long flashSeen = -1, flashUsed = -1, recallSeen = -1, recallTold = -1, healedAt = -1, revivedAt = -1, lowSince = -1;
     double before = -1, riseFrom; int rising;
+    double homeLow = 2; bool homeDone = true;       // the lowest health since the key for home, and whether that way home has had its potion
     bool closeCall;
 
     void Forget() {
         Dead = false; TellsDead = false; Health = -1; Objective = null; FlashKey = 0; primed = false; level = farm = 0; items.Clear();
-        flashSeen = flashUsed = recallSeen = recallTold = healedAt = revivedAt = lowSince = -1; before = -1; rising = 0; closeCall = false;
+        flashSeen = flashUsed = recallSeen = recallTold = healedAt = revivedAt = lowSince = -1; before = -1; rising = 0; closeCall = false; homeLow = 2; homeDone = true;
         if (keys != null) keys.Watch(false, 0);
     }
 
@@ -287,7 +293,7 @@ sealed class Rift : IDisposable {
         }
         if (recall >= 0 && recall != recallSeen) {
             recallSeen = recall;
-            if (!Dead && InGame && (recallTold < 0 || recall - recallTold >= RecallAgainMs)) { recallTold = recall; post(Happenings.Recall); }
+            if (!Dead && InGame && (recallTold < 0 || recall - recallTold >= RecallAgainMs)) { recallTold = recall; homeLow = 2; homeDone = false; post(Happenings.Recall); }
         }
     }
 
@@ -379,6 +385,14 @@ sealed class Rift : IDisposable {
         Health = (int)Math.Round(share * 100);
         if (Dead || first || before < 0) { before = Dead ? -1 : share; rising = 0; lowSince = -1; closeCall = false; return; }
         bool home = recallTold >= 0 && now - recallTold <= RecallFreshMs;
+        // The plain case: the key for home, and within a minute and a half health is full that was not. However it climbed.
+        if (home && !homeDone) {
+            homeLow = Math.Min(homeLow, share);
+            if (share >= .9 && homeLow < .85) {
+                homeDone = true; rising = 0;
+                if ((healedAt < 0 || now - healedAt >= HealAgainMs) && (revivedAt < 0 || now - revivedAt >= AfterRevivalMs)) { healedAt = now; post(Happenings.Healed); }
+            }
+        }
         if (share - before >= (home ? .07 : .10) - 1e-9) { if (rising++ == 0) riseFrom = before; }
         else if (share < .9) rising = 0;
         if (rising >= 3 && share >= .9 && riseFrom < .6) {
@@ -419,7 +433,7 @@ sealed class Rift : IDisposable {
             case "HeraldKill": case "HordeKill": case "AtakhanKill":
                 if (Ours(killer)) Objective = Text(e, "EventName") == "HeraldKill" ? "herald" : Text(e, "EventName") == "HordeKill" ? "grubs" : "atakhan";
                 return !Ours(killer) ? (Theirs(killer) ? Happenings.TheirObjective : 0) : stolen ? Happenings.BigObjective : Happenings.Objective;
-            case "TurretKilled": case "InhibKilled": return Ours(killer) ? Happenings.Turret : Theirs(killer) ? Happenings.TurretLost : 0;
+            case "TurretKilled": case "InhibKilled": Structure = Text(e, "EventName") == "InhibKilled" ? "inhibitor" : "turret"; return Ours(killer) ? Happenings.Turret : Theirs(killer) ? Happenings.TurretLost : 0;
             case "GameEnd":
                 string result = Text(e, "Result");
                 return Same(result, "Win") ? Happenings.Won : Same(result, "Lose") ? Happenings.Lost : 0;

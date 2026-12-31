@@ -167,6 +167,14 @@ static class Tests {
         t += 5 * 60000; game.Health = .3; look(); tap(GameKeys.B); look(); got.Clear();
         foreach (double h in new[] { .38, .46, .54, .62, .70, .78, .86, .94 }) { game.Health = h; look(); }
         Check(got.Count == 1 && got[0] == Happenings.Healed, "after the key for home a slower climb is enough");
+        // Every way home that fills health up has its potion, however the health climbs: this failed when only an even climb from under 60 counted.
+        got.Clear(); t += 60000; game.Health = .7; look(); tap(GameKeys.B); look(); got.Clear();
+        foreach (double h in new[] { .7, .7, .74, .76, .95 }) { game.Health = h; look(); }
+        Check(got.Count == 1 && got[0] == Happenings.Healed, "home with seven tenths, and a climb in fits and starts: the potion all the same");
+        got.Clear(); foreach (double h in new[] { .5, .97 }) { game.Health = h; look(); }
+        Check(got.Count == 0, "one way home has one potion");
+        t += 60000; game.Health = .95; look(); tap(GameKeys.B); look(); got.Clear(); game.Health = 1; look(); look();
+        Check(got.Count == 0, "home with full health: nothing to drink to");
         got.Clear(); t += 5 * 60000; game.Health = .5; game.Dead = true; look(); game.Dead = false; game.Health = .2; look(); got.Clear();
         foreach (double h in new[] { .4, .6, .8, 1 }) { game.Health = h; look(); }
         Check(got.Count == 0, "full health right after coming back to life is not news");
@@ -2185,7 +2193,7 @@ static class Tests {
         Check(Azusa.Swing(times, points, 3, 1150, out vx, out vy) && Math.Abs(vx - 281 / 141.0) < .01, "two moves a moment apart after a stall do not decide it");
         foreach (string key in new[] { "morning", "noon", "evening", "night", "late", "back", "start", "done", "done5", "fail", "fail_cross", "waiting", "stroke", "heart", "annoyed", "shaken", "carry",
             "sleep", "wake", "bored", "break", "music", "battery", "plugged", "unplugged", "charged", "typing", "curious", "sit", "held", "game", "watch", "copy", "cut", "paste", "moved", "copy_line", "cut_line", "paste_pair", "paste_line", "burst", "read", "shot", "caught", "died", "died_funny", "ally_kill", "ally_died", "their_objective", "turret", "turret_lost", "aced", "kill", "streak", "ace", "assist", "objective", "objective_big", "gg", "won", "lost", "milestone",
-            "offline", "limit", "died_flash", "double", "revived", "recall", "healed", "item", "level6", "level11", "level16", "farm", "survived", "objective_dragon", "objective_elder", "objective_baron", "objective_herald", "objective_grubs", "objective_atakhan", "online", "drive", "download", "headphones", "speakers", "birthday", "newyear", "eid", "ramadan", "missed", "relief", "sulk", "team_on", "team_one", "team_done" }) {
+            "offline", "limit", "inhibitor", "inhibitor_lost", "died_flash", "double", "revived", "recall", "healed", "item", "level6", "level11", "level16", "farm", "survived", "objective_dragon", "objective_elder", "objective_baron", "objective_herald", "objective_grubs", "objective_atakhan", "online", "drive", "download", "headphones", "speakers", "birthday", "newyear", "eid", "ramadan", "missed", "relief", "sulk", "team_on", "team_one", "team_done" }) {
             string line = Lines.Pick(key, new Random(1));
             Check(line != null, "a line for \"" + key + "\"");
             foreach (char c in line) Check(c < 0x0590 || c > 0x06FF, "lines are in English: " + key);

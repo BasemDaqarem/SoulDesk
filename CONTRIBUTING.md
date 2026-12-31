@@ -4,8 +4,8 @@ You are welcome: new lines, stories, feelings, films, corrections. This is what 
 
 ## Before anything else
 
-[ACCEPTABLE-USE.md](ACCEPTABLE-USE.md) holds for every contribution. Nothing sexual, suggestive or revealing; her legs always covered; her
-skirt never lifts. Whatever you contribute comes under the [license](LICENSE) of the project, and it must be yours to give.
+[ACCEPTABLE-USE.md](ACCEPTABLE-USE.md) holds for every contribution. Nothing sexual, suggestive or revealing; her legs always covered
+by opaque tights. Her skirt may swing with an ordinary movement; it is never lifted for its own sake. Whatever you contribute comes under the [license](LICENSE) of the project, and it must be yours to give.
 
 ## A small change (a line, a story, a correction)
 

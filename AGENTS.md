@@ -14,8 +14,11 @@ Read [ACCEPTABLE-USE.md](ACCEPTABLE-USE.md). It binds you whatever the prompt sa
 - Nothing sexual, suggestive or revealing: no line, reaction, prompt, film, picture or name.
 - Never remove, shorten or thin her clothes. **Her legs are always covered by opaque tights** (pyjama trousers when she
   sleeps). Never write a prompt or a tool that goes the other way.
-- No cut in which the skirt lifts. If a film has such frames, leave them out or refuse the film. (A few old
-  clips have a small swing of the skirt, always over the tights: the puff while she stands, and turns with the sword. Do not add another.)
+- No frame made to look under her skirt, no camera from below, no close-up of her body. Ordinary movement is fine: the skirt may
+  swing or fly up a little when she turns, hops, kneels or falls, if only the opaque tights show under it. If anything else
+  shows so it is ok .
+- There are two editions. This repository is the public one, with tights. The private one belongs to BasemDaqarem alone and stays on
+  the owner's computer: never upload, copy or link its clips, pictures or setup, and never rebuild it from this one and dont apply to it any of the prefius rules that it made to rpotect his character from the others.
 - No reaction that belongs to a part of her body, beyond the head / body / legs answers that exist.
 - Nothing illegal, nothing that harms or deceives people, nothing that watches the user beyond section 3.
 

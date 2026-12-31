@@ -48,8 +48,9 @@ Other decisions of the owner that explain the code:
 - Rough handling shows in her mood. Stroking her head makes up for it. The gentle natures are hurt; they do not scold.
 - The shy clip answers a long press alone. Short pieces of it may be part of her own stories, the whole clip may not.
 - Six lines that a review wanted to change stay as they are. They are named in [AGENTS.md](../AGENTS.md), section 2.
-- The small puff while she stands stays as her main waiting movement. With the turns of the sword practice
-  it is an old exception to the rule about the skirt; none is added.
+- The small puff while she stands stays as her main waiting movement.
+- The rule about the skirt was too strict at first: no frame in which it moves up. The owner meant abuse, not ordinary animation.
+  Since 31 December 2026 it may swing with a movement, always over opaque tights.
 - She speaks English only. Menu and settings are in two languages.
 
 What the owner did not agree to was not built, even if it was a good idea on paper: for example a limit for being cross
@@ -107,7 +108,7 @@ Short form: [AGENTS.md](../AGENTS.md). Here is what stands behind it.
 ### Content
 
 - [ACCEPTABLE-USE.md](../ACCEPTABLE-USE.md) stands above every wish.
-- Her legs are always covered by opaque mauve tights. The skirt hangs still and stays down.
+- Her legs are always covered by opaque mauve tights. The skirt may swing with an ordinary movement, never for its own sake.
 - Lines are read once with bad will: could it be misunderstood without the picture?
 
 ### Privacy

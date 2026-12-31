@@ -19,7 +19,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 This builds `Azusa.exe` and `AzusaTest.exe` and runs `AzusaTest.exe test`. It needs:
 
 - 64-bit Windows with .NET Framework 4.x (the compiler is part of it),
-- the 40 clips in `assets\`. They are not in git; the [README](../README.md) says how to get them.
+- the 50 clips in `assets\`. They are not in git; the [README](../README.md) says how to get them.
 
 `build.ps1` stops with `Build failed`, `Test build failed` or `Checks failed`. If `Azusa.exe` is running from this folder, the
 compiler cannot replace it: work in another copy, or close her with her menu.
@@ -49,7 +49,7 @@ texts without English.
 
 ### Pictures and numbers for work on clips
 
-Clip numbers above 40 are the short movements in `Act.cs`. [CLIPS.md](CLIPS.md) says how to use the results.
+Clip numbers above 50 are the short movements in `Act.cs`. [CLIPS.md](CLIPS.md) says how to use the results.
 
 | Command | What it does |
 |---|---|

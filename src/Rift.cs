@@ -245,6 +245,8 @@ sealed class Rift : IDisposable {
 
     /// <summary>The player is dead and waits to come back.</summary>
     public volatile bool Dead;
+    /// <summary>The game says whether the player is dead. An older one does not: then nobody waits for them to come back.</summary>
+    public volatile bool TellsDead;
     /// <summary>The player's health in hundredths, or -1 when the game does not say.</summary>
     public volatile int Health = -1;
     /// <summary>The last thing the player's side took: "dragon", "elder", "baron", "herald", "grubs", "atakhan".</summary>
@@ -267,7 +269,7 @@ sealed class Rift : IDisposable {
     bool closeCall;
 
     void Forget() {
-        Dead = false; Health = -1; Objective = null; FlashKey = 0; primed = false; level = farm = 0; items.Clear();
+        Dead = false; TellsDead = false; Health = -1; Objective = null; FlashKey = 0; primed = false; level = farm = 0; items.Clear();
         flashSeen = flashUsed = recallSeen = recallTold = healedAt = revivedAt = lowSince = -1; before = -1; rising = 0; closeCall = false;
         if (keys != null) keys.Watch(false, 0);
     }
@@ -324,7 +326,7 @@ sealed class Rift : IDisposable {
 
             object deadNow;
             if (mine.TryGetValue("isDead", out deadNow) && deadNow is bool) {
-                bool dead = (bool)deadNow;
+                bool dead = (bool)deadNow; TellsDead = true;
                 if (!first && Dead && !dead) { revivedAt = now; post(Happenings.Revived); }
                 Dead = dead;
             }

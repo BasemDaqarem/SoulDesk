@@ -155,13 +155,12 @@ sealed partial class Azusa {
     /// <summary>A match is running (League of Legends says so itself): her place is sword practice beside the player.</summary>
     bool Playing { get { return events && evGame && rift != null && rift.InGame; } }
     bool clickThrough;                      // during a match clicks pass through her to the game
-    long nextDownload, nextDownloadLine, nextKillClip, nextDeathClip, nextAssist, nextObjective, nextAllyClip, nextTeamLine;
+    long nextDownload, nextDownloadLine, nextAssist, nextObjective, nextAllyClip, nextTeamLine;
 
     // ------------------------------------------------------------------ in a match
     GameKeys gameKeys;                      // the two keys, while the user allows it
     int flashChoice;                        // the key Flash is on, when the user says so: 0, GameKeys.D or GameKeys.F
     bool fallen;                            // struck down with the player, she lies on the ground until they are alive again
-    bool reviveWord;                        // the player came back while she lay there: she says so when she is on her feet
     int kills;                              // the player's kills in this match that she answered: the bow takes turns with a small gladness
     long nextBow, nextGlad, nextSmallWord, itemDue, nextRibbons, nextQuietRibbons;
     int quietLast; bool quietNext;          // the clip between two rounds of the sword, and whether one is due
@@ -838,12 +837,12 @@ sealed partial class Azusa {
         if (events && session != 2 && power == 0 && thing == 0) Clipboard(now, news, out clipAct, out clipLine);
         // In a match the small things get a word, not a clip: the sword goes on.
         bool lying = Fallen || fallen;
-        if (events && thing == Happenings.GameStart) { kills = 0; nextBow = nextGlad = itemDue = 0; fallen = reviveWord = false; quietNext = false; quietLast = 0; }
+        if (events && thing == Happenings.GameStart) { kills = 0; nextBow = nextGlad = itemDue = 0; fallen = false; quietNext = false; quietLast = 0; }
         if (events && thing == Happenings.Level) { thing = 0; int level = rift != null ? rift.ReachedLevel : 6; SmallWord(level >= 16 ? "level16" : level >= 11 ? "level11" : "level6", now); }
         else if (events && thing == Happenings.Farm) { thing = 0; SmallWord("farm", now); }
         else if (events && thing == Happenings.Survived) { thing = 0; SmallWord("survived", now); }
         // The player is alive again. On the ground she first ends her waiting and gets up; on her feet a word is all.
-        else if (events && thing == Happenings.Revived) { thing = 0; if (Fallen) reviveWord = true; else { fallen = false; if (!bubble.Active) Tell("revived"); } }
+        else if (events && thing == Happenings.Revived) { thing = 0; if (!Fallen) { fallen = false; if (!bubble.Active) Tell("revived"); } }      // on the ground she first ends her waiting: see Next
         // While she lies there with the player, what happens in the match gets a word and nothing more: she does not jump up for it.
         else if (events && lying && (thing == Happenings.Killed || thing == Happenings.Double || thing == Happenings.Streak || thing == Happenings.BigObjective || thing == Happenings.AllyKill || thing == Happenings.Ace)) {
             string words = thing == Happenings.Killed ? "kill" : thing == Happenings.Double ? "double" : thing == Happenings.Streak ? "streak" : thing == Happenings.Ace ? "ace" : thing == Happenings.AllyKill ? "ally_kill" : ObjectiveLine(true);
@@ -889,11 +888,11 @@ sealed partial class Azusa {
         // The player's death. Flash wasted first, then every third one, else she falls with them (and waits there: see Next).
         else if (events && thing == Happenings.DiedFlashed) { act = Act.Flashed; line = "died_flash"; }
         else if (events && thing == Happenings.DiedFunny) { act = Act.Tut; line = "died_funny"; }
-        else if (events && thing == Happenings.Died) { act = Act.Defeat; line = "died"; reviveWord = false; }
+        else if (events && thing == Happenings.Died) { act = Act.Defeat; line = "died"; }
         else if (events && thing == Happenings.Killed) {
             bool bow = kills++ % 2 == 0 && now >= nextBow;
             nextGlad = now + GladGapMs;
-            if (bow) { nextBow = now + BowGapMs; act = Act.Bow; } else act = Act.GladBrief;
+            if (bow) { nextBow = now + BowGapMs; act = Act.Bow; } else on = Mind.On.Kill;      // in between, the answer of her mood, as ever
             line = "kill";
         }
         else if (events && thing == Happenings.Double) { nextBow = now + BowGapMs; nextGlad = now + GladGapMs; act = Act.Bow; line = "double"; }
@@ -964,8 +963,8 @@ sealed partial class Azusa {
         }
         if (Fallen) {                           // struck down with the player: she waits on the ground until they are alive again
             if (PlayerDead) return Act.Hourglass;
-            fallen = false; reviveWord = false;
-            line = Playing ? "revived" : null;
+            fallen = false;
+            line = Playing && rift.TellsDead ? "revived" : null;        // a game that never said they were dead does not say they are back
             return Act.Idle;
         }
         if (Awaiting) {                         // an open question comes before the film, the match and her laptop
@@ -976,7 +975,8 @@ sealed partial class Azusa {
         if (lead == FocusGame) {                // a round of sword practice, a few seconds standing, and again
             if (fallen && PlayerDead) return Act.Hourglass;      // put down again, or done with a word: back to her waiting
             if (clip == Act.Fight || QuietTurn(clip)) { fightRestUntil = now + (trialDir != null ? 2500 : 3000 + random.Next(2500)); return Act.Idle; }
-            return clip == Act.Idle && now < fightRestUntil ? Act.Idle : QuietClip(now);
+            if (clip != Act.Idle) { quietNext = true; return Act.Fight; }       // after an answer: the sword, and the change comes after it
+            return now < fightRestUntil ? Act.Idle : QuietClip(now);
         }
         if (lead == FocusFilm) return Act.Watch;        // the user is watching a film: so is she, unless they put the helpers first
         if (lead == FocusHelper) return Act.Work;

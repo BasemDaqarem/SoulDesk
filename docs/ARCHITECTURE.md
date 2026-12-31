@@ -4,7 +4,7 @@ SoulDesk is one Windows program, `Azusa.exe`, written in C# 5 on .NET Framework 
 and no package: `build.ps1` compiles every file in `src/` with the compiler that ships with Windows. The same files are
 compiled twice, once as `Azusa.exe` (a window, no console) and once as `AzusaTest.exe` (a console program for the checks).
 
-Beside the program lie `assets\01.az` to `assets\40.az` (her clips) and `layout.txt` (where each frame stands in the window).
+Beside the program lie `assets\01.az` to `assets\50.az` (her clips) and `layout.txt` (where each frame stands in the window).
 
 ## Where to begin reading
 

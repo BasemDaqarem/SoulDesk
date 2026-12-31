@@ -15,7 +15,8 @@ using System.Windows.Forms;
 sealed class Agents : IDisposable {
     public const int Started = 3, Finished = 4, Failed = 5, Waiting = 6, Stopped = 7,
         Handed = 8,         // the session's turn ended, but helpers it started go on working in the background
-        Progress = 9;       // one of several helpers finished
+        Progress = 9,       // one of several helpers finished
+        Limited = 10;       // Claude's allowance is used up: the task stops, and so do its helpers, until it is given back
     const long AskMs = 25000;                    // a tool request left unanswered this long: the helper is waiting for the user
     const long StaleMs = 5 * 60 * 1000;          // a silent Claude session stops counting as busy
     const long CodexStaleMs = 20 * 60 * 1000;    // a Codex session that wrote nothing for this long was closed without a word
@@ -23,7 +24,7 @@ sealed class Agents : IDisposable {
     readonly Dictionary<string, long> wrote = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);    // file -> when it last grew
 
     /// <summary>When several things are reported in one look, the one that ends a task is told; a start is the least.</summary>
-    static int Rank(int what) { return what == Finished || what == Failed ? 4 : what == Waiting ? 3 : what == Stopped ? 2 : what == 0 ? 0 : 1; }
+    static int Rank(int what) { return what == Finished || what == Failed || what == Limited ? 4 : what == Waiting ? 3 : what == Stopped ? 2 : what == 0 ? 0 : 1; }
 
     readonly List<FileSystemWatcher> watchers = new List<FileSystemWatcher>();
     readonly Dictionary<string, long> offsets = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
@@ -34,6 +35,12 @@ sealed class Agents : IDisposable {
     static readonly byte[] endTurn = Encoding.ASCII.GetBytes("\"stop_reason\":\"end_turn\"");
     static readonly byte[] apiError = Encoding.ASCII.GetBytes("\"isApiErrorMessage\":true");
     static readonly byte[] toolUse = Encoding.ASCII.GetBytes("\"stop_reason\":\"tool_use\"");
+    // The kind of a failed request, as Claude Code names it beside the mark above: the allowance (of the plan, or of requests) is used up.
+    static readonly byte[] usedUp = Encoding.ASCII.GetBytes("\"error\":\"rate_limit\"");
+    /// <summary>The limit is told once in this time, however often a prompt runs into it again; what is written right after it (late results, notices of helpers that stopped) starts nothing for this long.</summary>
+    public long LimitTellMs = 10 * 60000, LimitHushMs = 20000;
+    readonly Dictionary<string, long> limited = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);    // file -> when it ran into the limit
+    long limitTold = long.MinValue / 2;
     // Tools that run for minutes by themselves and never ask for permission: no "waiting" after these.
     static readonly byte[][] slowTools = { Encoding.ASCII.GetBytes("\"name\":\"Agent\""), Encoding.ASCII.GetBytes("\"name\":\"Task\""), Encoding.ASCII.GetBytes("\"name\":\"Workflow\"") };
     readonly Dictionary<string, long> asked = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);    // file -> time of an unanswered tool request
@@ -421,7 +428,7 @@ sealed class Agents : IDisposable {
     }
 
     int ReadClaude(FileStream f, string path, long now) {
-        int result = 0, endAt = 0, toolAt = 0, noteAt = 0, errorAt = 0; bool ended = false, tool = false, slow = false, note = false, error = false;
+        int result = 0, endAt = 0, toolAt = 0, noteAt = 0, errorAt = 0, usedAt = 0; bool ended = false, tool = false, slow = false, note = false, error = false, used = false;
         var slowAt = new int[slowTools.Length];
         Scan(f, path, b => {
             for (int i = 0; i < slowTools.Length; i++) {
@@ -436,12 +443,24 @@ sealed class Agents : IDisposable {
             if (noteAt == notice.Length) { note = true; noteAt = 0; }
             errorAt = b == apiError[errorAt] ? errorAt + 1 : b == apiError[0] ? 1 : 0;       // it may stand far along the line, after the message itself
             if (errorAt == apiError.Length) { error = true; errorAt = 0; }
+            usedAt = b == usedUp[usedAt] ? usedAt + 1 : b == usedUp[0] ? 1 : 0;
+            if (usedAt == usedUp.Length) { used = true; usedAt = 0; }
         }, text => {
-            bool wasEnd = ended, wasTool = tool, wasSlow = slow, wasNote = note, wasError = error;
-            ended = tool = slow = note = error = false; endAt = toolAt = noteAt = errorAt = 0;
+            bool wasEnd = ended, wasTool = tool, wasSlow = slow, wasNote = note, wasError = error, wasUsed = used;
+            ended = tool = slow = note = error = used = false; endAt = toolAt = noteAt = errorAt = usedAt = 0;
             Array.Clear(slowAt, 0, slowAt.Length);
             // Conversation entries of the main thread carry "isSidechain":false near the start.
             if (text.IndexOf("\"isSidechain\":false", StringComparison.Ordinal) < 0) return 0;
+            if (wasError && wasUsed) {
+                // Nothing of this session goes on: its helpers run on the same allowance, and are not waited for.
+                active.Remove(path); running.Remove(path); asked.Remove(path); waiting.Remove(path); hold.Remove(path); quiet.Remove(path); spawned.Remove(path);
+                Team team;
+                if (teams.TryGetValue(path, out team)) { Drop(path, team); Helpers = Math.Max(0, Helpers - team.Live); }
+                limited[path] = now;
+                if (now - limitTold < LimitTellMs) return Stopped;       // told already: she only leaves her work again
+                limitTold = now;
+                return Limited;
+            }
             if (wasError) { active.Remove(path); running.Remove(path); return Failed; }
             if (wasEnd) {
                 asked.Remove(path); running.Remove(path);
@@ -458,6 +477,11 @@ sealed class Agents : IDisposable {
             }
             if (wasTool) { int kind = ToolKind(text); if (kind != 0) Doing = kind; }
             if (wasTool || user || wasNote) {
+                long since;
+                if (limited.TryGetValue(path, out since)) {
+                    if (!wasTool && now - since < LimitHushMs) return 0;
+                    limited.Remove(path);                     // a tool was asked for, or a new prompt came later: it is tried again
+                }
                 bool fresh = !active.ContainsKey(path), held = hold.Remove(path), team = held || teams.ContainsKey(path);     // a turn goes on: its end is decided when it comes
                 active[path] = now;
                 if (wasSlow) spawned.Add(path);

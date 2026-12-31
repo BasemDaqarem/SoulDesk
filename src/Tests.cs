@@ -2059,7 +2059,7 @@ static class Tests {
         Check(Azusa.Swing(times, points, 3, 1150, out vx, out vy) && Math.Abs(vx - 281 / 141.0) < .01, "two moves a moment apart after a stall do not decide it");
         foreach (string key in new[] { "morning", "noon", "evening", "night", "late", "back", "start", "done", "done5", "fail", "fail_cross", "waiting", "stroke", "heart", "annoyed", "shaken", "carry",
             "sleep", "wake", "bored", "break", "music", "battery", "plugged", "unplugged", "charged", "typing", "curious", "sit", "held", "game", "watch", "copy", "cut", "paste", "moved", "copy_line", "cut_line", "paste_pair", "paste_line", "burst", "read", "shot", "caught", "died", "died_funny", "ally_kill", "ally_died", "their_objective", "turret", "turret_lost", "aced", "kill", "streak", "ace", "assist", "objective", "objective_big", "gg", "won", "lost", "milestone",
-            "offline", "online", "drive", "download", "headphones", "speakers", "birthday", "newyear", "eid", "ramadan", "missed", "relief", "sulk", "team_on", "team_one", "team_done" }) {
+            "offline", "limit", "online", "drive", "download", "headphones", "speakers", "birthday", "newyear", "eid", "ramadan", "missed", "relief", "sulk", "team_on", "team_one", "team_done" }) {
             string line = Lines.Pick(key, new Random(1));
             Check(line != null, "a line for \"" + key + "\"");
             foreach (char c in line) Check(c < 0x0590 || c > 0x06FF, "lines are in English: " + key);
@@ -2114,6 +2114,30 @@ static class Tests {
                     File.AppendAllText(session, entry + "\"type\":\"user\",\"message\":{}}\n"); Check(wait() == Agents.Started, "a prompt starts a task");
                     File.AppendAllText(session, entry + "\"message\":{\"content\":\"" + new string('m', 900) + "\"},\"isApiErrorMessage\":true,\"type\":\"assistant\"}\n");
                     Check(wait() == Agents.Failed && !agents.Busy, "a failed request is seen wherever it says so");
+                }
+                {   // Claude's allowance is used up: not a failure of the task. It stops the session and the helpers it was waiting for.
+                    string entry = "{\"parentUuid\":\"x\",\"isSidechain\":false,", asks = entry + "\"type\":\"user\",\"message\":{}}\n",
+                        limit = entry + "\"message\":{\"content\":\"" + new string('m', 900) + "\"},\"error\":\"rate_limit\",\"isApiErrorMessage\":true,\"type\":\"assistant\"}\n",
+                        helpers = Path.Combine(session.Substring(0, session.Length - ".jsonl".Length), "subagents");
+                    Directory.CreateDirectory(helpers);
+                    File.WriteAllText(Path.Combine(helpers, "agent-limit.meta.json"), "{}"); File.WriteAllText(Path.Combine(helpers, "agent-limit.jsonl"), "{}\n");
+                    File.AppendAllText(session, asks); Check(wait() == Agents.Started, "a prompt before the limit");
+                    File.AppendAllText(session, entry + "\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Agent\"}],\"stop_reason\":\"tool_use\"},\"type\":\"assistant\"}\n");
+                    File.AppendAllText(session, entry + "\"message\":{\"content\":[],\"stop_reason\":\"end_turn\"},\"type\":\"assistant\"}\n");
+                    int handed = 0; for (int i = 0; i < 80 && handed == 0; i++) { Thread.Sleep(50); handed = agents.Poll(now += 400); }
+                    Check(handed == Agents.Handed && agents.Busy && agents.Helpers == 1, "its turn ends while a helper works on (" + handed + ", " + agents.Helpers + ")");
+                    File.AppendAllText(session, limit);
+                    Check(wait() == Agents.Limited && !agents.Busy && agents.Helpers == 0, "the used-up allowance is told as that, and its helpers are not waited for");
+                    File.AppendAllText(session, asks);
+                    Check(wait() == 0 && !agents.Busy, "what is written right after the limit starts nothing");
+                    now += agents.LimitHushMs;
+                    File.AppendAllText(session, asks); Check(wait() == Agents.Started, "a prompt later is tried again");
+                    File.AppendAllText(session, limit); Check(wait() == Agents.Stopped && !agents.Busy, "running into the limit again soon after is not told twice");
+                    now += agents.LimitTellMs;
+                    File.AppendAllText(session, asks); Check(wait() == Agents.Started, "a prompt much later");
+                    File.AppendAllText(session, limit); Check(wait() == Agents.Limited && !agents.Busy, "and the limit is told again");
+                    Directory.Delete(helpers, true);
+                    now += agents.LimitHushMs;      // the checks after this one write to the same session
                 }
                 {   // Half a line at the end of a file is no answer to a question.
                     string asking = Path.Combine(codex, "rollout-ask.jsonl"), line = "{\"timestamp\":\"2026-01-01T00:00:00Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"";

@@ -154,6 +154,7 @@ sealed partial class Azusa {
     const string UserEntry = "\"type\":\"user\",\"message\":{}}";
     const string EndEntry = "\"message\":{\"content\":[],\"stop_reason\":\"end_turn\"},\"type\":\"assistant\"}";
     const string ErrorEntry = "\"isApiErrorMessage\":true,\"type\":\"assistant\"}";
+    const string LimitEntry = "\"error\":\"rate_limit\",\"isApiErrorMessage\":true,\"type\":\"assistant\"}";
     const string StopEntry = "\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"[Request interrupted by user]\"}]}}";
 
     static readonly string[] pulls = { "a slow level pull", "a long pull with a sinking hand", "a long pull with a rising hand", "a pull that starts on a slight slant and then goes level", "a turn round in the middle",
@@ -787,6 +788,16 @@ sealed partial class Azusa {
         Entry(ErrorEntry);
         foreach (int w in Wait("the task fails: she is sorry or cross", () => ((Fits(Mind.On.Failed) && said == "fail") || (clip == Act.Scold && said == "fail_cross")) && !agents.Busy, 4000)) yield return w;
         yield return 800;
+        Entry(UserEntry);
+        foreach (int w in Wait("a task starts that will run into Claude's limit, and she sits at her work", () => agents.Busy && clip == Act.Work, 20000)) yield return w;
+        said = null;
+        Entry(LimitEntry);
+        foreach (int w in Wait("Claude's allowance is used up: she gets up from her work and says so", () => Fits(Mind.On.Limit) && said == "limit" && !agents.Busy, 4000)) yield return w;
+        Entry(UserEntry);
+        yield return 2500;
+        Expect("what is written right after the limit does not sit her down again", !agents.Busy && clip != Act.Work);
+        foreach (int w in Wait("after it she stands", () => clip == Act.Idle, 16000)) yield return w;
+        yield return (int)agents.LimitHushMs;
         Entry(UserEntry);
         foreach (int w in Wait("a third task starts", () => agents.Busy, 4000)) yield return w;
         yield return 1200;

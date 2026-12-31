@@ -102,8 +102,8 @@ Code: `Agents.cs`. Switch: "Follows Claude Code and Codex".
 
 - Both programs write session files on your disk: Codex under `.codex/sessions`, Claude Code under `.claude/projects` in your
   user folder, or where `CODEX_HOME` and `CLAUDE_CONFIG_DIR` point. She reads what is added to them.
-- She looks for marks: a task started, ended, failed, was stopped, waits for permission; and which tool is in use (such as
-  Edit or Bash).
+- She looks for marks: a task started, ended, failed, ran into Claude's limit, was stopped, waits for permission; and
+  which tool is in use (such as Edit or Bash).
 - To find the marks, every new line has to pass through the program, and with it the text of your conversation. The first 400
   characters of a line are held until the line ends, the bytes in a buffer of 64 KB that the next reading writes over. The
   text is not evaluated, kept on the disk, logged or sent.

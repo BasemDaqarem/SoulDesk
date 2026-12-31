@@ -216,6 +216,7 @@ static class Lines {
         { "plugged", new[] { "Power's back \u2661", "Charging. Thank you!", "Ahh, power \u2661" } },
         { "unplugged", new[] { "Aww... we're on battery now.", "Unplugged... I'll go easy.", "The charger's gone... okay." } },
         { "charged", new[] { "Fully charged!", "Battery is full!", "All charged up!" } },
+        { "limit", new[] { "Claude hit its limit... break time!", "Claude is out of turns. We wait a bit.", "The limit is reached. It comes back soon!", "No more Claude for now... let's rest.", "Claude needs a rest. So do we!", "Limit reached! Back when it resets." } },
         { "offline", new[] { "We're offline...", "The internet is gone!", "No internet... hmm.", "Offline? I'll wait." } },
         { "online", new[] { "Back online!", "The internet is back!", "We're connected again!", "Yay, online again!" } },
         { "drive", new[] { "Ooh, a new drive!", "What's on that drive?", "A drive! Hello there." } },
@@ -318,6 +319,10 @@ static class Lines {
         { "unplugged.low", new[] { "Unplugged too, huh...", "On battery... I know the feeling." } },
         { "unplugged.sleepy", new[] { "On battery... just like me.", "Unplugged... slowly now..." } },
         { "unplugged.cross", new[] { "Hmph. Now the charger's gone.", "No charger. Wonderful. Hmph." } },
+        { "limit.low", new[] { "Claude's limit is used up... it got quiet.", "No more Claude for now... I'll wait with you." } },
+        { "limit.sleepy", new[] { "The limit is reached... a good time to rest.", "Claude is resting... nap till it resets?" } },
+        { "limit.bored", new[] { "The limit already?! What do we do now?", "Claude is out of turns?! So dull." } },
+        { "limit.cross", new[] { "The limit. Of course.", "Out of turns. Right now, too." } },
         { "offline.low", new[] { "Even the internet left...", "No internet... it got so quiet." } },
         { "offline.sleepy", new[] { "No internet... a good time to rest.", "Offline... the internet's napping." } },
         { "offline.bored", new[] { "No internet?! Now it's really dull.", "Offline?! What do we do now?" } },
@@ -567,7 +572,7 @@ static class Lines {
     // Moments whose plain lines fit a low feeling too: with only a line or two written for it, they are mixed in, so that a
     // long spell of one mood does not repeat itself. The rest of the plain lines are merry, and stay out of a low mood. When she
     // is cross nothing is mixed in at all: her face says one thing, and a friendly line would say another.
-    static readonly string[] plainFits = { "back", "start", "fail", "waiting", "work_write", "work_run", "work_read", "work_any", "work_typing", "offline", "unplugged",
+    static readonly string[] plainFits = { "back", "start", "fail", "waiting", "work_write", "work_run", "work_read", "work_any", "work_typing", "offline", "limit", "unplugged",
         "charged", "curious", "break", "late", "read", "watch_mid", "relief" };
     /// <summary>For the trial, which checks the colour of a line: nothing is mixed in.</summary>
     internal static bool AlwaysToned;

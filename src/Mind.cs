@@ -1183,9 +1183,9 @@ sealed class Mind {
     /// <summary>What she answers: one row each in the table.</summary>
     public static class On {
         public const int Done = 0, Failed = 1, Two = 2, Three = 3, One = 4, Stroke = 5, Music = 6, GoodNews = 7, BadNews = 8, NewThing = 9,
-            Kill = 10, Streak = 11, Team = 12, Won = 13, Lost = 14, Funny = 15, Back = 16, Count = 17;
+            Kill = 10, Streak = 11, Team = 12, Won = 13, Lost = 14, Funny = 15, Back = 16, Limit = 17, Count = 18;
         public static readonly string[] English = { "task done", "task failed", "two taps", "three taps", "one tap", "stroke", "music", "good news", "bad news", "new thing",
-            "kill", "streak", "team", "won", "died or lost", "died again", "welcome back" };
+            "kill", "streak", "team", "won", "died or lost", "died again", "welcome back", "limit reached" };
     }
 
     static int[] P(params int[] clips) { return clips; }
@@ -1210,7 +1210,9 @@ sealed class Mind {
         new[] { P(Act.Victory, Act.Dance, Act.Thrilled), P(Act.Victory, Act.Thrilled), P(Act.Glad, Act.Cheer), P(Act.Glad), P(Act.Cheer), P(Act.Cheer) },
         new[] { P(Act.Error), P(Act.Error), P(Act.Sulk), P(Act.Sigh), P(Act.Scold), P(Act.Sulk) },
         new[] { P(Act.Laugh), P(Act.Laugh), P(Act.Chuckle), P(Act.Chuckle), P(Act.Chuckle), P(Act.Chuckle) },
-        new[] { P(Act.Glad), P(Act.Greet), P(Act.Glad), P(Act.GreetBrief), P(Act.Away), P(Act.Glance) } };
+        new[] { P(Act.Glad), P(Act.Greet), P(Act.Glad), P(Act.GreetBrief), P(Act.Away), P(Act.Glance) },
+        // Claude's allowance is used up: she is sad about it whatever her mood, and cross with nobody.
+        new[] { P(Act.Downcast, Act.Tearful, Act.Sulk), P(Act.Downcast, Act.Tearful, Act.Sulk), P(Act.Downcast, Act.Tearful, Act.Sulk), P(Act.Downcast, Act.Tearful, Act.Sulk), P(Act.Downcast, Act.Tearful, Act.Sulk), P(Act.Downcast, Act.Tearful, Act.Sulk) } };
     readonly int[] answered = new int[On.Count];       // the answer she gave last to each kind of event
 
     /// <summary>The clips she may answer this with, in this group of feelings.</summary>

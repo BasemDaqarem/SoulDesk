@@ -251,7 +251,7 @@ sealed partial class Azusa {
     internal static readonly System.Collections.Generic.Dictionary<string, int> feltBy = new System.Collections.Generic.Dictionary<string, int> {
         { "back", Mind.Ev.Back }, { "missed", Mind.Ev.Back }, { "held", Mind.Ev.Held }, { "waiting", Mind.Ev.Waiting }, { "music", Mind.Ev.Music }, { "watch", Mind.Ev.Video },
         { "drive", Mind.Ev.Small }, { "headphones", Mind.Ev.Small }, { "speakers", Mind.Ev.Small }, { "read", Mind.Ev.Small }, { "copy", Mind.Ev.Small }, { "cut", Mind.Ev.Small }, { "shot", Mind.Ev.Small },
-        { "download", Mind.Ev.Good }, { "plugged", Mind.Ev.Good }, { "charged", Mind.Ev.Good }, { "online", Mind.Ev.Good }, { "offline", Mind.Ev.Bad }, { "unplugged", Mind.Ev.Bad }, { "battery", Mind.Ev.Battery },
+        { "download", Mind.Ev.Good }, { "plugged", Mind.Ev.Good }, { "charged", Mind.Ev.Good }, { "online", Mind.Ev.Good }, { "offline", Mind.Ev.Bad }, { "limit", Mind.Ev.Bad }, { "unplugged", Mind.Ev.Bad }, { "battery", Mind.Ev.Battery },
         { "game", Mind.Ev.GameStart }, { "kill", Mind.Ev.Kill }, { "ally_kill", Mind.Ev.AllyKill }, { "streak", Mind.Ev.Big }, { "ace", Mind.Ev.Big }, { "objective_big", Mind.Ev.Big },
         { "died", Mind.Ev.Died }, { "died_funny", Mind.Ev.DiedFunny }, { "aced", Mind.Ev.Aced }, { "won", Mind.Ev.Won }, { "lost", Mind.Ev.Lost }, { "gg", Mind.Ev.Ended },
         { "birthday", Mind.Ev.Special }, { "newyear", Mind.Ev.Special }, { "eid", Mind.Ev.Special }, { "ramadan", Mind.Ev.Special } };
@@ -624,8 +624,8 @@ sealed partial class Azusa {
         // she is free again: a finished task is still celebrated, a plugged charger still noticed.
         if (heldEvt == Agents.Waiting && !agents.Asking) heldEvt = 0;           // answered meanwhile
         if (evt == Agents.Waiting || heldEvt == Agents.Waiting) heldAsk = true;
-        bool kept = heldEvt == Agents.Finished || heldEvt == Agents.Failed;
-        if (evt == 0 || (kept && evt != Agents.Finished && evt != Agents.Failed)) evt = heldEvt;
+        bool kept = Closing(heldEvt);
+        if (evt == 0 || (kept && !Closing(evt))) evt = heldEvt;
         if (power != 0) heldPower = 0;          // the newer news of the same thing
         if (thing != 0 && (hiddenByQuiet || SameKind(thing, heldThing))) heldThing = 0;
         if (session != 2 && (!answering || hiddenByQuiet)) {       // the hello, or the news of a task, is shown to its end first
@@ -639,7 +639,7 @@ sealed partial class Azusa {
         // (The end of a match is the exception: its result brings her out over the closing screen.)
         bool result = thing == Happenings.Won || thing == Happenings.Lost;
         if (InHand || locked || (hiddenByQuiet && !result)) {
-            if (evt == Agents.Finished || evt == Agents.Failed || evt == Agents.Waiting) heldEvt = evt;       // a question asked meanwhile is still open afterwards
+            if (Closing(evt) || evt == Agents.Waiting) heldEvt = evt;       // a question asked meanwhile is still open afterwards
             if (!hiddenByQuiet || locked) { if (power != 0) heldPower = power; if (thing != 0) heldThing = thing; }
             lastIdle = idle;
             return true;
@@ -648,13 +648,16 @@ sealed partial class Azusa {
         if (heldAsk) {
             heldAsk = false;
             if (agents.Asking) {
-                if (evt != Agents.Finished && evt != Agents.Failed) evt = Agents.Waiting;
+                if (!Closing(evt)) evt = Agents.Waiting;
                 else { awaitSince = clock.ElapsedMilliseconds; nextAwaitLine = 0; }      // the celebration first; then she sits down with the question (see Next)
             }
         }
         if (evt == 0 && power != 0 && thing != 0 && thing < Happenings.GameStart) { heldThing = thing; thing = 0; }       // one after the other
         return false;
     }
+
+    /// <summary>The news that closes a task: it is done, it failed, or the helper's allowance is used up.</summary>
+    static bool Closing(int evt) { return evt == Agents.Finished || evt == Agents.Failed || evt == Agents.Limited; }
 
     /// <summary>Two pieces of news about the same thing: the newer one is the one that counts.</summary>
     static bool SameKind(int a, int b) {
@@ -672,6 +675,8 @@ sealed partial class Azusa {
             return;
         }
         if (evt == Agents.Stopped) { if (!Telling && clip != Rest()) Play(Rest(), null); return; }     // helpers may still be at work in the background: then she stays at hers
+        // Claude's allowance is used up: nobody's fault. She gets up from her work, sad, and says so.
+        if (evt == Agents.Limited) { Answer(mind.Answer(Mind.On.Limit, now), "limit"); answering = true; return; }
         if (evt == Agents.Finished) { finished++; if (idle > 60000 && !Watching && !filming) missed++; }     // watching a film without a touch is not being away
         int answer = mind.TaskEvent(evt, finished, now);
         bool party = answer == Act.Dance && finished % 5 == 0;

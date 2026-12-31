@@ -295,6 +295,9 @@ feelings (`Mind.Side`):
 A cell is a small pool of clips. `Pick` prefers what fits her and what she did not just do. Of two clips the last one is not
 given again. An empty cell means: a word is enough.
 
+The row `Limit` (Claude's limit is reached) is the same in every column: she is sad about it whatever her mood, and cross
+with nobody.
+
 Some answers have rules of their own: `Tap` (nature, part of the figure, patience), `Stroke` and `Welcome` (a second half,
 `Then`), and `TaskEvent` (every third and fifth task, relief after a failure).
 

@@ -25,7 +25,7 @@ clips.
 |---|---|
 | `About.cs` | name and version that Windows shows for the program |
 | `Act.cs` | the clips by number and name; `pieces`, the short movements cut out of them; `Range`, `Loop`, `Swing`, `Skip`: which frames are played |
-| `Agents.cs` | follows the session files of Codex and Claude Code: started, finished, failed, waiting, stopped, helpers in the background |
+| `Agents.cs` | follows the session files of Codex and Claude Code: started, finished, failed, limit reached, waiting, stopped, helpers in the background |
 | `Ambient.cs` | sound level, video running, charger and battery, typing rhythm, how long the user has been at work |
 | `Azusa.cs` (partial) | the window: `Main`, start and end, `Tick`, the playhead, drawing, size and place, saving; snapshots and the demonstration |
 | `Behaviour.cs` (partial) | what she decides: reactions, stories, how often she talks, films, copy and paste, being left alone, walking |
@@ -158,6 +158,11 @@ Of each new line only marks are looked at: its kind, how the turn ended, and the
 - Codex: `ReadCodex` looks for `task_started`, `task_complete`, `turn_aborted`, `error` and the two approval requests. Side
   threads that Codex opens for itself are left out (`Thread`).
 - Claude Code: `ReadClaude` looks for prompts, tool requests, the end of a turn, errors and interruptions.
+- Claude's limit: a failed request that Claude Code marks `"error":"rate_limit"` is not a failed task but `Limited`. The
+  session and the helpers it was waiting for stop counting as busy at once, so she gets up from her laptop, and she says
+  that the limit is reached, with a sad answer of its own (`Mind.On.Limit`, the lines "limit"). It is told once in ten
+  minutes (`LimitTellMs`); a prompt that runs into it again only ends her work. What is written in the 20 seconds after
+  it starts nothing (`LimitHushMs`). Codex is not covered: its error entry does not say what kind it is.
 - Helpers in the background: when a turn ends while its helpers still work, she stays at her laptop. Their marker files and
   sizes are looked at, not their text (`Team`, `Live`, `Look`). There is one celebration for the whole job.
 - A silent session stops counting as busy after a time (`StaleMs`, `CodexStaleMs`, `ToolMs`).

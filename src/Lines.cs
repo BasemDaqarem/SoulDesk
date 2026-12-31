@@ -570,6 +570,8 @@ static class Lines {
         { "self_fold", new[] { "Arms folded. Grumpy zone.", "I'm a grumpy pretzel.", "My arms are in a bad mood too." } },
         { "self_melt", new[] { "Okay... the cup is winning.", "It's hard to sulk with a warm cup." } },
         { "self_hands", new[] { "Holding hands with myself. It helps.", "My hands keep each other company." } },
+        { "self_hand", new[] { "Hm? My hand feels empty...", "Wasn't I holding a sword just now?", "No sword today? Strange...", "My hand wants to play a match!" } },
+        { "self_tense", new[] { "Ooh... what happens next?", "I can't look away...", "Come on, come on...", "Careful, careful... yes!" } },
         { "self_clap", new[] { "Clap, clap, clap! No reason at all!", "A round of applause for today!" } },
         { "self_burst", new[] { "I'm so happy I could pop!", "Too much joy! I need a bigger smile!" } },
     };

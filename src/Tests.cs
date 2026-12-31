@@ -870,10 +870,10 @@ static class Tests {
         int[] allowed = { Act.Bored, Act.Coffee, Act.Butterfly, Act.Sit, Act.Curious, Act.Dance, Act.Joke, Act.Read, Act.Mirror, Act.Glad, Act.Heart, Act.Laugh, Act.Work, Act.Victory, Act.Cheer, Scenes.Walk,
             Act.Glance, Act.Hair, Act.Tilt, Act.Pleased, Act.Warm, Act.Startled, Act.Bashful, Act.Wink, Act.Aside, Act.Chuckle, Act.CuriousBrief, Act.DanceBrief, Act.PatBrief, Act.GladBrief, Act.GreetBrief,
             Act.Sulk, Act.Pout, Act.Away, Act.Puzzled, Act.Tearful, Act.Sigh, Act.Stare, Act.Perch, Act.CoffeeQuiet, Act.ReadQuiet, Act.ReadAmused, Act.Quiet, Act.Longing, Act.Drowsy,
-            Act.Breath, Act.Huff, Act.Dull, Act.Downcast, Act.Folded, Act.Sorrow, Act.Contented, Act.Giggle, Act.Demure, Act.Thrilled };
+            Act.Breath, Act.Huff, Act.Dull, Act.Downcast, Act.Folded, Act.Sorrow, Act.Contented, Act.Giggle, Act.Demure, Act.Thrilled, Act.EmptyHand, Act.Tense };
         int[] stool = { Act.Bored, Act.Tearful, Act.Sigh, Act.Stare };
         // Merry by themselves, or smiling: none of them in a story for a low feeling. (Written out here again: the list in Scenes is what is being checked.)
-        int[] merry = { Act.Contented, Act.Giggle, Act.Demure, Act.Thrilled, Act.Joke, Act.Dance, Act.Glad, Act.Heart, Act.Laugh, Act.Victory, Act.Cheer, Act.Butterfly, Act.Wink, Act.Chuckle, Act.GladBrief, Act.DanceBrief, Act.GreetBrief, Act.Pleased, Act.Mirror, Act.Coffee, Act.Read, Act.ReadAmused, Act.Curious, Act.Sit, Act.Perch, Act.Tilt };
+        int[] merry = { Act.Contented, Act.Giggle, Act.Demure, Act.Thrilled, Act.EmptyHand, Act.Tense, Act.Joke, Act.Dance, Act.Glad, Act.Heart, Act.Laugh, Act.Victory, Act.Cheer, Act.Butterfly, Act.Wink, Act.Chuckle, Act.GladBrief, Act.DanceBrief, Act.GreetBrief, Act.Pleased, Act.Mirror, Act.Coffee, Act.Read, Act.ReadAmused, Act.Curious, Act.Sit, Act.Perch, Act.Tilt };
         var perFamily = new int[Mind.Family.Count]; var open = new int[Mind.Family.Count];
         var names = new System.Collections.Generic.HashSet<string>();
         var titles = new System.Collections.Generic.HashSet<string>(); var spoken = new System.Collections.Generic.HashSet<string>();

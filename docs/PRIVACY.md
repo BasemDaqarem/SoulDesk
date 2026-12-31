@@ -132,7 +132,7 @@ box for it, which is ticked; without the setup it is off until you turn it on.
 
 ### League of Legends
 
-Code: `Rift.cs`. Switch: "League of Legends" (the same as "League of Legends matches" on the page Focus).
+Code: `Rift.cs`. Switch: "Match events" under League of Legends (the same as "League of Legends matches" on the page Focus).
 
 - Every eight seconds she asks Windows whether the game's program is running. Only then does she connect: once a second, to
   the list of events the game itself offers on this computer (Riot's Live Client Data).
@@ -144,7 +144,7 @@ Code: `Rift.cs`. Switch: "League of Legends" (the same as "League of Legends mat
 
 ### Two keys during a match
 
-Code: `GameKeys.cs`. Switch: "The Flash joke and the recall ribbons" (below "League of Legends"; on unless you turn it off).
+Code: `GameKeys.cs`. Switch: "Flash and Recall keys" (below "Match events", under League of Legends; on unless you turn it off).
 
 - Only while a match runs, forty times a second, she asks Windows whether two keys are down: the one Flash is on (D or F;
   none if you did not take Flash) and B, the key that takes you home. There is no keyboard hook for this, so no other key
@@ -152,7 +152,7 @@ Code: `GameKeys.cs`. Switch: "The Flash joke and the recall ribbons" (below "Lea
   Shift (she asks about those three to know).
 - **Why.** Flash used and dead a few seconds later is her favourite joke, and on your way home she dances with her ribbons.
 - **Kept.** In memory only: the time of the last press of each of the two, until the match is over. No key is written down.
-- **Turned off.** Nothing asks about these keys. With "League of Legends" off, the same.
+- **Turned off.** Nothing asks about these keys. With "Match events" off, the same.
 
 ### Whether you are there
 

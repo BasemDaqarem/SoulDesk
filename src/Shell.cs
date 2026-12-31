@@ -12,20 +12,40 @@ sealed partial class Azusa {
     NotifyIcon tray;
     MoodPanel panel;
 
+    /// <summary>The list of the menu a clip stands in: 0 everyday, 1 joy and play, 2 work, 3 quiet and sad, 4 the match, 5 and 6 the short movements.</summary>
+    internal static int Kind(int clip) {
+        if (clip > Act.Files) {
+            int from = Act.Source(clip);
+            return clip > Act.GreetBrief && (from == Act.Error || from == Act.Scold || from == Act.Think || from == Act.Bored || from == Act.Faces) ? 6 : 5;
+        }
+        switch (clip) {
+            case Act.Celebrate: case Act.Heart: case Act.Greet: case Act.Dance: case Act.Joke: case Act.Pat: case Act.Cheer: case Act.Laugh: case Act.Glad:
+            case Act.Victory: case Act.Thrilled: case Act.Sweets: case Act.Butterfly: return 1;
+            case Act.Work: case Act.Think: case Act.Error: case Act.Copy: case Act.Paste: case Act.Read: case Act.Watch: return 2;
+            case Act.Scold: case Act.Bored: case Act.Sleep: case Act.Wake: case Act.Shy: case Act.Longing: case Act.Drowsy: case Act.Faces: case Act.Folded: case Act.Sorrow: return 3;
+            case Act.Fight: return 4;
+        }
+        return clip >= Act.Flashed ? 4 : 0;
+    }
+
     void BuildMenu() {
         // Her face is cut out of a film the first time the menu is opened, and kept (the settings window uses the same one).
         var list = new PetMenu(() => faceArt ?? (faceArt = SettingsWindow.Portrait(clips[Act.Greet], 256, scratch)), () => MoodPanel.Word(mind, Working, asleep));
         menu = list;
         moodLine = list.Add(Tongue.T("لوحة المزاج"), PetMenu.Heart, delegate { TogglePanel(moodLine); });
 
-        ToolStripMenuItem actions = list.Add(Tongue.T("الحركات"), PetMenu.Star, null), brief = new ToolStripMenuItem(Tongue.T("حركات قصيرة"));      // the short movements have a list of their own: one list of all would not fit on the screen
+        // Fifty clips and thirty short movements in one list would not fit on the screen, and nobody finds anything in it: by kind.
+        ToolStripMenuItem actions = list.Add(Tongue.T("الحركات"), PetMenu.Star, null);
+        string[] kinds = { "يومية", "فرح ولعب", "عمل وتركيز", "هدوء وحزن", "League of Legends", "لمحات مرحة", "لمحات هادئة" };
+        var lists = new ToolStripMenuItem[kinds.Length];
+        for (int i = 0; i < kinds.Length; i++) { lists[i] = new ToolStripMenuItem(Tongue.T(kinds[i])); actions.DropDownItems.Add(lists[i]); if (i == 4) actions.DropDownItems.Add(new ToolStripSeparator()); }
         for (int i = 1; i <= Act.Count; i++) {
             int k = i;
             if (k == Act.Drag) continue;
-            (k > Act.Files ? brief : actions).DropDownItems.Add(Tongue.Cap(Act.Names[k]), null, delegate { asleep = false; Play(k, null); if (k == Act.Sleep) sleptAt = clock.ElapsedMilliseconds; });
+            lists[Kind(k)].DropDownItems.Add(Tongue.Cap(Act.Names[k]), null, delegate { asleep = false; Play(k, null); if (k == Act.Sleep) sleptAt = clock.ElapsedMilliseconds; });
         }
-        actions.DropDownItems.Add(brief);
-        list.Dress(brief); list.Dress(actions);
+        foreach (ToolStripMenuItem one in lists) list.Dress(one);
+        list.Dress(actions);
 
         list.Add(Tongue.T("الإعدادات…"), PetMenu.Gear, delegate { ShowSettings(); });
         list.Add(Tongue.English ? "العربية" : "English", PetMenu.Globe, delegate { SetLanguage(!Tongue.English); });        // the other one, in its own words: found by someone who cannot read this one
@@ -268,9 +288,10 @@ sealed partial class Azusa {
                 Pref.Toggle("النسخ واللصق والقراءة", "تنسخ معك، تلصق معك، وتقرأ كتابها بجانبك ما دام ملف PDF أو Word مفتوحاً", () => evClip, v => { evClip = v; SetEvents(events); Changed(); }).When(reacting),
                 Pref.Toggle("الكتابة", "تجلس تعمل بجانبك حين تكتب متواصلاً", () => evTyping, v => { evTyping = v; Changed(); }).When(reacting),
                 Pref.Toggle("الشاحن والشبكة والأجهزة", "الشاحن، انقطاع الإنترنت، USB، السماعات، انتهاء تنزيل", () => evDevice, v => { evDevice = v; Changed(); }).When(reacting),
-                Pref.Toggle("League of Legends", "القتل والموت والأهداف، ورقصة النصر عند الفوز، والحزن عند الخسارة", () => evGame, v => { evGame = v; SetEvents(events); Changed(); }).When(reacting),
-                Pref.Toggle("مزحة الفلاش وشرايط الريكول", "أثناء المباراة فقط تنظر إلى زرّين: زر الفلاش وزر B. لا تحفظ إلا وقت آخر ضغطة لكل منهما", () => evKeys, v => { evKeys = v; SetEvents(events); Changed(); }).When(() => events && evGame),
-                Pref.Among("زر الفلاش", new[] { "تلقائي", "D", "F" }, () => flashChoice == GameKeys.D ? 1 : flashChoice == GameKeys.F ? 2 : 0, v => { flashChoice = v == 1 ? GameKeys.D : v == 2 ? GameKeys.F : 0; SetEvents(events); Changed(); }).When(() => events && evGame && evKeys),
+                Pref.Group("League of Legends"),
+                Pref.Toggle("أحداث المباراة", "القتل والموت والأهداف والأبراج، القوس والجرعة والدرع، ورقصة النصر عند الفوز", () => evGame, v => { evGame = v; SetEvents(events); Changed(); }).When(reacting),
+                Pref.Toggle("زرّا Flash و Recall", "أثناء المباراة فقط: تمزح عند فلاش ضائع وترقص وأنت عائد للقاعدة. لا يُحفظ أي زر", () => evKeys, v => { evKeys = v; SetEvents(events); Changed(); }).When(() => events && evGame),
+                Pref.Among("زر Flash", new[] { "تلقائي", "D", "F" }, () => flashChoice == GameKeys.D ? 1 : flashChoice == GameKeys.F ? 2 : 0, v => { flashChoice = v == 1 ? GameKeys.D : v == 2 ? GameKeys.F : 0; SetEvents(events); Changed(); }).When(() => events && evGame && evKeys),
                 Pref.Group("مناسبات"),
                 Pref.Do("عيد ميلادي…", "اليوم الذي تهنّئك فيه", delegate { AskBirthday(); Occasion(); })),
             new PrefPage("النظام", PrefPage.Gear, "اللغة والتشغيل والإيقاف.",
@@ -284,7 +305,7 @@ sealed partial class Azusa {
             new PrefPage("الخصوصية", PrefPage.Shield, "ما تنظر إليه أزوسا على جهازك، وما لا تنظر إليه أبداً.",
                 Pref.Group("لوحة المفاتيح"),
                 Pref.Say("ترصد اختصارات النسخ والقص واللصق فقط: يمرّر ويندوز إليها كل ضغطة لهذا الغرض، فتتجاهل غيرها في لحظتها. وتعرف أنك تكتب من توقيت آخر إدخال، لا من المفاتيح. لا تقرأ ما تكتبه، ولا تحفظه، ولا ترسله. إطفاء «النسخ واللصق والقراءة» في صفحة التفاعلات يزيل رصد المفاتيح كلياً، وإطفاء «الكتابة» يوقف ملاحظة أنك تكتب؛ ويبقى توقيت آخر إدخال مستعملاً لتعرف هل أنت موجود."),
-                Pref.Say("في مباراة League of Legends، وما دامت المباراة جارية فقط، تسأل ويندوز عن زرّين: الزر الذي عليه الفلاش (D أو F) وزر B. تحفظ في الذاكرة وقت آخر ضغطة لكل منهما حتى تنتهي المباراة، ولا شيء غير ذلك. إطفاء «مزحة الفلاش وشرايط الريكول» في صفحة التفاعلات يوقف ذلك كلياً."),
+                Pref.Say("في مباراة League of Legends، وما دامت المباراة جارية فقط، تسأل ويندوز عن زرّين: الزر الذي عليه الفلاش (D أو F) وزر B. تحفظ في الذاكرة وقت آخر ضغطة لكل منهما حتى تنتهي المباراة، ولا شيء غير ذلك. إطفاء «زرّا Flash و Recall» في صفحة التفاعلات يوقف ذلك كلياً."),
                 Pref.Group("الحافظة"),
                 Pref.Say("تعرف أن شيئاً نُسخ وهل هو نص أو صورة لتختار ردّها. لا تفتح محتواه ولا تحفظه ولا ترسله."),
                 Pref.Group("النوافذ"),

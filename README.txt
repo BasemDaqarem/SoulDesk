@@ -68,7 +68,7 @@ Privacy
   Turning off "Copying, pasting and reading" stops the watching altogether.
   During a League of Legends match, and only then, she also asks Windows about two keys: the one Flash is on (D or F)
   and B. She keeps the time of the last press of each until the match is over, nothing else.
-  Turning off "The Flash joke and the recall ribbons" stops that.
+  Turning off "Flash and Recall keys" (settings, League of Legends) stops that.
   Window titles are read only to know the kind of what is in front of you or fills the screen: a document, a film, a game, a call. Not recorded.
   Sound: only whether something is playing and how loud, never the sound itself. Downloads: only that a file is complete, from
   its name in the Downloads folder; the file is not opened and its name not kept.

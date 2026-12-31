@@ -128,7 +128,7 @@ static class Tests {
         Check(got.Count == 3 && got[0] == Happenings.Died && got[1] == Happenings.DiedFunny && got[2] == Happenings.Died, "the third death is the one she laughs at");
         got.Clear();
         game.Kill("azu", "Foe", null); game.Add("Multikill", "\"KillerName\":\"Azu\",\"KillStreak\":2"); rift.Poll();
-        Check(got.Count == 1 && got[0] == Happenings.Streak, "a kill and its double kill in one second are one thing, the bigger one");
+        Check(got.Count == 1 && got[0] == Happenings.Double, "a kill and its double kill in one second are one thing, the bigger one");
         got.Clear();
         game.Add("DragonKill", "\"DragonType\":\"Fire\",\"Stolen\":\"False\",\"KillerName\":\"Friend\",\"Assisters\":[]"); rift.Poll();
         game.Add("DragonKill", "\"DragonType\":\"Elder\",\"Stolen\":\"False\",\"KillerName\":\"Friend\",\"Assisters\":[]"); rift.Poll();
@@ -2059,7 +2059,7 @@ static class Tests {
         Check(Azusa.Swing(times, points, 3, 1150, out vx, out vy) && Math.Abs(vx - 281 / 141.0) < .01, "two moves a moment apart after a stall do not decide it");
         foreach (string key in new[] { "morning", "noon", "evening", "night", "late", "back", "start", "done", "done5", "fail", "fail_cross", "waiting", "stroke", "heart", "annoyed", "shaken", "carry",
             "sleep", "wake", "bored", "break", "music", "battery", "plugged", "unplugged", "charged", "typing", "curious", "sit", "held", "game", "watch", "copy", "cut", "paste", "moved", "copy_line", "cut_line", "paste_pair", "paste_line", "burst", "read", "shot", "caught", "died", "died_funny", "ally_kill", "ally_died", "their_objective", "turret", "turret_lost", "aced", "kill", "streak", "ace", "assist", "objective", "objective_big", "gg", "won", "lost", "milestone",
-            "offline", "limit", "online", "drive", "download", "headphones", "speakers", "birthday", "newyear", "eid", "ramadan", "missed", "relief", "sulk", "team_on", "team_one", "team_done" }) {
+            "offline", "limit", "died_flash", "double", "revived", "recall", "healed", "item", "level6", "level11", "level16", "farm", "survived", "objective_dragon", "objective_elder", "objective_baron", "objective_herald", "objective_grubs", "objective_atakhan", "online", "drive", "download", "headphones", "speakers", "birthday", "newyear", "eid", "ramadan", "missed", "relief", "sulk", "team_on", "team_one", "team_done" }) {
             string line = Lines.Pick(key, new Random(1));
             Check(line != null, "a line for \"" + key + "\"");
             foreach (char c in line) Check(c < 0x0590 || c > 0x06FF, "lines are in English: " + key);

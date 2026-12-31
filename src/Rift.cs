@@ -12,7 +12,8 @@ using System.Threading;
 /// League of Legends. While a match runs, the game itself serves a list of what has happened in it on
 /// this computer (Riot's "Live Client Data", https://127.0.0.1:2999). This reads that list once a
 /// second and passes on what concerns the player: the start, a death, a kill, a streak, the result.
-/// Nothing is read from the game's memory and nothing leaves the machine.
+/// Two more of its pages say how the player is: alive or dead, health, level, items, minions, and on
+/// which key Flash is. Nothing is read from the game's memory and nothing leaves the machine.
 /// </summary>
 sealed class Rift : IDisposable {
     const int Port = 2999;
@@ -21,6 +22,7 @@ sealed class Rift : IDisposable {
     readonly Action<int> post;
     readonly Func<string, string> fetch;
     readonly Func<bool> running;
+    readonly GameKeys keys;             // null: the two keys are not watched (the user's choice)
     readonly System.Web.Script.Serialization.JavaScriptSerializer json = new System.Web.Script.Serialization.JavaScriptSerializer();
     readonly Dictionary<string, string> teams = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     volatile bool stop;
@@ -32,12 +34,13 @@ sealed class Rift : IDisposable {
     /// <summary>A match is running and its event list answers.</summary>
     public volatile bool InGame;
 
-    public Rift(Action<int> post) : this(post, Get, GameRunning, true) { }
+    public Rift(Action<int> post, GameKeys keys = null) : this(post, Get, GameRunning, true, keys) { }
 
     /// <param name="fetch">Returns the answer of one of the game's local pages ("eventdata", "playerlist", ...), or throws.</param>
     /// <param name="threaded">False for the tests and the trial, which call Poll themselves.</param>
-    public Rift(Action<int> post, Func<string, string> fetch, Func<bool> running, bool threaded) {
-        this.post = post; this.fetch = fetch; this.running = running;
+    public Rift(Action<int> post, Func<string, string> fetch, Func<bool> running, bool threaded, GameKeys keys = null) {
+        this.post = post; this.fetch = fetch; this.running = running; this.keys = keys;
+        Clock = keys != null ? (Func<long>)(() => keys.Now) : () => ticking.ElapsedMilliseconds;
         if (threaded) new Thread(Run) { IsBackground = true, Name = "rift" }.Start();
     }
 
@@ -72,6 +75,7 @@ sealed class Rift : IDisposable {
     void Leave() {
         if (InGame && latest >= 600) post(Happenings.Ended);
         InGame = false; over = false; me = myName = myOldName = myTeam = null; teams.Clear(); seen = -1; silent = 0; looks = 0; latest = 0; deaths = 0;
+        Forget();
     }
 
     static string Get(string what) {
@@ -191,11 +195,13 @@ sealed class Rift : IDisposable {
     /// <summary>When several things happen in the same second, she answers the one that matters most.</summary>
     static int Rank(int what) {
         switch (what) {
-            case Happenings.Won: case Happenings.Lost: return 6;
-            case Happenings.GameStart: case Happenings.Ace: return 5;
-            case Happenings.Streak: case Happenings.Aced: return 4;
-            case Happenings.Died: case Happenings.DiedFunny: case Happenings.BigObjective: return 3;
-            case Happenings.Killed: return 2;
+            case Happenings.Won: case Happenings.Lost: return 9;
+            case Happenings.GameStart: case Happenings.Ace: case Happenings.Streak: return 8;
+            case Happenings.Aced: return 7;
+            case Happenings.Died: case Happenings.DiedFunny: case Happenings.DiedFlashed: return 6;      // the player's own death comes before the player's kill
+            case Happenings.BigObjective: return 5;
+            case Happenings.Double: return 4;
+            case Happenings.Killed: return 3;
             case Happenings.Objective: case Happenings.Assist: case Happenings.AllyKill: case Happenings.AllyDied:
             case Happenings.TheirObjective: case Happenings.Turret: case Happenings.TurretLost: return 1;
         }
@@ -211,6 +217,7 @@ sealed class Rift : IDisposable {
             try { Learn(); } catch (Exception) { }      // asked again later: without it nothing is "mine"
         bool joining = !InGame, ended = false;
         int best = 0;
+        Keys();
         foreach (object entry in events) {
             var e = entry as Dictionary<string, object>;
             double id, time;
@@ -225,11 +232,160 @@ sealed class Rift : IDisposable {
         if (joining) {      // first sight of this match: what already happened is not acted out again
             if (ended) { over = true; return; }
             InGame = true;
+            Player(true);
             if (events.Length > 0 && latest < 90) post(Happenings.GameStart);       // ... unless it has only just begun
             return;
         }
-        if (ended) { over = true; InGame = false; }
+        if (ended) { over = true; InGame = false; Forget(); }
         if (best != 0) post(best);
+        if (!ended) Player(false);
+    }
+
+    // ------------------------------------------------------------------ how the player is
+
+    /// <summary>The player is dead and waits to come back.</summary>
+    public volatile bool Dead;
+    /// <summary>The player's health in hundredths, or -1 when the game does not say.</summary>
+    public volatile int Health = -1;
+    /// <summary>The last thing the player's side took: "dragon", "elder", "baron", "herald", "grubs", "atakhan".</summary>
+    public volatile string Objective;
+    /// <summary>The key Flash is on, chosen by the user: 0 lets the game say.</summary>
+    public volatile int FlashChoice;
+    /// <summary>The key Flash is on in this match (GameKeys.D or F), or 0 when the player does not have it.</summary>
+    public int FlashKey { get; private set; }
+
+    const long FlashMs = 5000, LookAgoMs = 1500, FlashAgainMs = 4 * 60000, RecallAgainMs = 30000, RecallFreshMs = 90000,
+        HealAgainMs = 2 * 60000, AfterRevivalMs = 20000, CloseCallMs = 8000;
+    static readonly System.Diagnostics.Stopwatch ticking = System.Diagnostics.Stopwatch.StartNew();
+    /// <summary>The clock of the two keys, or one of her own. Replaceable in the checks.</summary>
+    public Func<long> Clock;
+    bool primed;                        // the player's state has been read once in this match: from then on a change is news
+    int level, farm;
+    readonly HashSet<int> items = new HashSet<int>();
+    long flashSeen = -1, flashUsed = -1, recallSeen = -1, recallTold = -1, healedAt = -1, revivedAt = -1, lowSince = -1;
+    double before = -1, riseFrom; int rising;
+    bool closeCall;
+
+    void Forget() {
+        Dead = false; Health = -1; Objective = null; FlashKey = 0; primed = false; level = farm = 0; items.Clear();
+        flashSeen = flashUsed = recallSeen = recallTold = healedAt = revivedAt = lowSince = -1; before = -1; rising = 0; closeCall = false;
+        if (keys != null) keys.Watch(false, 0);
+    }
+
+    /// <summary>
+    /// The two keys. Flash counts when the player is alive and has it, and when its key was not pressed in the four
+    /// minutes before (it could not have been ready). The key for home counts when the player is alive, once in half a minute.
+    /// </summary>
+    void Keys() {
+        if (keys == null) return;
+        long flash = keys.FlashAt, recall = keys.RecallAt;
+        if (flash >= 0 && flash != flashSeen) {
+            flashSeen = flash;
+            if (!Dead && FlashKey != 0 && (flashUsed < 0 || flash - flashUsed >= FlashAgainMs)) flashUsed = flash;
+        }
+        if (recall >= 0 && recall != recallSeen) {
+            recallSeen = recall;
+            if (!Dead && InGame && (recallTold < 0 || recall - recallTold >= RecallAgainMs)) { recallTold = recall; post(Happenings.Recall); }
+        }
+    }
+
+    /// <summary>Flash was used a moment before this death. The news of a death can be a second old.</summary>
+    bool JustFlashed() { return keys != null && flashUsed >= 0 && Clock() - flashUsed <= FlashMs + LookAgoMs; }
+
+    static Dictionary<string, object> Part(Dictionary<string, object> map, string key) {
+        object value;
+        return map != null && map.TryGetValue(key, out value) ? value as Dictionary<string, object> : null;
+    }
+
+    /// <summary>
+    /// Reads how the player is, and tells what changed. Each page and each number stands for itself: one that is missing or
+    /// has another shape silences only what depends on it. "joining": nothing that is found is news.
+    /// </summary>
+    void Player(bool joining) {
+        if (me == null) return;
+        long now = Clock();
+        Dictionary<string, object> mine = null;
+        try {
+            var players = json.DeserializeObject(fetch("playerlist")) as object[];
+            if (players != null)
+                foreach (object entry in players) {
+                    var player = entry as Dictionary<string, object>;
+                    if (player != null && (Me(Text(player, "riotId")) || Me(Text(player, "riotIdGameName")) || Me(Text(player, "summonerName")))) { mine = player; break; }
+                }
+        } catch (Exception) { }
+        bool first = joining || !primed;
+        if (mine != null) {
+            // Flash: the first spell is on D, the second on F, unless the user said otherwise.
+            var spells = Part(mine, "summonerSpells");
+            bool one = Text(Part(spells, "summonerSpellOne") ?? new Dictionary<string, object>(), "displayName").IndexOf("Flash", StringComparison.OrdinalIgnoreCase) >= 0,
+                two = Text(Part(spells, "summonerSpellTwo") ?? new Dictionary<string, object>(), "displayName").IndexOf("Flash", StringComparison.OrdinalIgnoreCase) >= 0;
+            FlashKey = !one && !two ? 0 : FlashChoice != 0 ? FlashChoice : one ? GameKeys.D : GameKeys.F;
+            if (keys != null) keys.Watch(true, FlashKey);
+
+            object deadNow;
+            if (mine.TryGetValue("isDead", out deadNow) && deadNow is bool) {
+                bool dead = (bool)deadNow;
+                if (!first && Dead && !dead) { revivedAt = now; post(Happenings.Revived); }
+                Dead = dead;
+            }
+            var scores = Part(mine, "scores");
+            double number;
+            if (scores != null && first && Number(scores, "deaths", out number)) deaths = Math.Max(deaths, (int)number);      // the third death is the third of the match, not of her watching
+            if (scores != null && Number(scores, "creepScore", out number)) {
+                int fifties = (int)number / 50;
+                if (!first && fifties > farm) post(Happenings.Farm);
+                farm = Math.Max(farm, fifties);
+            }
+            object list;
+            if (mine.TryGetValue("items", out list) && list is object[]) {
+                bool bought = false;
+                foreach (object entry in (object[])list) {
+                    var item = entry as Dictionary<string, object>;
+                    double id, price;
+                    if (item == null || !Number(item, "itemID", out id)) continue;
+                    // A finished item: the game gives the price of the whole thing, and nothing smaller costs this much.
+                    if (items.Add((int)id) && !first && Number(item, "price", out price) && price >= FinishedPrice) bought = true;
+                }
+                if (bought) post(Happenings.Item);
+            }
+        }
+        try {
+            var active = json.DeserializeObject(fetch("activeplayer")) as Dictionary<string, object>;
+            double number, health, most;
+            if (active != null && Number(active, "level", out number)) {
+                int reached = (int)number;
+                if (!first && level > 0) foreach (int step in new[] { 6, 11, 16 }) if (level < step && reached >= step) { post(Happenings.Level); break; }
+                level = reached;
+            }
+            var stats = Part(active, "championStats");
+            if (stats != null && Number(stats, "currentHealth", out health) && Number(stats, "maxHealth", out most) && most > 0) Feel(health / most, now, first);
+            else { Health = -1; before = -1; rising = 0; }
+        } catch (Exception) { Health = -1; before = -1; rising = 0; }
+        primed = true;
+    }
+    const double FinishedPrice = 2200;
+    /// <summary>The level she last heard of: 6, 11 or 16 right after its news.</summary>
+    public int ReachedLevel { get { return level; } }
+
+    /// <summary>
+    /// Health. At the base it rises fast and evenly, second after second; a heal jumps once. So "filled up at the base" is: alive,
+    /// from under 60 hundredths to 90 or more, rising for three seconds in a row by at least a tenth each (7 hundredths are
+    /// enough when the key for home was pressed in the last minute and a half). And "a close call": under 15 hundredths, and
+    /// still alive eight seconds later.
+    /// </summary>
+    void Feel(double share, long now, bool first) {
+        Health = (int)Math.Round(share * 100);
+        if (Dead || first || before < 0) { before = Dead ? -1 : share; rising = 0; lowSince = -1; closeCall = false; return; }
+        bool home = recallTold >= 0 && now - recallTold <= RecallFreshMs;
+        if (share - before >= (home ? .07 : .10) - 1e-9) { if (rising++ == 0) riseFrom = before; }
+        else if (share < .9) rising = 0;
+        if (rising >= 3 && share >= .9 && riseFrom < .6) {
+            rising = 0;
+            if ((healedAt < 0 || now - healedAt >= HealAgainMs) && (revivedAt < 0 || now - revivedAt >= AfterRevivalMs)) { healedAt = now; post(Happenings.Healed); }
+        }
+        if (share < .15 && share > 0) { if (lowSince < 0) lowSince = now; else if (!closeCall && now - lowSince >= CloseCallMs) { closeCall = true; post(Happenings.Survived); } }
+        else if (share >= .4) { lowSince = -1; closeCall = false; }
+        before = share;
     }
 
     int Meaning(Dictionary<string, object> e) {
@@ -240,18 +396,27 @@ sealed class Rift : IDisposable {
             case "ChampionKill":
                 string victim = Text(e, "VictimName");
                 // Dying is sad; but the third time, and the sixth, she cannot help laughing.
-                if (Me(victim)) return ++deaths % 3 == 0 ? Happenings.DiedFunny : Happenings.Died;
+                // Every death is counted, the one after Flash too; but Flash wasted is the better joke.
+                if (Me(victim)) { bool third = ++deaths % 3 == 0; return JustFlashed() ? Happenings.DiedFlashed : third ? Happenings.DiedFunny : Happenings.Died; }
                 if (Me(killer)) return Happenings.Killed;
                 object helpers;
                 if (e.TryGetValue("Assisters", out helpers) && helpers is object[])
                     foreach (object helper in (object[])helpers) if (helper != null && Me(helper.ToString())) return Happenings.Assist;
                 if (Ours(killer) && Theirs(victim)) return Happenings.AllyKill;
                 return Ours(victim) && Theirs(killer) ? Happenings.AllyDied : 0;
-            case "Multikill": return Me(killer) ? Happenings.Streak : 0;
+            case "Multikill":
+                double row;
+                if (!Me(killer)) return 0;
+                return Number(e, "KillStreak", out row) && (int)row == 2 ? Happenings.Double : Happenings.Streak;
             case "Ace": return myTeam == null || Text(e, "AcingTeam").Length == 0 ? 0 : Same(Text(e, "AcingTeam"), myTeam) ? Happenings.Ace : Happenings.Aced;
-            case "BaronKill": return Ours(killer) ? Happenings.BigObjective : Theirs(killer) ? Happenings.TheirObjective : 0;
-            case "DragonKill": return !Ours(killer) ? (Theirs(killer) ? Happenings.TheirObjective : 0) : stolen || Same(Text(e, "DragonType"), "Elder") ? Happenings.BigObjective : Happenings.Objective;
-            case "HeraldKill": case "HordeKill": case "AtakhanKill": return !Ours(killer) ? (Theirs(killer) ? Happenings.TheirObjective : 0) : stolen ? Happenings.BigObjective : Happenings.Objective;
+            case "BaronKill": if (Ours(killer)) Objective = "baron"; return Ours(killer) ? Happenings.BigObjective : Theirs(killer) ? Happenings.TheirObjective : 0;
+            case "DragonKill":
+                bool elder = Same(Text(e, "DragonType"), "Elder");
+                if (Ours(killer)) Objective = elder ? "elder" : "dragon";
+                return !Ours(killer) ? (Theirs(killer) ? Happenings.TheirObjective : 0) : stolen || elder ? Happenings.BigObjective : Happenings.Objective;
+            case "HeraldKill": case "HordeKill": case "AtakhanKill":
+                if (Ours(killer)) Objective = Text(e, "EventName") == "HeraldKill" ? "herald" : Text(e, "EventName") == "HordeKill" ? "grubs" : "atakhan";
+                return !Ours(killer) ? (Theirs(killer) ? Happenings.TheirObjective : 0) : stolen ? Happenings.BigObjective : Happenings.Objective;
             case "TurretKilled": case "InhibKilled": return Ours(killer) ? Happenings.Turret : Theirs(killer) ? Happenings.TurretLost : 0;
             case "GameEnd":
                 string result = Text(e, "Result");

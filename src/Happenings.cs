@@ -17,7 +17,16 @@ sealed class Happenings : IDisposable {
     public const int Drive = 1, Offline = 2, Online = 3, Downloaded = 4, Headphones = 5, Speakers = 6, Asked = 7,
         Pdf = 11, GameStart = 12, Died = 13, Killed = 14, Streak = 15, Won = 16, Lost = 17,
         Assist = 18, Objective = 19, BigObjective = 20, Ace = 21, Ended = 22,
-        AllyKill = 23, AllyDied = 24, TheirObjective = 25, Aced = 26, Turret = 27, TurretLost = 28, DiedFunny = 29;
+        AllyKill = 23, AllyDied = 24, TheirObjective = 25, Aced = 26, Turret = 27, TurretLost = 28, DiedFunny = 29,
+        Double = 30,            // two kills in a row
+        DiedFlashed = 31,       // the player used Flash and died within seconds all the same
+        Revived = 32,           // the player is alive again
+        Healed = 33,            // back at the base, the player's health filled up
+        Item = 34,              // a finished item was bought
+        Level = 35,             // level 6, 11 or 16
+        Farm = 36,              // another fifty minions
+        Survived = 37,          // almost dead, and still alive some seconds later
+        Recall = 38;            // the player pressed the key that takes them home
     const int LookMs = 2000;
     static readonly string[] partial = { ".crdownload", ".part", ".partial", ".download", ".opdownload", ".tmp" };
 

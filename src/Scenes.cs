@@ -54,7 +54,8 @@ static class Scenes {
     const int Lonely = 1 << Mind.Band.Lonely;
     /// <summary>Merry clips, and those that smile: broadly at their end, or softly throughout (her seat on the shelf, the tilted head).</summary>
     public static readonly int[] Merry = { Act.Joke, Act.Dance, Act.Glad, Act.Heart, Act.Laugh, Act.Victory, Act.Cheer, Act.Butterfly, Act.Wink, Act.Chuckle, Act.GladBrief, Act.DanceBrief, Act.GreetBrief,
-        Act.Pleased, Act.Mirror, Act.Coffee, Act.Read, Act.ReadAmused, Act.Curious, Act.Sit, Act.Perch, Act.Tilt, Act.Contented, Act.Giggle, Act.Demure, Act.Thrilled };
+        Act.Pleased, Act.Mirror, Act.Coffee, Act.Read, Act.ReadAmused, Act.Curious, Act.Sit, Act.Perch, Act.Tilt, Act.Contented, Act.Giggle, Act.Demure, Act.Thrilled,
+        Act.EmptyHand, Act.Tense };       // out of a match these two are a game of hers: never told while she is sad, worn out or cross
 
     /// <summary>On the stool, with her head down or near to tears; and the low looks she has on her feet.</summary>
     public static readonly int[] Gloomy = { Act.Bored, Act.Tearful, Act.Sigh, Act.Stare, Act.Breath, Act.Huff, Act.Dull, Act.Downcast, Act.Folded, Act.Sorrow };
@@ -206,6 +207,10 @@ static class Scenes {
         new Scene("high_news", "عندها خبر حلو", X, 0, 0, 0, 0, C(Act.GreetBrief, 600, "self_news"), C(Act.Wink, 800), C(Act.Glad)),
         new Scene("high_clap", "تصفّق من الفرح", X, 0, 0, 0, 0, C(Act.Pleased, 500), C(Act.Thrilled, 0, "self_clap")),
         new Scene("high_best", "لا تتمالك نفسها", X, 0, 0, 0, 0, H(Act.Thrilled, 12000, 600, "self_burst"), C(Act.Giggle)),
+        // Out of a match: her hand misses its sword, and she follows a game nobody else can see.
+        new Scene("high_hand", "يدها تشتاق للسيف", X, 0, 0, 0, 0, C(Act.Pleased, 500), C(Act.EmptyHand, 600, "self_hand"), C(Act.Giggle)).NotIn(Lonely),
+        new Scene("play_hand", "أين سيفي؟", P, 0, 0, 0, 0, C(Act.CuriousBrief, 500), C(Act.EmptyHand, 0, "self_hand")).NotIn(Lonely),
+        new Scene("calm_tense", "تتابع مباراة في خيالها", F, 0, 0, 0, 0, C(Act.Tilt, 600), H(Act.Tense, 8000, 600, "self_tense"), C(Act.Pleased)).NotIn(Lonely),
     };
 
     /// <summary>Clips that would wear thin if they came round often: after one, stories with it wait this long (ms).</summary>

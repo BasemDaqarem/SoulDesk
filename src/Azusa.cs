@@ -683,7 +683,8 @@ sealed partial class Azusa : Form {
         Bounds = Keep(new Rectangle(settings.Int("left", area.Right - width - 24, -100000, 100000), settings.Int("top", area.Bottom - height, -100000, 100000), width, height));
         auto = settings.Flag("auto", true); link = settings.Watch("helpers"); speech = settings.Flag("speech", true);
         music = settings.Watch("music"); breaks = settings.Flag("breaks", true); quiet = settings.Flag("quiet", true); film = settings.Watch("film"); saver = settings.Flag("saver", true); events = settings.Watch("events");
-        evGame = settings.Watch("ev_game"); evClip = settings.Watch("ev_clip"); evDevice = settings.Watch("ev_device"); evTyping = settings.Watch("ev_typing");
+        evGame = settings.Watch("ev_game"); evClip = settings.Watch("ev_clip"); evDevice = settings.Watch("ev_device"); evTyping = settings.Watch("ev_typing"); evKeys = settings.Watch("ev_keys");
+        flashChoice = settings.Int("flash_key", 0, 0, 2); flashChoice = flashChoice == 1 ? GameKeys.D : flashChoice == 2 ? GameKeys.F : 0;
         if (settings.Unread) Log.Write("settings", new IOException("settings.txt could not be read. Nothing is watched or listened for, and nothing is saved, until the next start."));
         breakEvery = breakSteps[Math.Max(0, Array.IndexOf(breakSteps, settings.Int("break", 50, 30, 100)))];
         pace = settings.Int("pace", 0, 0, 2); focus = settings.Int("focus", FocusAuto, FocusAuto, FocusGame);
@@ -738,7 +739,7 @@ sealed partial class Azusa : Form {
         settings.Set("height", at.Height); settings.Set("left", at.Left); settings.Set("top", at.Top); settings.Set("pace", pace); settings.Set("focus", focus);
         settings.Set("auto", auto); settings.Set("helpers", link); settings.Set("speech", speech);
         settings.Set("music", music); settings.Set("breaks", breaks); settings.Set("quiet", quiet); settings.Set("film", film); settings.Set("saver", saver); settings.Set("events", events);
-        settings.Set("ev_game", evGame); settings.Set("ev_clip", evClip); settings.Set("ev_device", evDevice); settings.Set("ev_typing", evTyping); settings.Set("break", breakEvery);
+        settings.Set("ev_game", evGame); settings.Set("ev_clip", evClip); settings.Set("ev_device", evDevice); settings.Set("ev_typing", evTyping); settings.Set("ev_keys", evKeys); settings.Set("flash_key", flashChoice == GameKeys.D ? 1 : flashChoice == GameKeys.F ? 2 : 0); settings.Set("break", breakEvery);
         settings.Set("personality", mind.Personality); settings.Set("mood", mind.Serialize()); settings.Set("life", mind.SerializeLife(clock.ElapsedMilliseconds)); settings.Set("hurt", mind.SerializeHurt());
         settings.Set("days", days);
         settings.Set("day", Settings.DayText(lastDay == DateTime.MinValue ? DateTime.Today : lastDay));      // the day that was counted: saved after midnight, the new one is still counted at the next look

@@ -33,8 +33,8 @@ If the generator insists on another format, let it pad the picture ("fit"), neve
 - **First and last picture:** [smile.png](../reference/smile.png)
 - **Length:** 20 seconds
 - **Note:** after the cut 451 frames were left, about 19 seconds. In the film the puff came with a wind that lifts the
-  skirt. This film and the sword practice are old exceptions. A new film with such frames is refused, so
-  the air line now names the puff.
+  skirt. That is an ordinary movement and allowed over opaque tights. The air line now names the puff, because a
+  still skirt is easier to cut.
 
 **Prompt**
 

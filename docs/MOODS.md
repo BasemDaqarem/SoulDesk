@@ -4,7 +4,7 @@ This document explains how Azusa's feelings work and gives recipes for adding to
 here and a number in `src/` differ, the code is right and this text needs a correction.
 
 Read [ACCEPTABLE-USE.md](../ACCEPTABLE-USE.md) first. It binds every line, moment, story and reaction. Her legs are always
-covered by opaque mauve tights, and her skirt hangs still and stays down. No text or movement may suggest otherwise.
+covered by opaque mauve tights. Her skirt may swing with an ordinary movement; no text or reaction draws attention to it.
 
 **Contents**
 

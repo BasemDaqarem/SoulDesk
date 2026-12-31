@@ -216,7 +216,7 @@ foreach (int w in Wait("the next event cuts the first one short", () => Fits(Min
 
 - **Whether it is sweet or annoying.** Have her on the screen for some hours.
 - **Whether a film is good.** Checks notice empty frames, cut edges and missing poses. They do not see a changed face, a wrong
-  hand, an uncovered leg or a lifted skirt. Look at every new film frame by frame.
+  hand, an uncovered leg or something other than tights under the skirt. Look at every new film frame by frame.
 - **How a real hand feels.** The trial moves like one, but it is a script.
 - **Real devices and programs.** Charger, headphones, films and matches are invented in the trial.
 - **Other computers:** several screens, other scalings, Windows 10. A check that passes here says nothing about them.

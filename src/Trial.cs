@@ -1093,7 +1093,8 @@ sealed partial class Azusa {
         Expect("an inhibitor taken has its own words", said == "inhibitor");
         yield return 1500; said = null; league.Add("TurretKilled", "\"KillerName\":\"Friend\""); rift.Poll(); yield return 500;
         Expect("and a tower right after it is said too", said == "turret");
-        yield return 1500; nextSmallWord = 0; said = null; league.Level = 5; rift.Poll(); league.Level = 6; rift.Poll(); yield return 700;
+        foreach (int w in Wait("her words about the tower are over", () => !bubble.Active, 9000)) yield return w;
+        nextSmallWord = 0; said = null; league.Level = 5; rift.Poll(); league.Level = 6; rift.Poll(); yield return 700;
         Expect("level six: a word, no clip", said == "level6");
         league.Running = false; rift.Poll(); yield return 600;
         twoKeys.Dispose(); rift = null; cheerUntil = 0; yield return 600; Play(Act.Idle, null); yield return 300;

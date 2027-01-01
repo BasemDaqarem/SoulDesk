@@ -80,8 +80,14 @@ sealed partial class Azusa {
         return wrong;
     }
 
+    // Windows wakes a waiting program only every 15.6 ms unless some program asks for finer steps (a browser playing a film
+    // does). Without one, the trial's "16 ms" between two moves of the hand were 24 on average, and its throws and sweeps came
+    // out slower than written: steps failed on one day and passed on another. The trial asks for 1 ms itself; she does not.
+    [System.Runtime.InteropServices.DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint ms);
+
     void StartTrial() {
         if (trialDir == null) return;
+        timeBeginPeriod(1);
         string log = Path.Combine(dir, "azusa.log");
         trialLog = File.Exists(log) ? new FileInfo(log).Length : 0;
         trial = Trial().GetEnumerator();

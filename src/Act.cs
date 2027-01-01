@@ -195,7 +195,7 @@ static class Act {
     /// The long loops (watching, working) are left as soon as their reason ends. Shown for no lasting reason
     /// (a step of one of her stories) they last this many frames; 0: the clip is simply played to its end.
     /// </summary>
-    public static int Unheld(int clip) { return clip == Watch ? 240 : clip == Work ? 480 : 0; }
+    public static int Unheld(int clip) { return clip == Watch || clip == Hourglass ? 240 : clip == Work ? 480 : 0; }      // the hourglass: the player is alive again, her waiting is over at once
 
     /// <summary>How many frames a clip shows when nothing holds it (as a step of one of her stories).</summary>
     public static int Shown(int clip, int count) { return Shown(clip, count, 0); }

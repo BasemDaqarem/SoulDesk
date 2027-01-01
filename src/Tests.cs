@@ -129,6 +129,13 @@ static class Tests {
         Check(got.Count == 1 && got[0] == Happenings.Died, "the key typed into another program is not Flash");
         got.Clear(); t += 5 * 60000; pressed.Add(0x11); tap(GameKeys.D); pressed.Remove(0x11); t += 1000; game.Kill("Foe", "Azu", null); look();
         Check(got.Count == 1 && got[0] == Happenings.Died, "with Ctrl it is another command");
+        // The key hammered once more after dying is no Flash: the game's clock says when the death was. (Counted as the joke before.)
+        got.Clear(); t += 5 * 60000; game.Kill("Foe", "Azu", null); game.Clock = game.Time + 1; t += 700; tap(GameKeys.D); t += 300; rift.Poll();
+        Check(got.Count == 1 && (got[0] == Happenings.Died || got[0] == Happenings.DiedFunny), "the Flash key pressed after the death is not the joke");
+        got.Clear(); game.Clock = -1; t += 1000; tap(GameKeys.D); t += 2000; game.Kill("Foe", "Azu", null); look();
+        Check(got.Count == 1 && got[0] == Happenings.DiedFlashed, "and that press does not shut out the real Flash a moment later");
+        begin(); game.Raw = true; look(); got.Clear();
+        Check(rift.FlashKey == GameKeys.D, "Flash is known in every language of the game");
 
         begin(); game.SpellOne = "Ghost"; look(); got.Clear();
         Check(rift.FlashKey == 0, "a player without Flash has no Flash key");
@@ -175,12 +182,23 @@ static class Tests {
         Check(got.Count == 0, "one way home has one potion");
         t += 60000; game.Health = .95; look(); tap(GameKeys.B); look(); got.Clear(); game.Health = 1; look(); look();
         Check(got.Count == 0, "home with full health: nothing to drink to");
+        t += 5 * 60000; game.Health = .8; look(); tap(GameKeys.B); look(); got.Clear(); game.Health = .95; look(); look();
+        Check(got.Count == 0, "a heal two seconds after the key is not the base: nobody is home that fast");
         got.Clear(); t += 5 * 60000; game.Health = .5; game.Dead = true; look(); game.Dead = false; game.Health = .2; look(); got.Clear();
         foreach (double h in new[] { .4, .6, .8, 1 }) { game.Health = h; look(); }
         Check(got.Count == 0, "full health right after coming back to life is not news");
         t += 5 * 60000; game.Health = .5; look(); got.Clear(); game.Health = .1;
         for (int i = 0; i < 12; i++) look();
         Check(got.Count == 1 && got[0] == Happenings.Survived, "almost dead and still alive eight seconds later: told once");
+        got.Clear(); game.Health = .6; look(); game.Health = .12; look(); game.Health = .3;
+        for (int i = 0; i < 12; i++) look();
+        Check(got.Count == 1 && got[0] == Happenings.Survived, "... also when health was a little better by then (never told before)");
+        got.Clear(); game.Health = .6; look(); game.Health = .12; look(); game.Health = .3; look(); look(); game.Dead = true; look(); game.Dead = false; game.Health = 1;
+        for (int i = 0; i < 12; i++) look();
+        Check(!got.Contains(Happenings.Survived), "and never for somebody who died in those seconds");
+        // Dying as the last of the team: the death is told, not only the wipe. (She did not fall at all.)
+        got.Clear(); t += 5 * 60000; game.Kill("Foe", "Azu", null); game.Add("Ace", "\"Acer\":\"Foe\",\"AcingTeam\":\"CHAOS\""); look();
+        Check(got.Count == 1 && (got[0] == Happenings.Died || got[0] == Happenings.DiedFunny), "the player's death that completes the wipe is the player's death");
 
         // Items, levels, minions; and pages that are not served.
         begin(); game.Items.Add(new[] { 1001, 300 }); look();
@@ -2792,6 +2810,8 @@ sealed class FakeLeague {
     public void AddRaw(string json) { events.Add(json); }
 
     // How the player is. The game's older pages said none of this: left alone, these pages are not served at all.
+    public double Clock = -1;       // the game's clock when it is later than the newest event
+    public bool Raw;                // the spells' names in another language: only the raw name says Flash
     public bool Stated, Dead; public double Health = 1; public int Level = 1, Creeps, Deaths;
     public string SpellOne = "Flash", SpellTwo = "Ignite";
     public readonly System.Collections.Generic.List<int[]> Items = new System.Collections.Generic.List<int[]>();      // number and price
@@ -2800,12 +2820,16 @@ sealed class FakeLeague {
         var items = new System.Collections.Generic.List<string>();
         foreach (int[] item in Items) items.Add("{\"itemID\":" + item[0] + ",\"price\":" + item[1] + "}");
         return ",\"isDead\":" + (Dead ? "true" : "false") + ",\"scores\":{\"creepScore\":" + Creeps + ",\"deaths\":" + Deaths + "},\"items\":[" + string.Join(",", items.ToArray())
-            + "],\"summonerSpells\":{\"summonerSpellOne\":{\"displayName\":\"" + SpellOne + "\"},\"summonerSpellTwo\":{\"displayName\":\"" + SpellTwo + "\"}}";
+            + "],\"summonerSpells\":{\"summonerSpellOne\":{" + Spell(SpellOne) + "},\"summonerSpellTwo\":{" + Spell(SpellTwo) + "}}";
+    }
+    string Spell(string name) {
+        return Raw ? "\"displayName\":\"Blitz\",\"rawDisplayName\":\"GeneratedTip_SummonerSpell_Summoner" + name + "_DisplayName\"" : "\"displayName\":\"" + name + "\"";
     }
 
     public string Fetch(string what) {
         if (!Up) throw new System.Net.WebException("refused");
         switch (what) {
+            case "gamestats": return "{\"gameTime\":" + (Clock < 0 ? Time : Clock).ToString(System.Globalization.CultureInfo.InvariantCulture) + "}";
             case "activeplayer":
                 if (!Stated) break;
                 return "{\"level\":" + Level + ",\"championStats\":{\"currentHealth\":" + (Health * 1000).ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"maxHealth\":1000}}";

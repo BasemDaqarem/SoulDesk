@@ -367,7 +367,9 @@ sealed partial class Azusa : Form {
         FadeFromHere(now);
         // From the fall into the waiting she hardly moves; from the ground to her feet is a long way for a fade.
         if (Fallen) fadeMs = next == Act.Hourglass || next == Act.Defeat ? 250 : 600;
-        if (next == Act.Defeat) fallen = true; else if (next != Act.Hourglass) fallen = fallen && down;
+        // News that is not the match's (a finished task, the charger) may take her from the ground for a moment: while the player
+        // is dead she lies down again after it.
+        if (next == Act.Defeat) fallen = true; else if (next != Act.Hourglass) fallen = fallen && (down || PlayerDead);
         if (clip == Act.Fight && next != Act.Fight && shown < 209) fightCutAt = now;     // the sword practice was cut short
         clip = next; begin = now; painted = -1; swingDir = 0; plays++; held = false; calmSeen = 0;
         int hold = holdNext > 0 && Act.CanHold(next) ? holdNext : Act.Linger(next), end;

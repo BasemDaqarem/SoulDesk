@@ -162,7 +162,7 @@ sealed partial class Azusa {
     int flashChoice;                        // the key Flash is on, when the user says so: 0, GameKeys.D or GameKeys.F
     bool fallen;                            // struck down with the player, she lies on the ground until they are alive again
     int kills;                              // the player's kills in this match that she answered: the bow takes turns with a small gladness
-    long nextBow, nextGlad, nextSmallWord, itemDue, potionDue, nextRibbons, nextQuietRibbons;
+    long nextBow, nextGlad, nextSmallWord, itemDue, potionDue, nextQuietRibbons;
     int quietLast; bool quietNext;          // what she did last in a quiet match, and whether the sword has opened this one
     bool quietOn;                           // such a clip is running as that, and not as the answer to something
     int quietMatch;                         // the match this count belongs to: every match begins with the sword
@@ -200,7 +200,7 @@ sealed partial class Azusa {
     /// <summary>Another match than the one her turns were counted in: the count begins again, with the sword.</summary>
     void NewMatch() { if (rift != null && rift.Match != quietMatch) { quietMatch = rift.Match; quietNext = false; quietLast = 0; potionDue = itemDue = 0; } }
 
-    /// <summary>A word about the match that needs no clip, not more often than every 45 seconds, and never over another word.</summary>
+    /// <summary>A word about the match that needs no clip, not more often than every 20 seconds, and never over another word.</summary>
     void SmallWord(string key, long now) {
         if (now < nextSmallWord || bubble.Active) return;
         nextSmallWord = now + SmallWordGapMs;
@@ -733,7 +733,7 @@ sealed partial class Azusa {
             awaitSince = now; nextAwaitLine = 0;
             return;
         }
-        if (evt == Agents.Stopped) { if (!Telling && clip != Rest()) Play(Rest(), null); return; }     // helpers may still be at work in the background: then she stays at hers
+        if (evt == Agents.Stopped) { if (!Telling && clip != Rest() && !(Playing && Lead() == FocusGame)) Play(Rest(), null); return; }     // helpers may still be at work in the background: then she stays at hers
         // Claude's allowance is used up: nobody's fault. She gets up from her work, sad, and says so.
         if (evt == Agents.Limited) { Answer(mind.Answer(Mind.On.Limit, now), "limit"); answering = true; return; }
         if (evt == Agents.Finished) { finished++; if (idle > 60000 && !Watching && !filming) missed++; }     // watching a film without a touch is not being away
@@ -843,7 +843,14 @@ sealed partial class Azusa {
         int clipAct = 0; string clipLine = null;
         if (events && session != 2 && power == 0 && thing == 0) Clipboard(now, news, out clipAct, out clipLine);
         // In a match the small things get a word, not a clip: the sword goes on.
-        bool lying = Fallen || fallen;
+        bool lying = Fallen || (fallen && PlayerDead);
+        // What waited for her to be free (a potion, the gladness about an item) comes now, as if it had just happened: never over
+        // other news, never over her own words, and never after its time.
+        if (events && thing == 0 && (potionDue > 0 || itemDue > 0) && !lying && !Telling && !bubble.Active && clip != Act.Potion && clip != Act.GladBrief) {
+            bool potion = potionDue > 0; long until = potion ? potionDue : itemDue;
+            if (potion) potionDue = 0; else itemDue = 0;
+            if (now < until && Playing) thing = potion ? Happenings.Healed : Happenings.Item;
+        }
         if (events && thing == Happenings.GameStart) { kills = 0; nextBow = nextGlad = itemDue = 0; fallen = false; quietNext = false; quietLast = 0; }
         if (events && thing == Happenings.Level) { thing = 0; int level = rift != null ? rift.ReachedLevel : 6; SmallWord(level >= 16 ? "level16" : level >= 11 ? "level11" : "level6", now); }
         else if (events && thing == Happenings.Farm) { thing = 0; SmallWord("farm", now); }
@@ -851,22 +858,22 @@ sealed partial class Azusa {
         // The player is alive again. On the ground she first ends her waiting and gets up; on her feet a word is all.
         else if (events && thing == Happenings.Revived) { thing = 0; if (!Fallen) { fallen = false; if (!bubble.Active) Tell("revived"); } }      // on the ground she first ends her waiting: see Next
         // While she lies there with the player, what happens in the match gets a word and nothing more: she does not jump up for it.
-        else if (events && lying && (thing == Happenings.Killed || thing == Happenings.Double || thing == Happenings.Streak || thing == Happenings.BigObjective || thing == Happenings.AllyKill || thing == Happenings.Ace)) {
-            string words = thing == Happenings.Killed ? "kill" : thing == Happenings.Double ? "double" : thing == Happenings.Streak ? "streak" : thing == Happenings.Ace ? "ace" : thing == Happenings.AllyKill ? "ally_kill" : ObjectiveLine(true);
+        else if (events && lying && (thing == Happenings.Killed || thing == Happenings.Double || thing == Happenings.Streak || thing == Happenings.BigObjective || thing == Happenings.AllyKill || thing == Happenings.Ace || thing == Happenings.Aced)) {
+            string words = thing == Happenings.Aced ? "aced" : thing == Happenings.Killed ? "kill" : thing == Happenings.Double ? "double" : thing == Happenings.Streak ? "streak" : thing == Happenings.Ace ? "ace" : thing == Happenings.AllyKill ? "ally_kill" : ObjectiveLine(true);
             thing = 0; if (!bubble.Active) Tell(words);
         }
         else if (events && lying && (thing == Happenings.Item || thing == Happenings.Healed || thing == Happenings.Recall)) { if (thing == Happenings.Item) itemDue = now + ItemOpenMs; if (thing == Happenings.Healed) potionDue = now + PotionOpenMs; thing = 0; }
         // A finished item bought while she drinks, or tells something bigger: she is glad about it right after, if that is soon.
-        else if (events && thing == Happenings.Item && (clip == Act.Potion || Telling)) { thing = 0; itemDue = now + ItemOpenMs; }
+        else if (events && thing == Happenings.Item && (clip == Act.Potion || clip == Act.GladBrief || Telling)) { thing = 0; itemDue = now + ItemOpenMs; }
         // The way home: the ribbons, from standing or from what she fills a quiet match with. Never over the bow or a celebration.
         else if (events && thing == Happenings.Recall && !(clip == Act.Idle || clip == Act.Fight || (QuietTurn(clip) && clip != Act.Ribbons))) thing = 0;
         // Health filled up while she tells something bigger: the potion waits for it, it is not lost.
-        else if (events && thing == Happenings.Healed && Telling && clip != Act.Ribbons) { thing = 0; potionDue = now + PotionOpenMs; }
+        else if (events && thing == Happenings.Healed && ((Telling && clip != Act.Ribbons) || clip == Act.GladBrief)) { thing = 0; potionDue = now + PotionOpenMs; }
         // A second double kill while the bow is still drawn: the same arrow counts for both.
         else if (events && thing == Happenings.Double && clip == Act.Bow) { thing = 0; Tell("double"); }
         else if (events && thing == Happenings.Killed && clip == Act.Bow) { thing = 0; if (!bubble.Active) Tell("kill"); }
-        else if (events && thing == Happenings.Assist) { thing = 0; if (now >= nextAssist) { nextAssist = now + 30000; said = "assist"; Say(Lines.Pick("assist", random)); } }
-        else if (events && thing == Happenings.Objective) { thing = 0; if (now >= nextObjective) { nextObjective = now + 10000; string words = ObjectiveLine(false); said = words; Say(Lines.Pick(words, random)); } }
+        else if (events && thing == Happenings.Assist) { thing = 0; if (now >= nextAssist && !(bubble.Active && shownNews)) { nextAssist = now + 30000; said = "assist"; Say(Lines.Pick("assist", random)); } }
+        else if (events && thing == Happenings.Objective) { thing = 0; if (now >= nextObjective && !(bubble.Active && shownNews)) { nextObjective = now + 10000; string words = ObjectiveLine(false); said = words; Say(Lines.Pick(words, random)); } }
         else if (events && (thing == Happenings.AllyDied || thing == Happenings.TheirObjective || thing == Happenings.Turret || thing == Happenings.TurretLost
             || (thing == Happenings.AllyKill && now < nextAllyClip))) {
             string words = thing == Happenings.AllyDied ? "ally_died" : thing == Happenings.TheirObjective ? "their_objective" : thing == Happenings.Turret ? "turret"
@@ -875,7 +882,7 @@ sealed partial class Azusa {
             bool building = thing == Happenings.Turret || thing == Happenings.TurretLost;
             if (building && rift != null && rift.Structure == "inhibitor") words = thing == Happenings.Turret ? "inhibitor" : "inhibitor_lost";
             thing = 0;
-            if (building || now >= nextTeamLine) { if (!building) nextTeamLine = now + 8000; said = words; Say(Lines.Pick(words, random)); }
+            if (building || (now >= nextTeamLine && !(bubble.Active && shownNews))) { if (!building) nextTeamLine = now + 8000; said = words; Say(Lines.Pick(words, random)); }
         }
         else if (events && thing == Happenings.Downloaded && now < nextDownload) { thing = 0; if (!bubble.Active && now >= nextDownloadLine) { nextDownloadLine = now + 15000; Tell("download_more"); } }      // one file after another: a word is enough, and not for each
         // A kill: the bow for the first of the match and then in turns with a small gladness; too soon after either, a word.
@@ -915,8 +922,6 @@ sealed partial class Azusa {
         else if (events && thing == Happenings.Streak) { on = Mind.On.Streak; line = "streak"; }
         else if (events && thing == Happenings.Ace) { on = Mind.On.Streak; line = "ace"; }
         else if (events && thing == Happenings.BigObjective) { on = Mind.On.Team; line = ObjectiveLine(true); }
-        else if (events && potionDue > 0 && !Fallen && !Telling) { bool soon = now < potionDue; potionDue = 0; if (soon && Playing) { act = Act.Potion; line = "healed"; } }
-        else if (events && itemDue > 0 && !Fallen && !Telling && clip != Act.Potion) { bool soon = now < itemDue; itemDue = 0; if (soon && Playing) { nextGlad = now + GladGapMs; act = Act.GladBrief; line = "item"; } }
         // The result is shown before the game's closing screen hides her.
         else if (events && thing == Happenings.Won) { cheerUntil = now + 8000; on = Mind.On.Won; line = "won"; }
         else if (events && thing == Happenings.Lost) { cheerUntil = now + 8000; on = Mind.On.Lost; line = "lost"; }
@@ -976,6 +981,7 @@ sealed partial class Azusa {
         if (Fallen) {                           // struck down with the player: she waits on the ground until they are alive again
             if (PlayerDead) return Act.Hourglass;
             fallen = false; quietNext = false;      // on her feet again: the sword first
+            fightRestUntil = now + 2500;            // ... when she has got up: the sword must not cut into that
             line = Playing && rift.TellsDead ? "revived" : null;        // a game that never said they were dead does not say they are back
             return Act.Idle;
         }

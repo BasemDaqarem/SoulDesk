@@ -54,6 +54,49 @@ sealed class PetMenu : ContextMenuStrip {
         return item;
     }
 
+    /// <summary>
+    /// A line that opens one of several lists side by side. On the way from it to a far line of its list the pointer crosses
+    /// its neighbours, and Windows Forms would open the neighbour's list 0.4 seconds later, wherever the pointer is by then:
+    /// the list the user was reaching for was gone before they arrived. So a neighbour takes over only when the pointer
+    /// comes to rest on it (or it is clicked), not while it is on its way across.
+    /// </summary>
+    public sealed class Opener : ToolStripMenuItem {
+        const int LookMs = 110, Still = 3;          // at rest: two looks in a row no more than three pixels apart
+        readonly Timer look = new Timer { Interval = LookMs };
+        Point before; int calm;
+        public Opener(string text) : base(text) { look.Tick += delegate { Settle(); }; }
+        protected override void Dispose(bool disposing) { if (disposing) look.Dispose(); base.Dispose(disposing); }
+
+        ToolStripMenuItem Open() {
+            if (Owner == null) return null;
+            foreach (ToolStripItem item in Owner.Items) {
+                var other = item as ToolStripMenuItem;
+                if (other != null && other != this && other.HasDropDownItems && other.DropDown.Visible) return other;
+            }
+            return null;
+        }
+
+        // While another list is open this line cannot be the chosen one: Windows Forms opens the list of whatever line is
+        // chosen when its own clock runs out, and that clock was started by a line the pointer left long ago.
+        public override bool CanSelect { get { return base.CanSelect && Open() == null; } }
+
+        protected override void OnMouseEnter(EventArgs e) {
+            if (Open() == null) { base.OnMouseEnter(e); return; }       // nothing to take away from anybody: as usual
+            before = Cursor.Position; calm = 0; look.Start();
+        }
+
+        void Settle() {
+            ToolStripMenuItem open = Open();
+            Point at = Cursor.Position;
+            if (Owner == null || !Owner.Visible || open == null) { look.Stop(); return; }
+            if (!Bounds.Contains(Owner.PointToClient(at))) { look.Stop(); open.Select(); return; }       // only passed over: the line whose list is open stays the lit one
+            calm = Math.Abs(at.X - before.X) <= Still && Math.Abs(at.Y - before.Y) <= Still ? calm + 1 : 0;
+            before = at;
+            if (calm < 2) return;
+            look.Stop(); open.HideDropDown(); Select(); ShowDropDown();
+        }
+    }
+
     /// <summary>A list that opens beside a line gets the same paper and the same corners, in smaller letters: there are many lines in it.</summary>
     public void Dress(ToolStripMenuItem opener) {
         var list = (ToolStripDropDownMenu)opener.DropDown;

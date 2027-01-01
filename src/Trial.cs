@@ -1025,7 +1025,7 @@ sealed partial class Azusa {
         foreach (int w in Wait("a teammate's kill: a small gladness", () => Fits(Mind.On.Team) && said == "ally_kill", 2000)) yield return w;
         foreach (int w in Wait("her words about it are over", () => !bubble.Active, 9000)) yield return w;
         nextTeamLine = 0; begun = plays; said = null; league.Kill("Foe", "Friend", null); rift.Poll(); yield return 700;
-        Expect("a teammate's death: a word", said == "ally_died" && plays == begun);
+        Expect("a teammate's death: a word", said == "ally_died" && (plays == begun || clip == Act.Fight || QuietTurn(clip)));        // her own next turn may begin meanwhile
         nextGlad = 0; kills = 1; said = null; league.Kill("Azu", "Foe", null); rift.Poll();
         foreach (int w in Wait("the player's own kill, between two bows: she dances or cheers", () => Fits(Mind.On.Kill) && said == "kill", 2000)) yield return w;
         yield return 800; nextGlad = nextBow = 0; said = null; league.Kill("Azu", "Foe", null); rift.Poll();
@@ -1091,6 +1091,8 @@ sealed partial class Azusa {
         foreach (int w in Wait("after the joke she is on her feet, not on the ground", () => clip == Act.Idle || clip == Act.Fight || QuietTurn(clip), 16000)) yield return w;
         Expect("... and stays there while the player is dead", !Fallen);
         league.Dead = false; rift.Poll(); yield return 2600; said = null;
+        foreach (int w in Wait("she is not at her ribbons by herself just now", () => clip != Act.Ribbons, 24000)) yield return w;
+        nextQuietRibbons = clock.ElapsedMilliseconds + 10 * 60000; said = null;
         tap(GameKeys.B); rift.Poll();
         foreach (int w in Wait("the key for home: her ribbons", () => clip == Act.Ribbons && said == "recall", 2500)) yield return w;
         foreach (int w in Wait("the ribbons are drawn", () => Drawn(Act.Ribbons), 1500)) yield return w;

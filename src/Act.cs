@@ -15,7 +15,19 @@ static class Act {
         Faces = 36;                                   // four looks of low feelings, standing; only its pieces are used (Breath, Huff, Dull, Downcast)
     public const int Folded = 37, Sorrow = 38;        // on her feet for as long as she likes: arms folded and her face turned away, pouting; her hands together and her eyes on the ground
     public const int Sweets = 39, Thrilled = 40;       // three glad looks, standing (only its pieces are used: Contented, Giggle, Demure); she claps, bounces and holds her fists to her cheeks
-    public const int Files = 40;
+    // In a match of League of Legends, and two of them outside it too:
+    public const int Flashed = 41,      // she claps and laughs: the player used Flash and died all the same
+        Tense = 42,                     // she follows something anxiously, her hands together
+        EmptyHand = 43,                 // she looks at her empty hand, as if something should be in it
+        Bow = 44,                       // she draws a bow of light and lets an arrow fly: a kill
+        Tut = 45,                       // she wags her finger: the third death, the sixth, ...
+        Potion = 46,                    // she drinks a potion: the player is back at the base with full health
+        Ribbons = 47,                   // she dances with two ribbons: the player is going home
+        Defeat = 48,                    // she is struck down and falls to the ground: the player died
+        Hourglass = 49;                 // lying there she watches an hourglass until the player is alive again; a true loop
+    /// <summary>The number of clip files. The edition that has no film of the shield ends at 49: then Shield is 0 and nothing ever chooses it.</summary>
+    public const int Files = 50;
+    public const int Shield = Files >= 50 ? 50 : 0;       // she kneels behind a shield, arrows strike it, and she breaks out with her sword
 
     // The short movements. Looks between two things she does, and answers too small for a whole clip:
     public const int Glance = Files + 1, Hair = Files + 2, Tilt = Files + 3, Pleased = Files + 4, Warm = Files + 5, Startled = Files + 6, Bashful = Files + 7, Wink = Files + 8,
@@ -92,9 +104,10 @@ static class Act {
     /// <summary>The asset file a clip is played from (its own number, for the clips that are files).</summary>
     public static int Source(int clip) { Piece p = Of(clip); return p == null ? clip : p.Source; }
 
-    public static readonly string[] Names = Named("|وقوف|عمل|تفكير|احتفال|خطأ|عتاب|قلب|سحب|ملل|نوم|استيقاظ|مشي يمين|قهوة|فراشة|جلوس|فضول|ترحيب|رقصة|مشي يسار|خجل|مزح|تربيت|مشاهدة|تشجيع|نسخ|لصق|قراءة|مرآة|ضحك|فرحة|تدريب بالسيف|رقصة النصر|وقوف هادئ|انتظار|نعاس|تعابير واقفة|تكتّف وتشيح|حزن هادئ|تعابير حلوة|متحمسة وتصفّق");
+    public static readonly string[] Names = Named("|وقوف|عمل|تفكير|احتفال|خطأ|عتاب|قلب|سحب|ملل|نوم|استيقاظ|مشي يمين|قهوة|فراشة|جلوس|فضول|ترحيب|رقصة|مشي يسار|خجل|مزح|تربيت|مشاهدة|تشجيع|نسخ|لصق|قراءة|مرآة|ضحك|فرحة|تدريب بالسيف|رقصة النصر|وقوف هادئ|انتظار|نعاس|تعابير واقفة|تكتّف وتشيح|حزن هادئ|تعابير حلوة|متحمسة وتصفّق|تصفيق وضحك|متابعة بتوتر|يد فاضية|القوس السحري|تؤ تؤ|الجرعة|الشرايط|سقوط|الساعة الرملية|الدرع");
     static string[] Named(string files) {
         var names = new List<string>(files.Split('|'));
+        if (names.Count > Files + 1) names.RemoveRange(Files + 1, names.Count - Files - 1);       // the edition without the last film
         foreach (Piece p in pieces) names.Add(p.Name);
         return names.ToArray();
     }
@@ -141,6 +154,7 @@ static class Act {
             case Folded: from = 108; to = 125; break;     // looking away, arms folded; afterwards she glances at the user and lets her arms down
             case Thrilled: from = 167; to = 189; break;   // fists at her cheeks, her head on one side
             case Sorrow: from = 104; to = 150; break;     // eyes on the ground, one slow blink
+            case Tense: from = 88; to = 112; break;       // her calm stand in the middle of it, for as long as she follows
             default: return false;
         }
         to = Math.Min(to, count - 1);
@@ -153,7 +167,7 @@ static class Act {
         if (clip == Read) { from = 405; to = Math.Min(791, count); return to > from; }      // the reading itself: these two frames show the same pose
         if (clip == Sleep) { from = 73; to = Math.Min(151, count); return true; }
         if (clip == Dance) { from = 40; to = Math.Min(152, count); return true; }      // the dancing itself, without the standing at both ends
-        return clip == Drag || clip == Watch || clip == Work || clip == Quiet;
+        return clip == Drag || clip == Watch || clip == Work || clip == Quiet || clip == Hourglass;
     }
 
     /// <summary>True for a clip that can go on for as long as it is held, by swinging or by repeating a part.</summary>
@@ -181,7 +195,7 @@ static class Act {
     /// The long loops (watching, working) are left as soon as their reason ends. Shown for no lasting reason
     /// (a step of one of her stories) they last this many frames; 0: the clip is simply played to its end.
     /// </summary>
-    public static int Unheld(int clip) { return clip == Watch ? 240 : clip == Work ? 480 : 0; }
+    public static int Unheld(int clip) { return clip == Watch || clip == Hourglass ? 240 : clip == Work ? 480 : 0; }      // the hourglass: the player is alive again, her waiting is over at once
 
     /// <summary>How many frames a clip shows when nothing holds it (as a step of one of her stories).</summary>
     public static int Shown(int clip, int count) { return Shown(clip, count, 0); }

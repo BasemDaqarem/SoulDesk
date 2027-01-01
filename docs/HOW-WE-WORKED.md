@@ -20,6 +20,7 @@ agents](#people-and-ai-agents) · [rules](#the-rules-in-detail) · [films](#how-
 | 1.6 | 27 December | Lifted, she stays in the air when she is moved sideways. The cut after she tucks her hair back comes before the puff. The four clips in which she sways on the spot rest together. A paste that came while she wrote the copy down is not lost |
 | 1.7 | 28 December | A review of the whole program. Music is answered once and not after every pause in it. She talks more often about herself, her favourite stories leave room for the others, and closeness beyond 60 has to be earned. Memory goes back to the computer after a change of size. The League reader speaks only to the game. She says so when settings cannot be saved |
 | 1.8 | 30 December | The film of her work runs on without a cut again. Her menu looks like her other windows and opens beside her. Her pictures in the settings are sharp on fine screens |
+| 1.9 | 31 December | Ten films for a League of Legends match: she falls with the player and waits with an hourglass until they are alive again, laughs about a wasted Flash, draws a bow for kills, drinks a potion at the base, dances with ribbons on the way home, and holds a shield. A quiet match is no longer the sword alone. When Claude's allowance is used up she says so, sadly, and no longer sits at her laptop. |
 
 The order was not planned. Most steps began with the owner living with her for a day and saying what felt wrong. The first
 big one was: her mood hardly changes. A simulation agreed. Calm, content, happy and excited filled 85 percent of the time,
@@ -48,8 +49,9 @@ Other decisions of the owner that explain the code:
 - Rough handling shows in her mood. Stroking her head makes up for it. The gentle natures are hurt; they do not scold.
 - The shy clip answers a long press alone. Short pieces of it may be part of her own stories, the whole clip may not.
 - Six lines that a review wanted to change stay as they are. They are named in [AGENTS.md](../AGENTS.md), section 2.
-- The small puff while she stands stays as her main waiting movement. With the turns of the sword practice
-  it is an old exception to the rule about the skirt; none is added.
+- The small puff while she stands stays as her main waiting movement.
+- The rule about the skirt was too strict at first: no frame in which it moves up. The owner meant abuse, not ordinary animation.
+  Since 31 December 2026 it may swing with a movement, always over opaque tights.
 - She speaks English only. Menu and settings are in two languages.
 
 What the owner did not agree to was not built, even if it was a good idea on paper: for example a limit for being cross
@@ -107,7 +109,7 @@ Short form: [AGENTS.md](../AGENTS.md). Here is what stands behind it.
 ### Content
 
 - [ACCEPTABLE-USE.md](../ACCEPTABLE-USE.md) stands above every wish.
-- Her legs are always covered by opaque mauve tights. The skirt hangs still and stays down.
+- Her legs are always covered by opaque mauve tights. The skirt may swing with an ordinary movement, never for its own sake.
 - Lines are read once with bad will: could it be misunderstood without the picture?
 
 ### Privacy

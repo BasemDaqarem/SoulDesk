@@ -19,7 +19,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 This builds `Azusa.exe` and `AzusaTest.exe` and runs `AzusaTest.exe test`. It needs:
 
 - 64-bit Windows with .NET Framework 4.x (the compiler is part of it),
-- the 40 clips in `assets\`. They are not in git; the [README](../README.md) says how to get them.
+- the 50 clips in `assets\`. They are not in git; the [README](../README.md) says how to get them.
 
 `build.ps1` stops with `Build failed`, `Test build failed` or `Checks failed`. If `Azusa.exe` is running from this folder, the
 compiler cannot replace it: work in another copy, or close her with her menu.
@@ -49,7 +49,7 @@ texts without English.
 
 ### Pictures and numbers for work on clips
 
-Clip numbers above 40 are the short movements in `Act.cs`. [CLIPS.md](CLIPS.md) says how to use the results.
+Clip numbers above 50 are the short movements in `Act.cs`. [CLIPS.md](CLIPS.md) says how to use the results.
 
 | Command | What it does |
 |---|---|
@@ -216,7 +216,7 @@ foreach (int w in Wait("the next event cuts the first one short", () => Fits(Min
 
 - **Whether it is sweet or annoying.** Have her on the screen for some hours.
 - **Whether a film is good.** Checks notice empty frames, cut edges and missing poses. They do not see a changed face, a wrong
-  hand, an uncovered leg or a lifted skirt. Look at every new film frame by frame.
+  hand, an uncovered leg or something other than tights under the skirt. Look at every new film frame by frame.
 - **How a real hand feels.** The trial moves like one, but it is a script.
 - **Real devices and programs.** Charger, headphones, films and matches are invented in the trial.
 - **Other computers:** several screens, other scalings, Windows 10. A check that passes here says nothing about them.

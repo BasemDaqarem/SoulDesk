@@ -6,7 +6,8 @@ This page explains the file, the tools, the measuring, and every place that has 
 Read [ACCEPTABLE-USE.md](../ACCEPTABLE-USE.md) first. Two rules decide most cases:
 
 - Her legs are covered by opaque mauve tights in every frame (by her pyjama trousers when she sleeps).
-- Her skirt hangs still and stays down. Frames in which it lifts are left out, or the film is refused.
+- Her skirt may swing with an ordinary movement (a turn, a hop, kneeling). Only the opaque tights may show under it. Frames in which
+  anything else shows are left out or covered, or the film is refused.
 
 How to write the prompt for a film is in [PROMPTING.md](PROMPTING.md). How feelings use a movement is in [MOODS.md](MOODS.md).
 
@@ -103,7 +104,7 @@ Look at every frame, at full size, before you cut. A fault in the film stays a f
 these is wrong:
 
 1. **Her legs**: opaque tights from the hem to the shoes, in every frame. See [Her tights](#her-tights).
-2. **Her skirt**: down and still, also while she turns, bends or sits.
+2. **Her skirt**: it may swing when she turns, bends or kneels. Nothing but opaque tights shows under it, in any frame.
 3. **Her face**: the same person from the first frame to the last. Compare the first, the middle and the last frame side by
    side.
 4. **Her eyes**: the colour of the reference picture. They must not turn into a bright green.
@@ -233,8 +234,8 @@ Rules for a piece, all checked by `Pieces()` in `src/Tests.cs`:
 - It begins and ends in a pose from which the fade to standing, or to the seat it belongs to, is clean.
 - It lasts at least 700 ms by itself. `To - From` is at least 5. Only a piece that swings may have a `Linger`.
 - A piece that swings has no `Cuts`.
-- It contains no frame of the list `lifted`: stretches in which the skirt or its hem moves up. If you leave out such a stretch
-  of a new file, add it to that list, so that nobody uses it later.
+- It contains no frame of the list `lifted`: stretches of the old files in which the skirt or its hem moves up. The short pieces do
+  without them. If you leave out a stretch of a new file, add it to that list, so that nobody uses it later.
 
 `Cuts` make a short form of a film that goes forward and returns the same way: `Curious, 14, 178, ..., 58, 135` turns round
 sooner.
@@ -350,6 +351,18 @@ the file.
 
 Clips 37 and 38 are a good example of the whole: `git show f1b85c5 -- src`. Clip 36 shows a file of which only pieces are
 used: `git show 7f2adec -- src`. Both need the full history (`git fetch --unshallow` in a shallow clone).
+
+### Clips 41 to 50: the match
+
+Flashed 41, Tense 42, EmptyHand 43, Bow 44, Tut 45, Potion 46, Ribbons 47, Defeat 48, Hourglass 49, Shield 50. Three things
+about them are unusual:
+
+- `Defeat` ends lying down and `Hourglass` is a loop on the ground. Their rows in `layout.txt` put the ground where her feet
+  stand in the other clips, and the fade from the ground to her feet takes 600 ms instead of 165.
+- `Ribbons` is wider than the picture allows at her usual size: its rows make her a little smaller about her feet in the
+  middle (never under 0.90) so that no ribbon is cut. First and last frame are at full size.
+- `Shield` exists only where `Act.Files` is 50. A copy without that film sets `Files = 49`: `Act.Shield` is then 0 and
+  nothing chooses it. To add the film later: the file, its 240 rows, `Files = 50`.
 
 ## Her tights
 

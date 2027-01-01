@@ -4,7 +4,7 @@ This document explains how Azusa's feelings work and gives recipes for adding to
 here and a number in `src/` differ, the code is right and this text needs a correction.
 
 Read [ACCEPTABLE-USE.md](../ACCEPTABLE-USE.md) first. It binds every line, moment, story and reaction. Her legs are always
-covered by opaque mauve tights, and her skirt hangs still and stays down. No text or movement may suggest otherwise.
+covered by opaque mauve tights. Her skirt may swing with an ordinary movement; no text or reaction draws attention to it.
 
 **Contents**
 
@@ -203,6 +203,31 @@ Rules in `Stir` and `Feel`:
 A story that fits the event comes soon after the answer, if it suits the feeling (`Brings`, `BroughtCount`). A merry kind is
 not brought forward while she is sad, cross, tired or lonely.
 
+## In a match of League of Legends
+
+The match comes before her feelings: what she does there is decided by the match, and her feeling colours the words (and the
+answer to a kill between two bows). `Rift.cs` tells what happened, `React` and `Next` in `Behaviour.cs` choose.
+
+| it happens | she | words |
+|---|---|---|
+| the player dies | falls with them (`Defeat`), then waits on the ground with her hourglass (`Hourglass`) until the game says they are alive; then she gets up | `died`, then `revived` |
+| ... within five seconds after Flash | claps and laughs (`Flashed`), and stays on her feet | `died_flash` |
+| ... every third death | tut-tut (`Tut`), on her feet | `died_funny` |
+| a kill | the bow (`Bow`) for the first and then in turns with the answer of her mood; not more often than every three minutes | `kill` |
+| a double kill | always the bow; a second one while it is drawn gets a word | `double` |
+| three or more, an ace | the big celebration, as before | `streak`, `ace` |
+| health fills up at the base | drinks a potion (`Potion`) | `healed` |
+| the key for home | her ribbons (`Ribbons`) | `recall` |
+| a finished item | a small gladness, after the potion if she is drinking | `item` |
+| level 6, 11, 16, fifty minions, a close call | a word, at most one in 20 seconds | `level6`, `farm`, `survived` |
+| nothing | the sword, a rest, then one of: watching anxiously, the shield, a cheer, rarely the ribbons; then the sword again | |
+
+While she lies on the ground nothing makes her jump up: a kill or an objective gets a word from there. She never blames:
+the jokes about Flash laugh with the player. A game that does not say who is dead (an older one) gets the fall and no waiting.
+
+Outside a match `EmptyHand` and `Tense` are stories of hers (`high_hand`, `play_hand`, `calm_tense`), never while she is
+sad, lonely, tired or cross.
+
 ## Need for company: shares instead of points
 
 A touch once took fixed points away. The need was nearly always at zero, and she never missed anybody. Now each thing done
@@ -294,6 +319,9 @@ feelings (`Mind.Side`):
 
 A cell is a small pool of clips. `Pick` prefers what fits her and what she did not just do. Of two clips the last one is not
 given again. An empty cell means: a word is enough.
+
+The row `Limit` (Claude's limit is reached) is the same in every column: she is sad about it whatever her mood, and cross
+with nobody.
 
 Some answers have rules of their own: `Tap` (nature, part of the figure, patience), `Stroke` and `Welcome` (a second half,
 `Then`), and `TaskEvent` (every third and fifth task, relief after a failure).

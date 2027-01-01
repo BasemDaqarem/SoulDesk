@@ -96,6 +96,157 @@ static class Tests {
         Say("copy, cut and paste ok");
     }
 
+    /// <summary>How the player is, and the two keys: against a match and a keyboard made up here.</summary>
+    static void LeagueState() {
+        var got = new System.Collections.Generic.List<int>();
+        var pressed = new System.Collections.Generic.HashSet<int>();
+        long t = 100000; bool front = true;
+        FakeLeague game = null; Rift rift = null; GameKeys keys = null;
+        Action begin = () => {
+            game = new FakeLeague { Time = 700, Stated = true };
+            keys = new GameKeys(pressed.Contains, () => front, () => t, false);
+            rift = new Rift(got.Add, game.Fetch, () => game.Running, false, keys);
+            for (int i = 0; i < 3; i++) { t += 1000; rift.Poll(); }
+            got.Clear();
+        };
+        Action look = () => { t += 1000; keys.Look(); rift.Poll(); };
+        Action<int> tap = key => { pressed.Add(key); keys.Look(); pressed.Remove(key); keys.Look(); };
+
+        begin();
+        Check(rift.InGame && rift.FlashKey == GameKeys.D && got.Count == 0, "Flash is on the first key, and joining a match tells nothing");
+        tap(GameKeys.D); t += 3000; game.Kill("Foe", "Azu", null); game.Dead = true; look();
+        Check(got.Count == 1 && got[0] == Happenings.DiedFlashed && rift.Dead, "dead four seconds after Flash: that is the joke");
+        got.Clear(); game.Dead = false; look();
+        Check(got.Count == 1 && got[0] == Happenings.Revived && !rift.Dead, "alive again is news");
+        got.Clear(); tap(GameKeys.D); t += 2000; game.Kill("Foe", "Azu", null); look();
+        Check(got.Count == 1 && got[0] == Happenings.Died, "the key pressed again within four minutes was not Flash: it could not be ready");
+        got.Clear(); t += 5 * 60000; tap(GameKeys.D); t += 7000; game.Kill("Foe", "Azu", null); look();
+        Check(got.Count == 1 && got[0] == Happenings.DiedFunny, "seven seconds after Flash is an ordinary death: the third one");
+        got.Clear(); t += 5 * 60000; game.Kill("Foe", "Azu", null); look(); game.Kill("Foe", "Azu", null); look(); got.Clear();
+        tap(GameKeys.D); t += 1000; game.Kill("Foe", "Azu", null); look();
+        Check(got.Count == 1 && got[0] == Happenings.DiedFlashed, "the sixth death right after Flash: Flash wins");
+        got.Clear(); t += 5 * 60000; front = false; tap(GameKeys.D); front = true; t += 1000; game.Kill("Foe", "Azu", null); look();
+        Check(got.Count == 1 && got[0] == Happenings.Died, "the key typed into another program is not Flash");
+        got.Clear(); t += 5 * 60000; pressed.Add(0x11); tap(GameKeys.D); pressed.Remove(0x11); t += 1000; game.Kill("Foe", "Azu", null); look();
+        Check(got.Count == 1 && got[0] == Happenings.Died, "with Ctrl it is another command");
+        // The key hammered once more after dying is no Flash: the game's clock says when the death was. (Counted as the joke before.)
+        got.Clear(); t += 5 * 60000; game.Kill("Foe", "Azu", null); game.Clock = game.Time + 1; t += 700; tap(GameKeys.D); t += 300; rift.Poll();
+        Check(got.Count == 1 && (got[0] == Happenings.Died || got[0] == Happenings.DiedFunny), "the Flash key pressed after the death is not the joke");
+        got.Clear(); game.Clock = -1; t += 1000; tap(GameKeys.D); t += 2000; game.Kill("Foe", "Azu", null); look();
+        Check(got.Count == 1 && got[0] == Happenings.DiedFlashed, "and that press does not shut out the real Flash a moment later");
+        begin(); game.Raw = true; look(); got.Clear();
+        Check(rift.FlashKey == GameKeys.D, "Flash is known in every language of the game");
+
+        begin(); game.SpellOne = "Ghost"; look(); got.Clear();
+        Check(rift.FlashKey == 0, "a player without Flash has no Flash key");
+        tap(GameKeys.D); tap(GameKeys.F); t += 1000; game.Kill("Foe", "Azu", null); look();
+        Check(got.Count == 1 && got[0] == Happenings.Died, "and dies an ordinary death");
+        begin(); game.SpellOne = "Ignite"; game.SpellTwo = "Flash"; look(); got.Clear();
+        tap(GameKeys.D); t += 1000; Check(rift.FlashKey == GameKeys.F, "Flash as the second spell is on F");
+        tap(GameKeys.F); t += 2000; game.Kill("Foe", "Azu", null); look();
+        Check(got.Count == 1 && got[0] == Happenings.DiedFlashed, "and counts from there");
+        begin(); rift.FlashChoice = GameKeys.F; look(); got.Clear();
+        tap(GameKeys.F); t += 2000; game.Kill("Foe", "Azu", null); look();
+        Check(got.Count == 1 && got[0] == Happenings.DiedFlashed, "the user's own choice of the key is the one that counts");
+
+        // The key for home.
+        begin();
+        tap(GameKeys.B); look();
+        Check(got.Count == 1 && got[0] == Happenings.Recall, "the key for home, alive: she hears of it");
+        got.Clear(); t += 5000; tap(GameKeys.B); look();
+        Check(got.Count == 0, "pressed again within half a minute it is the same way home");
+        t += 40000; game.Dead = true; look(); got.Clear(); tap(GameKeys.B); look();
+        Check(got.Count == 0, "a dead player goes nowhere");
+        game.Dead = false; look(); got.Clear(); t += 40000; front = false; tap(GameKeys.B); front = true; look();
+        Check(got.Count == 0, "the letter typed elsewhere is no way home");
+        pressed.Add(GameKeys.B); for (int i = 0; i < 40; i++) keys.Look(); look(); pressed.Remove(GameKeys.B); keys.Look();
+        Check(got.Count == 1 && got[0] == Happenings.Recall, "a key held down is one press");
+
+        // Health: filled up at the base, a heal, slow healing; and a close call.
+        begin(); game.Health = .3; look(); got.Clear();
+        foreach (double h in new[] { .45, .6, .75, .92 }) { game.Health = h; look(); }
+        Check(got.Count == 1 && got[0] == Happenings.Healed, "health that climbs evenly from low to full: the base");
+        got.Clear(); t += 5 * 60000; game.Health = .3; look(); game.Health = .95; look(); look(); look();
+        Check(got.Count == 0, "one jump to full is a heal, not the base");
+        t += 5 * 60000; game.Health = .3; look();
+        for (double h = .3; h < 1; h += .03) { game.Health = h; look(); }
+        Check(got.Count == 0, "slow healing is not the base either");
+        t += 5 * 60000; game.Health = .3; look(); tap(GameKeys.B); look(); got.Clear();
+        foreach (double h in new[] { .38, .46, .54, .62, .70, .78, .86, .94 }) { game.Health = h; look(); }
+        Check(got.Count == 1 && got[0] == Happenings.Healed, "after the key for home a slower climb is enough");
+        // Every way home that fills health up has its potion, however the health climbs: this failed when only an even climb from under 60 counted.
+        got.Clear(); t += 60000; game.Health = .7; look(); tap(GameKeys.B); look(); got.Clear();
+        foreach (double h in new[] { .7, .7, .74, .76, .95 }) { game.Health = h; look(); }
+        Check(got.Count == 1 && got[0] == Happenings.Healed, "home with seven tenths, and a climb in fits and starts: the potion all the same");
+        got.Clear(); foreach (double h in new[] { .5, .97 }) { game.Health = h; look(); }
+        Check(got.Count == 0, "one way home has one potion");
+        t += 60000; game.Health = .95; look(); tap(GameKeys.B); look(); got.Clear(); game.Health = 1; look(); look();
+        Check(got.Count == 0, "home with full health: nothing to drink to");
+        t += 5 * 60000; game.Health = .8; look(); tap(GameKeys.B); look(); got.Clear(); game.Health = .95; look(); look();
+        Check(got.Count == 0, "a heal two seconds after the key is not the base: nobody is home that fast");
+        got.Clear(); t += 5 * 60000; game.Health = .5; game.Dead = true; look(); game.Dead = false; game.Health = .2; look(); got.Clear();
+        foreach (double h in new[] { .4, .6, .8, 1 }) { game.Health = h; look(); }
+        Check(got.Count == 0, "full health right after coming back to life is not news");
+        t += 5 * 60000; game.Health = .5; look(); got.Clear(); game.Health = .1;
+        for (int i = 0; i < 12; i++) look();
+        Check(got.Count == 1 && got[0] == Happenings.Survived, "almost dead and still alive eight seconds later: told once");
+        got.Clear(); game.Health = .6; look(); game.Health = .12; look(); game.Health = .3;
+        for (int i = 0; i < 12; i++) look();
+        Check(got.Count == 1 && got[0] == Happenings.Survived, "... also when health was a little better by then (never told before)");
+        got.Clear(); game.Health = .6; look(); game.Health = .12; look(); game.Health = .3; look(); look(); game.Dead = true; look(); game.Dead = false; game.Health = 1;
+        for (int i = 0; i < 12; i++) look();
+        Check(!got.Contains(Happenings.Survived), "and never for somebody who died in those seconds");
+        // Dying as the last of the team: the death is told, not only the wipe. (She did not fall at all.)
+        got.Clear(); t += 5 * 60000; game.Kill("Foe", "Azu", null); game.Add("Ace", "\"Acer\":\"Foe\",\"AcingTeam\":\"CHAOS\""); look();
+        Check(got.Count == 1 && (got[0] == Happenings.Died || got[0] == Happenings.DiedFunny), "the player's death that completes the wipe is the player's death");
+
+        // Items, levels, minions; and pages that are not served.
+        begin(); game.Items.Add(new[] { 1001, 300 }); look();
+        Check(got.Count == 0, "a small thing bought is not a finished item");
+        game.Items.Add(new[] { 3031, 3400 }); look();
+        Check(got.Count == 1 && got[0] == Happenings.Item, "a finished item is");
+        got.Clear(); look(); Check(got.Count == 0, "and is told once");
+        game.Level = 5; look(); game.Level = 6; look();
+        Check(got.Count == 1 && got[0] == Happenings.Level && rift.ReachedLevel == 6, "level six");
+        got.Clear(); game.Level = 7; look(); game.Creeps = 49; look(); game.Creeps = 52; look();
+        Check(got.Count == 1 && got[0] == Happenings.Farm, "fifty minions");
+        got.Clear();
+        game = new FakeLeague { Time = 700 }; game.Items.Add(new[] { 3031, 3400 });
+        var late = new FakeLeague { Time = 700, Stated = true, Deaths = 2, Level = 9, Creeps = 120 }; late.Items.Add(new[] { 3031, 3400 });
+        rift = new Rift(got.Add, late.Fetch, () => late.Running, false);
+        for (int i = 0; i < 3; i++) rift.Poll();
+        Check(got.Count == 0, "what the player already has when she joins is not news");
+        late.Kill("Foe", "Azu", null); rift.Poll();
+        Check(got.Count == 1 && got[0] == Happenings.DiedFunny, "the third death of the match is the third, though she saw only this one");
+        got.Clear();
+        rift = new Rift(got.Add, game.Fetch, () => game.Running, false);
+        for (int i = 0; i < 3; i++) rift.Poll();
+        game.Kill("Foe", "Azu", null); rift.Poll(); game.Kill("Azu", "Foe", null); rift.Poll();
+        Check(got.Count == 2 && got[0] == Happenings.Died && got[1] == Happenings.Killed && !rift.Dead && rift.Health == -1, "a game that says nothing about the player still tells of deaths and kills");
+        got.Clear();
+        game.Add("Multikill", "\"KillerName\":\"Azu\",\"KillStreak\":3"); rift.Poll();
+        Check(got.Count == 1 && got[0] == Happenings.Streak, "three in a row is the big one");
+
+        // Nothing but these two files asks about keys, and this one about no key but the two and the three that change their meaning.
+        string dir = AppDomain.CurrentDomain.BaseDirectory;
+        foreach (string file in Directory.GetFiles(Path.Combine(dir, "src"), "*.cs")) {
+            string name = Path.GetFileName(file), text = File.ReadAllText(file);
+            if (name == "Tests.cs") continue;
+            bool asks = text.IndexOf("GetAsyncKeyState", StringComparison.Ordinal) >= 0 || text.IndexOf("SetWindowsHookEx", StringComparison.Ordinal) >= 0;
+            // Ambient and Native ask the same function about the mouse buttons (1, 2 and 4), never about a key.
+            Check(!asks || name == "GameKeys.cs" || name == "ClipWatch.cs" || name == "Ambient.cs" || name == "Native.cs", name + " must not look at the keyboard");
+            if (name != "GameKeys.cs") continue;
+            Check(text.IndexOf("SetWindowsHookEx", StringComparison.Ordinal) < 0, "the two keys are asked about, not listened for");
+            int at = 0, asked = 0;
+            while ((at = text.IndexOf("down(", at, StringComparison.Ordinal)) >= 0) {
+                string what = text.Substring(at + 5, text.IndexOf(')', at) - at - 5); at++; asked++;
+                Check(what == "flash" || what == "B" || what == "0x11" || what == "0x12" || what == "0x10", "GameKeys asks about a key it should not: " + what);
+            }
+            Check(asked == 5, "GameKeys asks about five keys (" + asked + ")");
+        }
+        Say("the player's state and the two keys ok");
+    }
+
     /// <summary>The League of Legends reader, against a match made up here.</summary>
     static void League() {
         var got = new System.Collections.Generic.List<int>();
@@ -128,7 +279,7 @@ static class Tests {
         Check(got.Count == 3 && got[0] == Happenings.Died && got[1] == Happenings.DiedFunny && got[2] == Happenings.Died, "the third death is the one she laughs at");
         got.Clear();
         game.Kill("azu", "Foe", null); game.Add("Multikill", "\"KillerName\":\"Azu\",\"KillStreak\":2"); rift.Poll();
-        Check(got.Count == 1 && got[0] == Happenings.Streak, "a kill and its double kill in one second are one thing, the bigger one");
+        Check(got.Count == 1 && got[0] == Happenings.Double, "a kill and its double kill in one second are one thing, the bigger one");
         got.Clear();
         game.Add("DragonKill", "\"DragonType\":\"Fire\",\"Stolen\":\"False\",\"KillerName\":\"Friend\",\"Assisters\":[]"); rift.Poll();
         game.Add("DragonKill", "\"DragonType\":\"Elder\",\"Stolen\":\"False\",\"KillerName\":\"Friend\",\"Assisters\":[]"); rift.Poll();
@@ -167,6 +318,7 @@ static class Tests {
         rift = new Rift(got.Add, game.Fetch, () => game.Running, false);
         got.Clear(); rift.Poll();
         Check(got.Count == 0 && !rift.InGame, "a match found already over is not a match");
+        LeagueState();
         // The answer itself: from this computer, of a sensible size, and never from where it points to.
         int asked = 0;
         Func<string, string> served = answer => {
@@ -870,10 +1022,10 @@ static class Tests {
         int[] allowed = { Act.Bored, Act.Coffee, Act.Butterfly, Act.Sit, Act.Curious, Act.Dance, Act.Joke, Act.Read, Act.Mirror, Act.Glad, Act.Heart, Act.Laugh, Act.Work, Act.Victory, Act.Cheer, Scenes.Walk,
             Act.Glance, Act.Hair, Act.Tilt, Act.Pleased, Act.Warm, Act.Startled, Act.Bashful, Act.Wink, Act.Aside, Act.Chuckle, Act.CuriousBrief, Act.DanceBrief, Act.PatBrief, Act.GladBrief, Act.GreetBrief,
             Act.Sulk, Act.Pout, Act.Away, Act.Puzzled, Act.Tearful, Act.Sigh, Act.Stare, Act.Perch, Act.CoffeeQuiet, Act.ReadQuiet, Act.ReadAmused, Act.Quiet, Act.Longing, Act.Drowsy,
-            Act.Breath, Act.Huff, Act.Dull, Act.Downcast, Act.Folded, Act.Sorrow, Act.Contented, Act.Giggle, Act.Demure, Act.Thrilled };
+            Act.Breath, Act.Huff, Act.Dull, Act.Downcast, Act.Folded, Act.Sorrow, Act.Contented, Act.Giggle, Act.Demure, Act.Thrilled, Act.EmptyHand, Act.Tense };
         int[] stool = { Act.Bored, Act.Tearful, Act.Sigh, Act.Stare };
         // Merry by themselves, or smiling: none of them in a story for a low feeling. (Written out here again: the list in Scenes is what is being checked.)
-        int[] merry = { Act.Contented, Act.Giggle, Act.Demure, Act.Thrilled, Act.Joke, Act.Dance, Act.Glad, Act.Heart, Act.Laugh, Act.Victory, Act.Cheer, Act.Butterfly, Act.Wink, Act.Chuckle, Act.GladBrief, Act.DanceBrief, Act.GreetBrief, Act.Pleased, Act.Mirror, Act.Coffee, Act.Read, Act.ReadAmused, Act.Curious, Act.Sit, Act.Perch, Act.Tilt };
+        int[] merry = { Act.Contented, Act.Giggle, Act.Demure, Act.Thrilled, Act.EmptyHand, Act.Tense, Act.Joke, Act.Dance, Act.Glad, Act.Heart, Act.Laugh, Act.Victory, Act.Cheer, Act.Butterfly, Act.Wink, Act.Chuckle, Act.GladBrief, Act.DanceBrief, Act.GreetBrief, Act.Pleased, Act.Mirror, Act.Coffee, Act.Read, Act.ReadAmused, Act.Curious, Act.Sit, Act.Perch, Act.Tilt };
         var perFamily = new int[Mind.Family.Count]; var open = new int[Mind.Family.Count];
         var names = new System.Collections.Generic.HashSet<string>();
         var titles = new System.Collections.Generic.HashSet<string>(); var spoken = new System.Collections.Generic.HashSet<string>();
@@ -2059,7 +2211,7 @@ static class Tests {
         Check(Azusa.Swing(times, points, 3, 1150, out vx, out vy) && Math.Abs(vx - 281 / 141.0) < .01, "two moves a moment apart after a stall do not decide it");
         foreach (string key in new[] { "morning", "noon", "evening", "night", "late", "back", "start", "done", "done5", "fail", "fail_cross", "waiting", "stroke", "heart", "annoyed", "shaken", "carry",
             "sleep", "wake", "bored", "break", "music", "battery", "plugged", "unplugged", "charged", "typing", "curious", "sit", "held", "game", "watch", "copy", "cut", "paste", "moved", "copy_line", "cut_line", "paste_pair", "paste_line", "burst", "read", "shot", "caught", "died", "died_funny", "ally_kill", "ally_died", "their_objective", "turret", "turret_lost", "aced", "kill", "streak", "ace", "assist", "objective", "objective_big", "gg", "won", "lost", "milestone",
-            "offline", "online", "drive", "download", "headphones", "speakers", "birthday", "newyear", "eid", "ramadan", "missed", "relief", "sulk", "team_on", "team_one", "team_done" }) {
+            "offline", "limit", "inhibitor", "inhibitor_lost", "died_flash", "double", "revived", "recall", "healed", "item", "level6", "level11", "level16", "farm", "survived", "objective_dragon", "objective_elder", "objective_baron", "objective_herald", "objective_grubs", "objective_atakhan", "online", "drive", "download", "headphones", "speakers", "birthday", "newyear", "eid", "ramadan", "missed", "relief", "sulk", "team_on", "team_one", "team_done" }) {
             string line = Lines.Pick(key, new Random(1));
             Check(line != null, "a line for \"" + key + "\"");
             foreach (char c in line) Check(c < 0x0590 || c > 0x06FF, "lines are in English: " + key);
@@ -2114,6 +2266,30 @@ static class Tests {
                     File.AppendAllText(session, entry + "\"type\":\"user\",\"message\":{}}\n"); Check(wait() == Agents.Started, "a prompt starts a task");
                     File.AppendAllText(session, entry + "\"message\":{\"content\":\"" + new string('m', 900) + "\"},\"isApiErrorMessage\":true,\"type\":\"assistant\"}\n");
                     Check(wait() == Agents.Failed && !agents.Busy, "a failed request is seen wherever it says so");
+                }
+                {   // Claude's allowance is used up: not a failure of the task. It stops the session and the helpers it was waiting for.
+                    string entry = "{\"parentUuid\":\"x\",\"isSidechain\":false,", asks = entry + "\"type\":\"user\",\"message\":{}}\n",
+                        limit = entry + "\"message\":{\"content\":\"" + new string('m', 900) + "\"},\"error\":\"rate_limit\",\"isApiErrorMessage\":true,\"type\":\"assistant\"}\n",
+                        helpers = Path.Combine(session.Substring(0, session.Length - ".jsonl".Length), "subagents");
+                    Directory.CreateDirectory(helpers);
+                    File.WriteAllText(Path.Combine(helpers, "agent-limit.meta.json"), "{}"); File.WriteAllText(Path.Combine(helpers, "agent-limit.jsonl"), "{}\n");
+                    File.AppendAllText(session, asks); Check(wait() == Agents.Started, "a prompt before the limit");
+                    File.AppendAllText(session, entry + "\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Agent\"}],\"stop_reason\":\"tool_use\"},\"type\":\"assistant\"}\n");
+                    File.AppendAllText(session, entry + "\"message\":{\"content\":[],\"stop_reason\":\"end_turn\"},\"type\":\"assistant\"}\n");
+                    int handed = 0; for (int i = 0; i < 80 && handed == 0; i++) { Thread.Sleep(50); handed = agents.Poll(now += 400); }
+                    Check(handed == Agents.Handed && agents.Busy && agents.Helpers == 1, "its turn ends while a helper works on (" + handed + ", " + agents.Helpers + ")");
+                    File.AppendAllText(session, limit);
+                    Check(wait() == Agents.Limited && !agents.Busy && agents.Helpers == 0, "the used-up allowance is told as that, and its helpers are not waited for");
+                    File.AppendAllText(session, asks);
+                    Check(wait() == 0 && !agents.Busy, "what is written right after the limit starts nothing");
+                    now += agents.LimitHushMs;
+                    File.AppendAllText(session, asks); Check(wait() == Agents.Started, "a prompt later is tried again");
+                    File.AppendAllText(session, limit); Check(wait() == Agents.Stopped && !agents.Busy, "running into the limit again soon after is not told twice");
+                    now += agents.LimitTellMs;
+                    File.AppendAllText(session, asks); Check(wait() == Agents.Started, "a prompt much later");
+                    File.AppendAllText(session, limit); Check(wait() == Agents.Limited && !agents.Busy, "and the limit is told again");
+                    Directory.Delete(helpers, true);
+                    now += agents.LimitHushMs;      // the checks after this one write to the same session
                 }
                 {   // Half a line at the end of a file is no answer to a question.
                     string asking = Path.Combine(codex, "rollout-ask.jsonl"), line = "{\"timestamp\":\"2026-01-01T00:00:00Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"";
@@ -2633,14 +2809,35 @@ sealed class FakeLeague {
     }
     public void AddRaw(string json) { events.Add(json); }
 
+    // How the player is. The game's older pages said none of this: left alone, these pages are not served at all.
+    public double Clock = -1;       // the game's clock when it is later than the newest event
+    public bool Raw;                // the spells' names in another language: only the raw name says Flash
+    public bool Stated, Dead; public double Health = 1; public int Level = 1, Creeps, Deaths;
+    public string SpellOne = "Flash", SpellTwo = "Ignite";
+    public readonly System.Collections.Generic.List<int[]> Items = new System.Collections.Generic.List<int[]>();      // number and price
+    string Mine() {
+        if (!Stated) return "";
+        var items = new System.Collections.Generic.List<string>();
+        foreach (int[] item in Items) items.Add("{\"itemID\":" + item[0] + ",\"price\":" + item[1] + "}");
+        return ",\"isDead\":" + (Dead ? "true" : "false") + ",\"scores\":{\"creepScore\":" + Creeps + ",\"deaths\":" + Deaths + "},\"items\":[" + string.Join(",", items.ToArray())
+            + "],\"summonerSpells\":{\"summonerSpellOne\":{" + Spell(SpellOne) + "},\"summonerSpellTwo\":{" + Spell(SpellTwo) + "}}";
+    }
+    string Spell(string name) {
+        return Raw ? "\"displayName\":\"Blitz\",\"rawDisplayName\":\"GeneratedTip_SummonerSpell_Summoner" + name + "_DisplayName\"" : "\"displayName\":\"" + name + "\"";
+    }
+
     public string Fetch(string what) {
         if (!Up) throw new System.Net.WebException("refused");
         switch (what) {
+            case "gamestats": return "{\"gameTime\":" + (Clock < 0 ? Time : Clock).ToString(System.Globalization.CultureInfo.InvariantCulture) + "}";
+            case "activeplayer":
+                if (!Stated) break;
+                return "{\"level\":" + Level + ",\"championStats\":{\"currentHealth\":" + (Health * 1000).ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"maxHealth\":1000}}";
             case "eventdata": return "{\"Events\":[" + string.Join(",", events.ToArray()) + "]}";
             case "activeplayername": return "\"Azu#EUW\"";
             case "playerlist":
                 if (!ListUp) throw new System.Net.WebException("not yet");
-                return "[{\"riotId\":\"Azu#EUW\",\"riotIdGameName\":\"Azu\",\"riotIdTagLine\":\"EUW\",\"summonerName\":\"Azu\",\"team\":\"ORDER\"},"
+                return "[{\"riotId\":\"Azu#EUW\",\"riotIdGameName\":\"Azu\",\"riotIdTagLine\":\"EUW\",\"summonerName\":\"Azu\",\"team\":\"ORDER\"" + Mine() + "},"
                     + "{\"riotId\":\"Friend#EUW\",\"riotIdGameName\":\"Friend\",\"riotIdTagLine\":\"EUW\",\"summonerName\":\"Friend\",\"team\":\"ORDER\"},"
                     + "{\"riotId\":\"Foe#EUW\",\"riotIdGameName\":\"Foe\",\"riotIdTagLine\":\"EUW\",\"summonerName\":\"Foe\",\"team\":\"CHAOS\"}]";
         }

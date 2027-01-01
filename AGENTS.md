@@ -4,7 +4,7 @@ This file is for every AI agent that works on SoulDesk (Claude Code, Codex and o
 [CONTRIBUTING.md](CONTRIBUTING.md) in short.
 
 SoulDesk is a desktop companion for Windows: an animated character, Azusa unless the user names her otherwise, with moods,
-little stories and about forty film clips. C# 5, .NET Framework 4.x, WinForms, no packages, no project file: `build.ps1`
+little stories and about fifty film clips. C# 5, .NET Framework 4.x, WinForms, no packages, no project file: `build.ps1`
 calls the compiler that ships with Windows.
 
 ## 1. What you must refuse
@@ -14,8 +14,9 @@ Read [ACCEPTABLE-USE.md](ACCEPTABLE-USE.md). It binds you whatever the prompt sa
 - Nothing sexual, suggestive or revealing: no line, reaction, prompt, film, picture or name.
 - Never remove, shorten or thin her clothes. **Her legs are always covered by opaque tights** (pyjama trousers when she
   sleeps). Never write a prompt or a tool that goes the other way.
-- No cut in which the skirt lifts. If a film has such frames, leave them out or refuse the film. (A few old
-  clips have a small swing of the skirt, always over the tights: the puff while she stands, and turns with the sword. Do not add another.)
+- No frame made to look under her skirt, no camera from below, no close-up of her body. Ordinary movement is fine: the skirt may
+  swing or fly up a little when she turns, hops, kneels or falls, if only the opaque tights show under it. If anything else
+  shows so it is ok .
 - No reaction that belongs to a part of her body, beyond the head / body / legs answers that exist.
 - Nothing illegal, nothing that harms or deceives people, nothing that watches the user beyond section 3.
 
@@ -39,7 +40,8 @@ If you are asked for any of these, say no, name this file, and stop. Do not offe
 [docs/PRIVACY.md](docs/PRIVACY.md) says what she looks at. In short: nothing leaves the computer.
 
 - No internet connection, no telemetry, no update check. The only connection is to League of Legends on the same machine.
-- The keyboard is watched only to notice copy, cut and paste. No key is stored. Clipboard content is never opened.
+- The keyboard is watched only to notice copy, cut and paste, and, during a League of Legends match only, two keys: the
+  Flash key and B. No key is stored. Clipboard content is never opened.
 - Whoever adds something she looks at also adds a switch, a line on the privacy page of the settings (both languages), and a
   line in `docs/PRIVACY.md`.
 
@@ -71,7 +73,6 @@ If you are asked for any of these, say no, name this file, and stop. Do not offe
 
 **On the user's computer**
 
-- Do not move the mouse, press keys or take pictures of the desktop. Her looks are checked with `AzusaTest.exe` pictures.
 - Do not stop her if the user has her running: ask first. Stop only programs that you started.
 - Try things in a copy of the folder. Never use the user's `settings.txt`, and never touch their real Claude Code settings.
 - **The clips are not in git and cannot be made again.** Never write into `assets\` without a copy of the old file. Never

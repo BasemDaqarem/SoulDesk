@@ -12,6 +12,7 @@ using System.Windows.Forms;
 /// </summary>
 sealed partial class Azusa : Form {
     const int FadeMs = 165;                 // cross-fade between two clips
+    int fadeMs = FadeMs;                    // ... and of the fade that is running: getting up from the ground takes longer
     const int Lookahead = 6;                // frames prepared ahead of the playhead
     const int MinHeight = 200, MaxHeight = 1152, DefaultHeight = 564;
     const long CacheBytes = 128L << 20;
@@ -199,7 +200,9 @@ sealed partial class Azusa : Form {
         Present(now, frame);
         Request(now, frame);
         // With the sword raised, the highest thing in the picture is the blade: the bubble stays where her head was.
-        if (clip != Act.Fight || shown <= 8 || shown >= 209) { anchorX = headX; anchorTop = top; }
+        // The same with the bow, the ribbons and the shield: only at their calm beginning and end is her head the top of the picture.
+        bool armed = clip == Act.Bow || clip == Act.Ribbons || (clip == Act.Shield && Act.Shield != 0);
+        if (armed ? shown <= 8 || shown >= clips[clip].Count - 8 : clip != Act.Fight || shown <= 8 || shown >= 209) { anchorX = headX; anchorTop = top; }
         // Where the screen ends matters only while there is a bubble to keep on it (asking costs a little, 24 times a second).
         bool fading = bubble.Update(now, new Point(Left + anchorX, Top + anchorTop), bubble.Active ? Screen.FromRectangle(Bounds).WorkingArea : Rectangle.Empty);
 
@@ -262,6 +265,7 @@ sealed partial class Azusa : Form {
             case Act.Dance: return music && ambient.Music && now < danceUntil;
             case Act.Watch: return Watching && Lead() != FocusHelper && Lead() != FocusGame;
             case Act.Fight: return Playing && Lead() == FocusGame && now < fightHoldUntil;
+            case Act.Hourglass: return PlayerDead;        // she waits on the ground for as long as the player is dead
         }
         return false;
     }
@@ -342,7 +346,7 @@ sealed partial class Azusa : Form {
     unsafe void FadeFromHere(long now) {
         if (hasImage && surface != null) {
             Marshal.Copy((IntPtr)surface.Bits, previous, 0, previous.Length);
-            fadeFrom = now;
+            fadeFrom = now; fadeMs = FadeMs;
         }
     }
 
@@ -361,6 +365,11 @@ sealed partial class Azusa : Form {
         if (scene != null && !own) EndScene(now);
         if (frozenAt >= 0) stoppedShort = false;        // chosen by the user during the pause: that is what she goes on with
         FadeFromHere(now);
+        // From the fall into the waiting she hardly moves; from the ground to her feet is a long way for a fade.
+        if (Fallen) fadeMs = next == Act.Hourglass || next == Act.Defeat ? 250 : 600;
+        // News that is not the match's (a finished task, the charger) may take her from the ground for a moment: while the player
+        // is dead she lies down again after it.
+        if (next == Act.Defeat) fallen = true; else if (next != Act.Hourglass) fallen = fallen && (down || PlayerDead);
         if (clip == Act.Fight && next != Act.Fight && shown < 209) fightCutAt = now;     // the sword practice was cut short
         clip = next; begin = now; painted = -1; swingDir = 0; plays++; held = false; calmSeen = 0;
         int hold = holdNext > 0 && Act.CanHold(next) ? holdNext : Act.Linger(next), end;
@@ -425,7 +434,7 @@ sealed partial class Azusa : Form {
             if (c == clip && !loop) { int skip = Act.Skip(c, f, held); if (skip >= 0) f = skip; }
             if (loop && f >= to) f = from;
             else if (f >= end) {
-                c = clip == Act.Fight ? Act.Idle : Rest(); loop = false;
+                c = clip == Act.Fight || (quietOn && QuietTurn(clip)) ? Act.Idle : Rest(); loop = false;
                 Act.Range(c, clips[c].Count, out first, out end);
                 f = c == Act.Idle && clip != Act.Idle ? standAt : first;
             }
@@ -445,7 +454,7 @@ sealed partial class Azusa : Form {
             if (painted < 0) return;
         }
         if (fadeFrom >= 0) {
-            int mix = (int)((now - fadeFrom) * 256 / FadeMs);
+            int mix = (int)((now - fadeFrom) * 256 / fadeMs);
             if (mix < 256) {
                 fixed (byte* a = previous, b = current) Blend((uint*)a, (uint*)b, (uint*)surface.Bits, surface.Width * surface.Height, Math.Max(0, mix));
                 Show(surface);
@@ -550,6 +559,9 @@ sealed partial class Azusa : Form {
             case 32: return .09;
             case 24: return .10;
             case 15: case 19: return .13;
+            case Act.EmptyHand: return .16;
+            case Act.Bow: case Act.Ribbons: case Act.Defeat: case Act.Hourglass: return 0;      // the bow, the ribbons and she herself lying down fill the window from side to side
+            case 50: return 0;                // the shield, with its arrows
         }
         return SideRoom;
     }
@@ -673,7 +685,8 @@ sealed partial class Azusa : Form {
         Bounds = Keep(new Rectangle(settings.Int("left", area.Right - width - 24, -100000, 100000), settings.Int("top", area.Bottom - height, -100000, 100000), width, height));
         auto = settings.Flag("auto", true); link = settings.Watch("helpers"); speech = settings.Flag("speech", true);
         music = settings.Watch("music"); breaks = settings.Flag("breaks", true); quiet = settings.Flag("quiet", true); film = settings.Watch("film"); saver = settings.Flag("saver", true); events = settings.Watch("events");
-        evGame = settings.Watch("ev_game"); evClip = settings.Watch("ev_clip"); evDevice = settings.Watch("ev_device"); evTyping = settings.Watch("ev_typing");
+        evGame = settings.Watch("ev_game"); evClip = settings.Watch("ev_clip"); evDevice = settings.Watch("ev_device"); evTyping = settings.Watch("ev_typing"); evKeys = settings.Watch("ev_keys");
+        flashChoice = settings.Int("flash_key", 0, 0, 2); flashChoice = flashChoice == 1 ? GameKeys.D : flashChoice == 2 ? GameKeys.F : 0;
         if (settings.Unread) Log.Write("settings", new IOException("settings.txt could not be read. Nothing is watched or listened for, and nothing is saved, until the next start."));
         breakEvery = breakSteps[Math.Max(0, Array.IndexOf(breakSteps, settings.Int("break", 50, 30, 100)))];
         pace = settings.Int("pace", 0, 0, 2); focus = settings.Int("focus", FocusAuto, FocusAuto, FocusGame);
@@ -728,7 +741,7 @@ sealed partial class Azusa : Form {
         settings.Set("height", at.Height); settings.Set("left", at.Left); settings.Set("top", at.Top); settings.Set("pace", pace); settings.Set("focus", focus);
         settings.Set("auto", auto); settings.Set("helpers", link); settings.Set("speech", speech);
         settings.Set("music", music); settings.Set("breaks", breaks); settings.Set("quiet", quiet); settings.Set("film", film); settings.Set("saver", saver); settings.Set("events", events);
-        settings.Set("ev_game", evGame); settings.Set("ev_clip", evClip); settings.Set("ev_device", evDevice); settings.Set("ev_typing", evTyping); settings.Set("break", breakEvery);
+        settings.Set("ev_game", evGame); settings.Set("ev_clip", evClip); settings.Set("ev_device", evDevice); settings.Set("ev_typing", evTyping); settings.Set("ev_keys", evKeys); settings.Set("flash_key", flashChoice == GameKeys.D ? 1 : flashChoice == GameKeys.F ? 2 : 0); settings.Set("break", breakEvery);
         settings.Set("personality", mind.Personality); settings.Set("mood", mind.Serialize()); settings.Set("life", mind.SerializeLife(clock.ElapsedMilliseconds)); settings.Set("hurt", mind.SerializeHurt());
         settings.Set("days", days);
         settings.Set("day", Settings.DayText(lastDay == DateTime.MinValue ? DateTime.Today : lastDay));      // the day that was counted: saved after midnight, the new one is still counted at the next look

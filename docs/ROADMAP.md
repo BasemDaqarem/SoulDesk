@@ -12,7 +12,7 @@ Counted in the code of version 1.4:
 
 | What | Number | Where |
 |---|---|---|
-| film clips | 40 | `Act.Files` in `Act.cs`, `layout.txt` |
+| film clips | 50 | `Act.Files` in `Act.cs`, `layout.txt` |
 | short movements cut out of them | 33 | `pieces` in `Act.cs` |
 | stories she tells by herself | 125, in nine kinds | `Scenes.All` in `Scenes.cs`, `Mind.Family` |
 | feelings | 8 | `Mind.Band` |
@@ -45,8 +45,8 @@ These need no new film.
 ## Ideas that need films
 
 Read [PROMPTING.md](PROMPTING.md) before you write a prompt, and [CLIPS.md](CLIPS.md) before you cut a film. In every scene
-her legs are covered by opaque mauve tights, and her skirt hangs still and stays down. That holds for falling, walking fast
-and sitting too. If the generator lifts the skirt, the film is refused.
+her legs are covered by opaque mauve tights, and only they may show under her skirt. That holds for falling, walking fast
+and sitting too. An ordinary swing of the skirt is fine.
 
 | # | Idea | State | Films |
 |---|---|---|---|
@@ -139,8 +139,7 @@ all with the face and hair of the standing clip.
 
 ## Further ideas
 
-- Climbing up the side of the screen or holding on to a window. Many films, and code for collisions. The rule about the skirt
-  makes this hard.
+- Climbing up the side of the screen or holding on to a window. Many films, and code for collisions.
 - Clothes for a season or a time of day, as modest as the present ones. Every clip would have to be made again.
 - A second companion, and the two do something together.
 - Weather. It needs an internet connection, and the program has none. It would have to be off by default, ask first, and be

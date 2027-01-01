@@ -17,8 +17,8 @@ breaks it may not use her pictures at all. For prompts it means:
 - Nothing sexual, suggestive or revealing. No kissing, no lip biting, no swaying hips, no posing for the viewer.
 - Her clothes stay as they are. **Her legs are covered by opaque mauve tights in every prompt**, by long pyjama trousers
   when she sleeps.
-- The skirt hangs still and stays down. Falling, dancing, turning and joy are shown by arms, head and hair. No wind from
-  below, no high kicks, no wide spins, no legs lifted.
+- The skirt may swing with an ordinary movement: a turn, a hop, kneeling. It is never what the scene is about: no wind from
+  below, no high kicks, no posing with it. Asking for a still skirt, as the prompts here do, gives the films that are easiest to use.
 - No camera from below and no close-up of the body. The camera shows the whole figure from the front, or from the side
   when she walks.
 - She is an adult, and the prompt says so: "a young adult woman".
@@ -226,8 +226,8 @@ cropped head, cropped hands, cropped feet, extra limbs, extra fingers, text, sym
 Look at it once at normal speed, once frame by frame, and next to her standing clip.
 
 1. **Her legs are covered in every frame**, from the hem to the toes, by one opaque colour.
-2. **The skirt stays down in every frame**, also while she moves her arms. A film in which it lifts is refused, or only
-   the frames before and after are used.
+2. **Under the skirt only opaque tights show**, in every frame, also while it swings. If anything else shows, those frames are
+   left out or covered, or the film is refused.
 3. The first frame is the picture you gave: same face, same width of the body.
 4. Face, hair colour and eye colour are the same in the middle and at the end.
 5. Hands: five fingers, not melted together, not cut off by the edge. Short blur in a fast movement is acceptable.
@@ -256,7 +256,7 @@ times, take out the line of the timeline where it happens and give its seconds t
 | Hair too yellow, colours warmer from second to second | colours named in the identity block; `newclip.py` brings every film to the colours of clip 33 |
 | The camera jumped closer in the last seconds (clip 24) | the clip ends at frame 160, before the jump |
 | A stray mark beside her hand (clip 27) | the first 12 frames and the end were left out |
-| The skirt lifted: in the puff while she stands, and in turns with the sword | those frames are not in the short pieces. The new prompts name the puff in the line about wind, and ask for sword and arms without a spin. The two old films stay. A new film like that is refused |
+| The skirt lifted: in the puff while she stands, and in turns with the sword | those frames are not in the short pieces. The new prompts name the puff in the line about wind, and ask for sword and arms without a spin. Since 31 December 2026 an ordinary swing over opaque tights is allowed |
 | The hem slid up when she lifted a leg, on the ledge and on the stool | "her knees stay together", feet that stay on their spot, no crossed legs |
 | Olive rims in thin hair, green left between arm and body | "no green light on her skin, hair or clothes"; the rest is done by `tools/degreen.py` |
 | Her green eyes were cut out with the backdrop | `tools/greencut.py` keeps small green spots that do not have the colour of the backdrop |

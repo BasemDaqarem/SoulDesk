@@ -102,8 +102,8 @@ Code: `Agents.cs`. Switch: "Follows Claude Code and Codex".
 
 - Both programs write session files on your disk: Codex under `.codex/sessions`, Claude Code under `.claude/projects` in your
   user folder, or where `CODEX_HOME` and `CLAUDE_CONFIG_DIR` point. She reads what is added to them.
-- She looks for marks: a task started, ended, failed, was stopped, waits for permission; and which tool is in use (such as
-  Edit or Bash).
+- She looks for marks: a task started, ended, failed, ran into Claude's limit, was stopped, waits for permission; and
+  which tool is in use (such as Edit or Bash).
 - To find the marks, every new line has to pass through the program, and with it the text of your conversation. The first 400
   characters of a line are held until the line ends, the bytes in a buffer of 64 KB that the next reading writes over. The
   text is not evaluated, kept on the disk, logged or sent.
@@ -132,14 +132,27 @@ box for it, which is ticked; without the setup it is off until you turn it on.
 
 ### League of Legends
 
-Code: `Rift.cs`. Switch: "League of Legends" (the same as "League of Legends matches" on the page Focus).
+Code: `Rift.cs`. Switch: "Match events" under League of Legends (the same as "League of Legends matches" on the page Focus).
 
 - Every eight seconds she asks Windows whether the game's program is running. Only then does she connect: once a second, to
   the list of events the game itself offers on this computer (Riot's Live Client Data).
-- She reads three pages: the events, your player name, and the list of players with their names and teams, to know which side
-  an event belongs to. Nothing is read from the memory of the game.
-- **Kept.** The names and teams, in memory, until the match is over.
+- She reads four pages: the events, your player name, the list of players with their names and teams (to know which side
+  an event belongs to), and how your own player is: alive or dead, health, level, minions, items, and which two spells you
+  took (to know whether Flash is on D or on F). Nothing is read from the memory of the game.
+- **Kept.** The names and teams, and those numbers about your player, in memory, until the match is over.
 - **Turned off.** She neither looks for the game nor connects to it.
+
+### Two keys during a match
+
+Code: `GameKeys.cs`. Switch: "Flash and Recall keys" (below "Match events", under League of Legends; on unless you turn it off).
+
+- Only while a match runs, forty times a second, she asks Windows whether two keys are down: the one Flash is on (D or F;
+  none if you did not take Flash) and B, the key that takes you home. There is no keyboard hook for this, so no other key
+  ever reaches this code. A press counts only while the game is the program in front, and not together with Ctrl, Alt or
+  Shift (she asks about those three to know).
+- **Why.** Flash used and dead a few seconds later is her favourite joke, and on your way home she dances with her ribbons.
+- **Kept.** In memory only: the time of the last press of each of the two, until the match is over. No key is written down.
+- **Turned off.** Nothing asks about these keys. With "Match events" off, the same.
 
 ### Whether you are there
 

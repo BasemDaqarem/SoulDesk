@@ -42,7 +42,7 @@ The rules: [ACCEPTABLE-USE.md](ACCEPTABLE-USE.md). They are part of the [license
 
 ```powershell
 git clone <this repository>
-# The 40 clips are not in git. Install the same version, then copy its clips beside build.ps1:
+# The 50 clips are not in git. Install the same version, then copy its clips beside build.ps1:
 Copy-Item "$env:LOCALAPPDATA\Programs\SoulDesk\assets" .\assets -Recurse
 powershell -ExecutionPolicy Bypass -File .\build.ps1      # builds Azusa.exe and AzusaTest.exe, then runs all checks
 ```

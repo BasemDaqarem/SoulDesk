@@ -846,7 +846,7 @@ sealed partial class Azusa {
         bool lying = Fallen || (fallen && PlayerDead);
         // What waited for her to be free (a potion, the gladness about an item) comes now, as if it had just happened: never over
         // other news, never over her own words, and never after its time.
-        if (events && thing == 0 && (potionDue > 0 || itemDue > 0) && !lying && !Telling && !bubble.Active && clip != Act.Potion && clip != Act.GladBrief) {
+        if (events && thing == 0 && (potionDue > 0 || itemDue > 0) && !lying && (!Telling || (quietOn && QuietTurn(clip))) && !bubble.Active && clip != Act.Potion && clip != Act.GladBrief) {
             bool potion = potionDue > 0; long until = potion ? potionDue : itemDue;
             if (potion) potionDue = 0; else itemDue = 0;
             if (now < until && Playing) thing = potion ? Happenings.Healed : Happenings.Item;
@@ -864,7 +864,7 @@ sealed partial class Azusa {
         }
         else if (events && lying && (thing == Happenings.Item || thing == Happenings.Healed || thing == Happenings.Recall)) { if (thing == Happenings.Item) itemDue = now + ItemOpenMs; if (thing == Happenings.Healed) potionDue = now + PotionOpenMs; thing = 0; }
         // A finished item bought while she drinks, or tells something bigger: she is glad about it right after, if that is soon.
-        else if (events && thing == Happenings.Item && (clip == Act.Potion || clip == Act.GladBrief || Telling)) { thing = 0; itemDue = now + ItemOpenMs; }
+        else if (events && thing == Happenings.Item && (clip == Act.Potion || clip == Act.GladBrief || (Telling && !(quietOn && QuietTurn(clip))))) { thing = 0; itemDue = now + ItemOpenMs; }
         // The way home: the ribbons, from standing or from what she fills a quiet match with. Never over the bow or a celebration.
         else if (events && thing == Happenings.Recall && !(clip == Act.Idle || clip == Act.Fight || (QuietTurn(clip) && clip != Act.Ribbons))) thing = 0;
         // Health filled up while she tells something bigger: the potion waits for it, it is not lost.

@@ -219,7 +219,7 @@ answer to a kill between two bows). `Rift.cs` tells what happened, `React` and `
 | health fills up at the base | drinks a potion (`Potion`) | `healed` |
 | the key for home | her ribbons (`Ribbons`) | `recall` |
 | a finished item | a small gladness, after the potion if she is drinking | `item` |
-| level 6, 11, 16, fifty minions, a close call | a word, at most one in 45 seconds | `level6`, `farm`, `survived` |
+| level 6, 11, 16, fifty minions, a close call | a word, at most one in 20 seconds | `level6`, `farm`, `survived` |
 | nothing | the sword, a rest, then one of: watching anxiously, the shield, a cheer, rarely the ribbons; then the sword again | |
 
 While she lies on the ground nothing makes her jump up: a kill or an objective gets a word from there. She never blames:

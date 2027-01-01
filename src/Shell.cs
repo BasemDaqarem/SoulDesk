@@ -15,8 +15,7 @@ sealed partial class Azusa {
     /// <summary>The list of the menu a clip stands in: 0 everyday, 1 joy and play, 2 work, 3 quiet and sad, 4 the match, 5 and 6 the short movements.</summary>
     internal static int Kind(int clip) {
         if (clip > Act.Files) {
-            int from = Act.Source(clip);
-            return clip > Act.GreetBrief && (from == Act.Error || from == Act.Scold || from == Act.Think || from == Act.Bored || from == Act.Faces) ? 6 : 5;
+            return clip > Act.GreetBrief && clip < Act.Contented && clip != Act.ReadAmused ? 6 : 5;      // the low and calm ones stand together in Act, too
         }
         switch (clip) {
             case Act.Celebrate: case Act.Heart: case Act.Greet: case Act.Dance: case Act.Joke: case Act.Pat: case Act.Cheer: case Act.Laugh: case Act.Glad:
@@ -38,7 +37,7 @@ sealed partial class Azusa {
         ToolStripMenuItem actions = list.Add(Tongue.T("الحركات"), PetMenu.Star, null);
         string[] kinds = { "يومية", "فرح ولعب", "عمل وتركيز", "هدوء وحزن", "League of Legends", "لمحات مرحة", "لمحات هادئة" };
         var lists = new ToolStripMenuItem[kinds.Length];
-        for (int i = 0; i < kinds.Length; i++) { lists[i] = new ToolStripMenuItem(Tongue.T(kinds[i])); actions.DropDownItems.Add(lists[i]); if (i == 4) actions.DropDownItems.Add(new ToolStripSeparator()); }
+        for (int i = 0; i < kinds.Length; i++) { lists[i] = new PetMenu.Opener(Tongue.T(kinds[i])); actions.DropDownItems.Add(lists[i]); if (i == 4) actions.DropDownItems.Add(new ToolStripSeparator()); }
         for (int i = 1; i <= Act.Count; i++) {
             int k = i;
             if (k == Act.Drag) continue;

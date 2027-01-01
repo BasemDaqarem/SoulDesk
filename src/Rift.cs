@@ -92,8 +92,9 @@ sealed class Rift : IDisposable {
         if (owners == null) return true;
         foreach (int id in owners)
             try {
-                using (var p = System.Diagnostics.Process.GetProcessById(id))
-                    if (!p.ProcessName.StartsWith("League", StringComparison.OrdinalIgnoreCase) && !p.ProcessName.StartsWith("Riot", StringComparison.OrdinalIgnoreCase)) return false;
+                // Asked three times a second during a match: the one process only, and remembered for some seconds.
+                string name = Native.ProcessName((uint)id);
+                if (name == null || (!name.StartsWith("League", StringComparison.OrdinalIgnoreCase) && !name.StartsWith("Riot", StringComparison.OrdinalIgnoreCase))) return false;
             } catch (ArgumentException) { return false; } catch (InvalidOperationException) { return false; }        // gone again
         return owners.Count > 0;
     }
@@ -197,8 +198,9 @@ sealed class Rift : IDisposable {
         switch (what) {
             case Happenings.Won: case Happenings.Lost: return 9;
             case Happenings.GameStart: case Happenings.Ace: case Happenings.Streak: return 8;
-            case Happenings.Aced: return 7;
-            case Happenings.Died: case Happenings.DiedFunny: case Happenings.DiedFlashed: return 6;      // the player's own death comes before the player's kill
+            // The player's own death comes before the player's kill, and before the wipe it completed: else she would not fall at all.
+            case Happenings.Died: case Happenings.DiedFunny: case Happenings.DiedFlashed: return 7;
+            case Happenings.Aced: return 6;
             case Happenings.BigObjective: return 5;
             case Happenings.Double: return 4;
             case Happenings.Killed: return 3;
@@ -233,7 +235,9 @@ sealed class Rift : IDisposable {
             if (ended) { over = true; return; }
             InGame = true; Match = System.Threading.Interlocked.Increment(ref matches);
             Player(true);
-            if (events.Length > 0 && latest < 90) post(Happenings.GameStart);       // ... unless it has only just begun
+            // ... unless it has only just begun. The newest event can be old in a match where nothing has happened yet: the game's clock says.
+            double clockNow = GameTime();
+            if (events.Length > 0 && latest < 90 && (clockNow < 0 || clockNow < 150)) post(Happenings.GameStart);
             return;
         }
         if (ended) { over = true; InGame = false; Forget(); }
@@ -261,7 +265,7 @@ sealed class Rift : IDisposable {
     /// <summary>The key Flash is on in this match (GameKeys.D or F), or 0 when the player does not have it.</summary>
     public int FlashKey { get; private set; }
 
-    const long FlashMs = 5000, LookAgoMs = 1500, FlashAgainMs = 4 * 60000, RecallAgainMs = 30000, RecallFreshMs = 90000,
+    const long HomeMs = 6000, FlashMs = 5000, LookAgoMs = 1500, FlashAgainMs = 4 * 60000, RecallAgainMs = 30000, RecallFreshMs = 90000,
         HealAgainMs = 45000, AfterRevivalMs = 20000, CloseCallMs = 8000;
     static readonly System.Diagnostics.Stopwatch ticking = System.Diagnostics.Stopwatch.StartNew();
     /// <summary>The clock of the two keys, or one of her own. Replaceable in the checks.</summary>
@@ -297,8 +301,36 @@ sealed class Rift : IDisposable {
         }
     }
 
-    /// <summary>Flash was used a moment before this death. The news of a death can be a second old.</summary>
-    bool JustFlashed() { return keys != null && flashUsed >= 0 && Clock() - flashUsed <= FlashMs + LookAgoMs; }
+    /// <summary>The game's own clock in seconds, or -1.</summary>
+    double GameTime() {
+        try {
+            var stats = json.DeserializeObject(fetch("gamestats")) as Dictionary<string, object>;
+            double seconds;
+            if (stats != null && Number(stats, "gameTime", out seconds)) return seconds;
+        } catch (Exception) { }
+        return -1;
+    }
+
+    /// <summary>
+    /// Flash was used a moment before this death. The news of a death can be a second old, and many a player hammers the key
+    /// once more when they are already dead: so the game's clock says when the death was, and a press after it is no Flash
+    /// (and is forgotten, or it would shut out the next real one for four minutes).
+    /// </summary>
+    bool JustFlashed(Dictionary<string, object> death) {
+        if (keys == null || flashUsed < 0) return false;
+        long now = Clock();
+        if (now - flashUsed > FlashMs + LookAgoMs) return false;
+        double at, clockNow;
+        if (!Number(death, "EventTime", out at) || (clockNow = GameTime()) < 0) return true;
+        long diedAt = now - (long)(Math.Max(0, clockNow - at) * 1000);
+        if (flashUsed > diedAt + 250) { flashUsed = -1; return false; }
+        return diedAt - flashUsed <= FlashMs;
+    }
+
+    /// <summary>The name shown is in the player's language; the other one is not.</summary>
+    static bool IsFlash(Dictionary<string, object> spell) {
+        return spell != null && (Text(spell, "displayName").IndexOf("Flash", StringComparison.OrdinalIgnoreCase) >= 0 || Text(spell, "rawDisplayName").IndexOf("Flash", StringComparison.OrdinalIgnoreCase) >= 0);
+    }
 
     static Dictionary<string, object> Part(Dictionary<string, object> map, string key) {
         object value;
@@ -315,18 +347,21 @@ sealed class Rift : IDisposable {
         Dictionary<string, object> mine = null;
         try {
             var players = json.DeserializeObject(fetch("playerlist")) as object[];
+            // By the whole name first: two players can share the part before the "#".
             if (players != null)
-                foreach (object entry in players) {
-                    var player = entry as Dictionary<string, object>;
-                    if (player != null && (Me(Text(player, "riotId")) || Me(Text(player, "riotIdGameName")) || Me(Text(player, "summonerName")))) { mine = player; break; }
+                foreach (bool whole in new[] { true, false }) {
+                    foreach (object entry in players) {
+                        var player = entry as Dictionary<string, object>;
+                        if (player != null && (whole ? Me(Text(player, "riotId")) : Me(Text(player, "riotIdGameName")) || Me(Text(player, "summonerName")))) { mine = player; break; }
+                    }
+                    if (mine != null) break;
                 }
         } catch (Exception) { }
         bool first = joining || !primed;
         if (mine != null) {
             // Flash: the first spell is on D, the second on F, unless the user said otherwise.
             var spells = Part(mine, "summonerSpells");
-            bool one = Text(Part(spells, "summonerSpellOne") ?? new Dictionary<string, object>(), "displayName").IndexOf("Flash", StringComparison.OrdinalIgnoreCase) >= 0,
-                two = Text(Part(spells, "summonerSpellTwo") ?? new Dictionary<string, object>(), "displayName").IndexOf("Flash", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool one = IsFlash(Part(spells, "summonerSpellOne")), two = IsFlash(Part(spells, "summonerSpellTwo"));
             FlashKey = !one && !two ? 0 : FlashChoice != 0 ? FlashChoice : one ? GameKeys.D : GameKeys.F;
             if (keys != null) keys.Watch(true, FlashKey);
 
@@ -362,14 +397,14 @@ sealed class Rift : IDisposable {
             double number, health, most;
             if (active != null && Number(active, "level", out number)) {
                 int reached = (int)number;
-                if (!first && level > 0) foreach (int step in new[] { 6, 11, 16 }) if (level < step && reached >= step) { post(Happenings.Level); break; }
+                if (!joining && level > 0) foreach (int step in new[] { 6, 11, 16 }) if (level < step && reached >= step) { post(Happenings.Level); break; }
                 level = reached;
             }
             var stats = Part(active, "championStats");
-            if (stats != null && Number(stats, "currentHealth", out health) && Number(stats, "maxHealth", out most) && most > 0) Feel(health / most, now, first);
+            if (stats != null && Number(stats, "currentHealth", out health) && Number(stats, "maxHealth", out most) && most > 0) Feel(health / most, now, joining);
             else { Health = -1; before = -1; rising = 0; }
         } catch (Exception) { Health = -1; before = -1; rising = 0; }
-        primed = true;
+        if (mine != null) primed = true;        // a list that did not come is not "nothing there": what it shows next time is not news either
     }
     const double FinishedPrice = 2200;
     /// <summary>The level she last heard of: 6, 11 or 16 right after its news.</summary>
@@ -388,7 +423,7 @@ sealed class Rift : IDisposable {
         // The plain case: the key for home, and within a minute and a half health is full that was not. However it climbed.
         if (home && !homeDone) {
             homeLow = Math.Min(homeLow, share);
-            if (share >= .9 && homeLow < .85) {
+            if (share >= .9 && homeLow < .85 && now - recallTold >= HomeMs) {      // nobody is home sooner: the way takes eight seconds
                 homeDone = true; rising = 0;
                 if ((healedAt < 0 || now - healedAt >= HealAgainMs) && (revivedAt < 0 || now - revivedAt >= AfterRevivalMs)) { healedAt = now; post(Happenings.Healed); }
             }
@@ -399,8 +434,10 @@ sealed class Rift : IDisposable {
             rising = 0;
             if ((healedAt < 0 || now - healedAt >= HealAgainMs) && (revivedAt < 0 || now - revivedAt >= AfterRevivalMs)) { healedAt = now; post(Happenings.Healed); }
         }
-        if (share < .15 && share > 0) { if (lowSince < 0) lowSince = now; else if (!closeCall && now - lowSince >= CloseCallMs) { closeCall = true; post(Happenings.Survived); } }
-        else if (share >= .4) { lowSince = -1; closeCall = false; }
+        // A close call: under 15 hundredths once, and still alive eight seconds later, wherever health is by then.
+        if (share < .15 && share > 0 && lowSince < 0) lowSince = now;
+        if (lowSince >= 0 && !closeCall && now - lowSince >= CloseCallMs) { closeCall = true; post(Happenings.Survived); }
+        if (share >= .4 && (closeCall || lowSince < 0 || now - lowSince >= CloseCallMs)) { lowSince = -1; closeCall = false; }
         before = share;
     }
 
@@ -413,7 +450,7 @@ sealed class Rift : IDisposable {
                 string victim = Text(e, "VictimName");
                 // Dying is sad; but the third time, and the sixth, she cannot help laughing.
                 // Every death is counted, the one after Flash too; but Flash wasted is the better joke.
-                if (Me(victim)) { bool third = ++deaths % 3 == 0; return JustFlashed() ? Happenings.DiedFlashed : third ? Happenings.DiedFunny : Happenings.Died; }
+                if (Me(victim)) { bool third = ++deaths % 3 == 0; return JustFlashed(e) ? Happenings.DiedFlashed : third ? Happenings.DiedFunny : Happenings.Died; }
                 if (Me(killer)) return Happenings.Killed;
                 object helpers;
                 if (e.TryGetValue("Assisters", out helpers) && helpers is object[])

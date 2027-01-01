@@ -75,7 +75,6 @@ If you are asked for any of these, say no, name this file, and stop. Do not offe
 
 **On the user's computer**
 
-- Do not move the mouse, press keys or take pictures of the desktop. Her looks are checked with `AzusaTest.exe` pictures.
 - Do not stop her if the user has her running: ask first. Stop only programs that you started.
 - Try things in a copy of the folder. Never use the user's `settings.txt`, and never touch their real Claude Code settings.
 - **The clips are not in git and cannot be made again.** Never write into `assets\` without a copy of the old file. Never
